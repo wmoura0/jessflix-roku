@@ -1,0 +1,329 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- ==========================================================================
+     LoginScreen.xml — Gerenciador de Fonte da Lista (M3U / Xtream Codes)
+     Acessado sob demanda via Configurações (nunca bloqueia a abertura do app).
+     Usa instanciação e desmontagem dinâmica do <Keyboard> + nós folha de foco
+     dedicados (loginFocusCatcher / kbButtonsFocusCatcher) para eliminar 100%
+     qualquer travamento do controle remoto ao fechar o teclado com [Voltar].
+     ========================================================================== -->
+<component name="LoginScreen" extends="Group">
+    <interface>
+        <field id="serverUrl" type="string" value="" onChange="onCredentialsFieldChanged" />
+        <field id="username" type="string" value="" onChange="onCredentialsFieldChanged" />
+        <field id="password" type="string" value="" onChange="onCredentialsFieldChanged" />
+        <field id="m3uName" type="string" value="Minha Lista M3U" onChange="onCredentialsFieldChanged" />
+        <field id="m3uUrl" type="string" value="" onChange="onCredentialsFieldChanged" />
+        <field id="localIpAddress" type="string" value="" onChange="onCredentialsFieldChanged" />
+        <field id="hasActiveCatalog" type="boolean" value="false" onChange="onCredentialsFieldChanged" />
+        <field id="isBusy" type="boolean" value="false" onChange="onBusyStateChanged" />
+        <field id="statusMessage" type="string" value="" onChange="onStatusMessageChanged" />
+        <field id="statusIsError" type="boolean" value="false" onChange="onStatusMessageChanged" />
+        <field id="loginAction" type="assocarray" alwaysNotify="true" />
+        <field id="navigateBack" type="boolean" alwaysNotify="true" />
+    </interface>
+
+    <script type="text/brightscript" uri="pkg:/source/utils/AppTheme.brs" />
+    <script type="text/brightscript" uri="pkg:/source/utils/UrlSanitizer.brs" />
+    <script type="text/brightscript" uri="pkg:/source/models/CatalogModels.brs" />
+    <script type="text/brightscript" uri="pkg:/components/screens/LoginScreen.brs" />
+
+    <children>
+        <!-- Nó folha dedicado para captura determinística de foco D-Pad na tela -->
+        <Group id="loginFocusCatcher" focusable="true" />
+
+        <!-- Fundo escuro oficial JessFlix (#070F18) -->
+        <Rectangle width="1920" height="1080" color="0x070F18FF" />
+
+        <!-- Cabeçalho de Identidade Visual -->
+        <Group translation="[72, 24]">
+            <Poster
+                width="56"
+                height="56"
+                uri="pkg:/images/jessflix_monogram.png"
+                loadDisplayMode="scaleToFit" />
+            <Label
+                translation="[74, 2]"
+                width="1150"
+                height="34"
+                font="font:MediumBoldSystemFont"
+                color="0xF5F8FCFF"
+                text="Gerenciar Fonte da Lista — JessFlix" />
+            <Label
+                id="lanHintLabel"
+                translation="[74, 36]"
+                width="1700"
+                height="24"
+                font="font:SmallestSystemFont"
+                color="0x8DAEC4FF"
+                text="Configure URL M3U ou conta Xtream. A fonte anterior é preservada caso uma nova URL falhe na validação." />
+        </Group>
+
+        <!-- Barra Global de Status / Validação / Erro (Y=96) -->
+        <Group translation="[72, 96]">
+            <Rectangle id="statusBoxBorder" width="1776" height="62" color="0x26394FFF" />
+            <Rectangle id="statusBoxBg" translation="[2, 2]" width="1772" height="58" color="0x0C1726FF" />
+            <Label
+                id="statusLabel"
+                translation="[24, 6]"
+                width="1728"
+                height="50"
+                wrap="true"
+                vertAlign="center"
+                font="font:SmallestBoldSystemFont"
+                color="0x00E5FFFF"
+                text="Informe sua URL M3U à esquerda ou Servidor/Usuário/Senha à direita (mesma fonte do Fire TV)." />
+        </Group>
+
+        <!-- PAINEL ESQUERDO: LISTA M3U / M3U8 DIRETA (X=72, Y=174, W=872, H=846) -->
+        <Group translation="[72, 174]">
+            <Rectangle width="872" height="846" color="0x26394FFF" />
+            <Rectangle translation="[2, 2]" width="868" height="842" color="0x111E2FFF" />
+
+            <Label
+                translation="[36, 24]"
+                width="800"
+                height="36"
+                font="font:MediumBoldSystemFont"
+                color="0x00E5FFFF"
+                text="Opção A — Lista M3U / M3U8 por URL" />
+
+            <Label
+                translation="[36, 62]"
+                width="800"
+                height="44"
+                wrap="true"
+                font="font:SmallestSystemFont"
+                color="0x8DAEC4FF"
+                text="Carrega automaticamente TV ao vivo, Filmes, Séries (Temporadas/Episódios) e logotipos." />
+
+            <!-- Item 0: Nome da Lista -->
+            <Label
+                translation="[36, 120]"
+                width="800"
+                height="24"
+                font="font:SmallestBoldSystemFont"
+                color="0x8DAEC4FF"
+                text="1. NOME DA LISTA (Pressione OK para editar)" />
+            <FocusableCard
+                id="fieldM3uName"
+                translation="[36, 148]"
+                cardWidth="800"
+                cardHeight="92"
+                titleText="Minha Lista M3U"
+                subtitleText="Identificação exibida no cabeçalho e nas Configurações"
+                badgeText="NOME" />
+
+            <!-- Item 1: URL da Lista M3U -->
+            <Label
+                translation="[36, 258]"
+                width="800"
+                height="24"
+                font="font:SmallestBoldSystemFont"
+                color="0x00E5FFFF"
+                text="2. URL DA LISTA M3U / M3U8 (Pressione OK para digitar)" />
+            <FocusableCard
+                id="fieldM3uUrl"
+                translation="[36, 286]"
+                cardWidth="800"
+                cardHeight="108"
+                titleText="(Pressione OK para digitar a URL http://... da sua lista)"
+                subtitleText="Aceita links .m3u, .m3u8 e get.php?username=...&amp;type=m3u_plus"
+                badgeText="URL M3U"
+                accentColor="0x00E5FFFF" />
+
+            <!-- Item 2: Validar e Carregar Lista M3U -->
+            <FocusableCard
+                id="btnLoadM3u"
+                translation="[36, 418]"
+                cardWidth="800"
+                cardHeight="108"
+                titleText="▶ Validar e Carregar Lista M3U"
+                subtitleText="Valida a lista antes de substituir a configuração salva"
+                badgeText="ATIVAR"
+                accentColor="0x00E5FFFF" />
+
+            <!-- Divisor -->
+            <Rectangle translation="[36, 552]" width="800" height="2" color="0x26394FFF" />
+
+            <!-- Item 3: Remover Fonte Salva -->
+            <FocusableCard
+                id="btnClearSaved"
+                translation="[36, 578]"
+                cardWidth="800"
+                cardHeight="96"
+                titleText="Limpar Fonte e Credenciais Salvas"
+                subtitleText="Remove URL M3U e servidor salvos nesta TV (preserva favoritos)"
+                badgeText="LIMPAR"
+                accentColor="0xEF5350FF" />
+
+            <!-- Item 4: Voltar para a Tela Inicial / Configurações -->
+            <FocusableCard
+                id="btnSecondaryAction"
+                translation="[36, 696]"
+                cardWidth="800"
+                cardHeight="96"
+                titleText="← Voltar ao Catálogo"
+                subtitleText="Retornar sem alterar a lista atual"
+                badgeText="VOLTAR" />
+        </Group>
+
+        <!-- PAINEL DIREITO: SERVIDOR XTREAM / CONVERSÃO M3U GET.PHP (X=976, Y=174, W=872, H=846) -->
+        <Group translation="[976, 174]">
+            <Rectangle width="872" height="846" color="0x26394FFF" />
+            <Rectangle translation="[2, 2]" width="868" height="842" color="0x111E2FFF" />
+
+            <Label
+                translation="[36, 24]"
+                width="800"
+                height="36"
+                font="font:MediumBoldSystemFont"
+                color="0x3EA6FFFF"
+                text="Opção B — Mesma Conta do Fire TV (Servidor + Login)" />
+
+            <Label
+                translation="[36, 62]"
+                width="800"
+                height="44"
+                wrap="true"
+                font="font:SmallestSystemFont"
+                color="0x8DAEC4FF"
+                text="Informe Servidor/DNS, Usuário e Senha para conectar via API Xtream ou gerar a lista M3U (get.php)." />
+
+            <!-- Item 5: Servidor -->
+            <Label
+                translation="[36, 120]"
+                width="800"
+                height="24"
+                font="font:SmallestBoldSystemFont"
+                color="0x8DAEC4FF"
+                text="1. SERVIDOR / DNS (ex: http://servidor.dominio)" />
+            <FocusableCard
+                id="fieldServer"
+                translation="[36, 148]"
+                cardWidth="800"
+                cardHeight="86"
+                titleText="(Pressione OK para informar o servidor)"
+                subtitleText="Endereço base utilizado no seu Fire TV"
+                badgeText="DNS" />
+
+            <!-- Item 6: Usuário -->
+            <Label
+                translation="[36, 248]"
+                width="800"
+                height="24"
+                font="font:SmallestBoldSystemFont"
+                color="0x8DAEC4FF"
+                text="2. USUÁRIO" />
+            <FocusableCard
+                id="fieldUser"
+                translation="[36, 276]"
+                cardWidth="800"
+                cardHeight="86"
+                titleText="(Pressione OK para informar o usuário)"
+                subtitleText="Nome de usuário da sua lista"
+                badgeText="USUÁRIO" />
+
+            <!-- Item 7: Senha -->
+            <Label
+                translation="[36, 376]"
+                width="800"
+                height="24"
+                font="font:SmallestBoldSystemFont"
+                color="0x8DAEC4FF"
+                text="3. SENHA (Oculta e protegida)" />
+            <FocusableCard
+                id="fieldPass"
+                translation="[36, 404]"
+                cardWidth="800"
+                cardHeight="86"
+                titleText="(Pressione OK para informar a senha)"
+                subtitleText="Nunca exibida nos logs ou diagnóstico"
+                badgeText="SENHA" />
+
+            <!-- Item 8: Lembrar conexão -->
+            <FocusableCard
+                id="fieldRemember"
+                translation="[36, 506]"
+                cardWidth="800"
+                cardHeight="78"
+                titleText="[X] Salvar automaticamente para abrir direto no catálogo"
+                subtitleText="Carrega automaticamente em todas as próximas inicializações"
+                badgeText="AUTO" />
+
+            <!-- Item 9: Conectar via API Xtream -->
+            <FocusableCard
+                id="btnConnectXtream"
+                translation="[36, 602]"
+                cardWidth="800"
+                cardHeight="96"
+                titleText="▶ Conectar via API Xtream (Padrão Fire TV)"
+                subtitleText="Autentica em player_api.php e sincroniza Canais, Filmes e Séries"
+                badgeText="XTREAM"
+                accentColor="0x3EA6FFFF" />
+
+            <!-- Item 10: Gerar e Carregar como Lista M3U (get.php) -->
+            <FocusableCard
+                id="btnLoadXtreamM3u"
+                translation="[36, 714]"
+                cardWidth="800"
+                cardHeight="96"
+                titleText="▶ Carregar como Lista M3U Completa (get.php)"
+                subtitleText="Monta a URL M3U oficial do servidor e baixa a lista completa"
+                badgeText="M3U GET"
+                accentColor="0x00E5FFFF" />
+        </Group>
+
+        <!-- OVERLAY MODAL DE TECLADO ON-SCREEN DINÂMICO -->
+        <Group id="keyboardOverlay" visible="false">
+            <Rectangle width="1920" height="1080" color="0x000000E4" />
+            <!-- Nó folha dedicado para foco nos botões [Confirmar] e [Cancelar] fora do Keyboard -->
+            <Group id="kbButtonsFocusCatcher" focusable="true" />
+
+            <Group translation="[240, 96]">
+                <Rectangle width="1440" height="868" color="0x00E5FFFF" />
+                <Rectangle translation="[3, 3]" width="1434" height="862" color="0x0E1B2BFF" />
+
+                <Label
+                    id="kbModalTitle"
+                    translation="[48, 28]"
+                    width="1344"
+                    height="40"
+                    font="font:MediumBoldSystemFont"
+                    color="0x00E5FFFF"
+                    text="Editar Campo" />
+
+                <Label
+                    translation="[48, 72]"
+                    width="1344"
+                    height="28"
+                    font="font:SmallestSystemFont"
+                    color="0x8DAEC4FF"
+                    text="Digite no teclado Roku. Desça com [Baixo] até 'Confirmar' (ou pressione [Play/Pause]). [Voltar] cancela sem apagar." />
+
+                <!-- Ponto de montagem dinâmico: <Keyboard> é criado ao abrir e destruído ao fechar -->
+                <Group id="keyboardMount" translation="[130, 118]" />
+
+                <!-- Botões navegáveis por D-Pad abaixo do teclado nativo -->
+                <FocusableCard
+                    id="kbBtnConfirm"
+                    translation="[250, 742]"
+                    cardWidth="440"
+                    cardHeight="88"
+                    titleText="✓ Confirmar Texto"
+                    subtitleText="Aplicar valor digitado"
+                    badgeText="OK / PLAY"
+                    accentColor="0x00E676FF" />
+
+                <FocusableCard
+                    id="kbBtnCancel"
+                    translation="[750, 742]"
+                    cardWidth="440"
+                    cardHeight="88"
+                    titleText="✕ Cancelar Edição"
+                    subtitleText="Manter texto anterior intacto"
+                    badgeText="VOLTAR"
+                    accentColor="0xEF5350FF" />
+            </Group>
+        </Group>
+    </children>
+</component>

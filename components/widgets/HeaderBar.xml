@@ -1,0 +1,116 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- ==========================================================================
+     HeaderBar.xml — Cabeçalho Discreto e Elegante (Paridade Fire TV e Netflix)
+     - Logo e Monograma JessFlix à esquerda com status sutil
+     - Menu superior: Início, TV ao vivo, Filmes, Séries, Buscar, Minha Lista, Configurações
+     - Relógio digital discreto à direita
+     ========================================================================== -->
+<component name="HeaderBar" extends="Group">
+    <interface>
+        <field id="focusedButtonIndex" type="integer" value="-1" onChange="onFocusIndexChanged" />
+        <field id="accountLabel" type="string" value="Minha Lista" onChange="onAccountLabelChanged" />
+        <field id="isSyncing" type="boolean" value="false" onChange="onSyncStatusChanged" />
+        <field id="syncStatusText" type="string" value="" onChange="onSyncStatusChanged" />
+    </interface>
+
+    <script type="text/brightscript" uri="pkg:/components/widgets/HeaderBar.brs" />
+
+    <children>
+        <Timer id="clockTimer" repeat="true" duration="30" />
+
+        <!-- Fundo escuro sutil com gradiente transparente -->
+        <Rectangle width="1920" height="96" color="0x070F18F0" />
+        <Rectangle translation="[0, 95]" width="1920" height="1" color="0x152233FF" />
+
+        <!-- Bloco de Logo JessFlix -->
+        <Group translation="[72, 20]">
+            <Poster
+                id="logoPoster"
+                uri="pkg:/images/jessflix_logo.png"
+                translation="[0, 2]"
+                width="144"
+                height="52"
+                loadDisplayMode="scaleToFit" />
+
+            <Rectangle id="syncDot" translation="[156, 24]" width="8" height="8" color="0x00E676FF" />
+            <Label
+                id="brandTagline"
+                translation="[172, 18]"
+                width="240"
+                height="20"
+                font="font:SmallestSystemFont"
+                color="0x8DAEC4FF"
+                text="Sua TV &amp; Streaming" />
+        </Group>
+
+        <!-- Menu Superior Central / Direito: Início, TV ao Vivo, Filmes, Séries, Buscar, Minha Lista, Configurações -->
+        <Group id="navButtonsGroup" translation="[540, 22]">
+            <!-- 0: Início -->
+            <Group id="navItem0" translation="[0, 0]">
+                <Poster id="navPill0" uri="pkg:/images/pill_dark.png" translation="[-8, -4]" width="108" height="48" visible="false" />
+                <Label id="navLabel0" width="92" height="40" horizAlign="center" vertAlign="center" font="font:SmallBoldSystemFont" color="0x00E5FFFF" text="Início" />
+            </Group>
+
+            <!-- 1: TV ao Vivo -->
+            <Group id="navItem1" translation="[112, 0]">
+                <Poster id="navPill1" uri="pkg:/images/pill_dark.png" translation="[-8, -4]" width="144" height="48" visible="false" />
+                <Label id="navLabel1" width="128" height="40" horizAlign="center" vertAlign="center" font="font:SmallSystemFont" color="0xF5F8FCFF" text="TV ao vivo" />
+            </Group>
+
+            <!-- 2: Filmes -->
+            <Group id="navItem2" translation="[260, 0]">
+                <Poster id="navPill2" uri="pkg:/images/pill_dark.png" translation="[-8, -4]" width="112" height="48" visible="false" />
+                <Label id="navLabel2" width="96" height="40" horizAlign="center" vertAlign="center" font="font:SmallSystemFont" color="0xF5F8FCFF" text="Filmes" />
+            </Group>
+
+            <!-- 3: Séries -->
+            <Group id="navItem3" translation="[376, 0]">
+                <Poster id="navPill3" uri="pkg:/images/pill_dark.png" translation="[-8, -4]" width="112" height="48" visible="false" />
+                <Label id="navLabel3" width="96" height="40" horizAlign="center" vertAlign="center" font="font:SmallSystemFont" color="0xF5F8FCFF" text="Séries" />
+            </Group>
+
+            <!-- 4: Buscar -->
+            <Group id="navItem4" translation="[492, 0]">
+                <Poster id="navPill4" uri="pkg:/images/pill_dark.png" translation="[-8, -4]" width="116" height="48" visible="false" />
+                <Label id="navLabel4" width="100" height="40" horizAlign="center" vertAlign="center" font="font:SmallSystemFont" color="0xF5F8FCFF" text="🔍 Buscar" />
+            </Group>
+
+            <!-- 5: Minha Lista -->
+            <Group id="navItem5" translation="[612, 0]">
+                <Poster id="navPill5" uri="pkg:/images/pill_dark.png" translation="[-8, -4]" width="154" height="48" visible="false" />
+                <Label id="navLabel5" width="138" height="40" horizAlign="center" vertAlign="center" font="font:SmallSystemFont" color="0xF5F8FCFF" text="Minha Lista" />
+            </Group>
+
+            <!-- 6: Configurações -->
+            <Group id="navItem6" translation="[770, 0]">
+                <Poster id="navPill6" uri="pkg:/images/pill_dark.png" translation="[-8, -4]" width="168" height="48" visible="false" />
+                <Label id="navLabel6" width="152" height="40" horizAlign="center" vertAlign="center" font="font:SmallSystemFont" color="0xF5F8FCFF" text="⚙ Ajustes" />
+            </Group>
+        </Group>
+
+        <!-- Relógio Digital Discreto à Direita -->
+        <Group translation="[1650, 24]">
+            <Label
+                id="clockTimeLabel"
+                translation="[0, 0]"
+                width="198"
+                height="32"
+                horizAlign="right"
+                vertAlign="center"
+                font="font:SmallBoldSystemFont"
+                color="0xF5F8FCFF"
+                text="--:--" />
+
+            <Label
+                id="clockDateLabel"
+                translation="[0, 30]"
+                width="198"
+                height="18"
+                horizAlign="right"
+                vertAlign="center"
+                font="font:SmallestSystemFont"
+                color="0x64748BFF"
+                text="" />
+        </Group>
+    </children>
+</component>

@@ -1,0 +1,113 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- ==========================================================================
+     SplashScreen.xml — Tela de Abertura Animada do JessFlix para Roku TV
+     Espelha a sequência do Android (lib/screens/splash_screen.dart):
+     1. Fundo azul-petróleo escuro (#070F18) com painel central #0E1C2D
+     2. Monograma circular JF sem fundo quadrado
+     3. Nome JessFlix (Jess branco + Flix ciano #00E5FF) e subtítulo
+     4. Animação suave via Animation + FloatFieldInterpolator / Vector2DFieldInterpolator
+     ========================================================================== -->
+<component name="SplashScreen" extends="Group">
+    <interface>
+        <field id="statusText" type="string" value="SUA TV &amp; STREAMING" onChange="onStatusTextChanged" />
+        <field id="splashCompleted" type="boolean" value="false" alwaysNotify="true" />
+    </interface>
+
+    <script type="text/brightscript" uri="pkg:/components/screens/SplashScreen.brs" />
+
+    <children>
+        <!-- Fundo escuro oficial JessFlix (#070F18) -->
+        <Rectangle width="1920" height="1080" color="0x070F18FF" />
+
+        <!-- Halo central azul-petróleo sutil -->
+        <Rectangle
+            id="centerGlow"
+            translation="[660, 220]"
+            width="600"
+            height="600"
+            color="0x0D1B2CFF"
+            opacity="0.0" />
+
+        <!-- Grupo Central de Identidade Visual -->
+        <Group id="brandGroup" translation="[760, 310]" opacity="0.0">
+            <!-- Monograma JF Circular -->
+            <Poster
+                id="monogramPoster"
+                translation="[100, 0]"
+                width="200"
+                height="200"
+                uri="pkg:/images/jessflix_monogram.png"
+                loadDisplayMode="scaleToFit" />
+
+            <!-- Nome JessFlix -->
+            <Group id="titleGroup" translation="[60, 232]">
+                <Label
+                    translation="[0, 0]"
+                    width="140"
+                    height="60"
+                    horizAlign="right"
+                    font="font:LargeBoldSystemFont"
+                    color="0xF5F8FCFF"
+                    text="Jess" />
+                <Label
+                    translation="[144, 0]"
+                    width="140"
+                    height="60"
+                    horizAlign="left"
+                    font="font:LargeBoldSystemFont"
+                    color="0x00E5FFFF"
+                    text="Flix" />
+            </Group>
+
+            <!-- Subtítulo e Barra de Inicialização -->
+            <Label
+                id="subtitleLabel"
+                translation="[-100, 304]"
+                width="600"
+                height="32"
+                horizAlign="center"
+                font="font:SmallestBoldSystemFont"
+                color="0x8DAEC4FF"
+                text="SUA TV &amp; STREAMING" />
+
+            <Rectangle
+                translation="[70, 356]"
+                width="260"
+                height="4"
+                color="0x1E2C42FF">
+                <Rectangle
+                    id="loadingBarFill"
+                    width="40"
+                    height="4"
+                    color="0x00E5FFFF" />
+            </Rectangle>
+        </Group>
+
+        <!-- Animação de Entrada Suave (1.4s) -->
+        <Animation
+            id="introAnim"
+            duration="1.4"
+            repeat="false"
+            easeFunction="outCubic">
+            <FloatFieldInterpolator
+                key="[0.0, 0.4, 1.0]"
+                keyValue="[0.0, 0.6, 0.85]"
+                fieldToInterp="centerGlow.opacity" />
+            <FloatFieldInterpolator
+                key="[0.0, 0.35, 1.0]"
+                keyValue="[0.0, 0.85, 1.0]"
+                fieldToInterp="brandGroup.opacity" />
+            <Vector2DFieldInterpolator
+                key="[0.0, 1.0]"
+                keyValue="[[760, 345], [760, 310]]"
+                fieldToInterp="brandGroup.translation" />
+            <FloatFieldInterpolator
+                key="[0.0, 1.0]"
+                keyValue="[20.0, 260.0]"
+                fieldToInterp="loadingBarFill.width" />
+        </Animation>
+
+        <!-- Timer de conclusão da Splash (1.7s) -->
+        <Timer id="finishTimer" repeat="false" duration="1.7" />
+    </children>
+</component>

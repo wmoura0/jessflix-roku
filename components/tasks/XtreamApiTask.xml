@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- ==========================================================================
+     XtreamApiTask.xml — Task Node Assíncrono para API Xtream Codes na Roku TV
+     Executa autenticação, carregamento de categorias, canais ao vivo, filmes,
+     séries e metadados detalhados em thread de background (roUrlTransfer),
+     protegendo contra respostas fora de ordem via requestToken e nunca
+     expondo credenciais em logs ou mensagens de erro.
+     ========================================================================== -->
+<component name="XtreamApiTask" extends="Task">
+    <interface>
+        <field id="requestToken" type="integer" value="0" />
+        <field id="requestType" type="string" value="auth" />
+        <field id="serverUrl" type="string" value="" />
+        <field id="username" type="string" value="" />
+        <field id="password" type="string" value="" />
+        <field id="categoryId" type="string" value="all" />
+        <field id="targetId" type="integer" value="0" />
+        <field id="forceRefresh" type="boolean" value="false" />
+        <field id="timeoutMs" type="integer" value="18000" />
+        <field id="response" type="assocarray" alwaysNotify="true" />
+    </interface>
+
+    <script type="text/brightscript" uri="pkg:/source/utils/AppTheme.brs" />
+    <script type="text/brightscript" uri="pkg:/source/utils/UrlSanitizer.brs" />
+    <script type="text/brightscript" uri="pkg:/source/utils/HttpDiagnostics.brs" />
+    <script type="text/brightscript" uri="pkg:/source/models/CatalogModels.brs" />
+    <script type="text/brightscript" uri="pkg:/source/services/RegistryService.brs" />
+    <script type="text/brightscript" uri="pkg:/components/tasks/XtreamApiTask.brs" />
+</component>

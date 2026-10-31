@@ -1,0 +1,129 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- ==========================================================================
+     VideoPlayerScreen.xml — Reprodutor de Vídeo Nativo Roku (<Video> Node)
+     Paridade com lib/screens/vod_player_screen.dart, series_player_screen.dart e
+     player_stability_manager.dart:
+     - Suporta TV ao vivo (HLS/TS), Filmes (MP4/MKV/HLS) e Episódios de Séries
+     - Play/Pause, Avanço/Retrocesso, Retomada de posição inicial (seek)
+     - Indicador de carregamento e buffering, recuperação controlada com fallback
+       entre URLs candidatas apenas quando aplicável (máx. 2 tentativas)
+     - Salvamento periódico de progresso a cada 15s e ao sair do player
+     - Overlay de Próximo Episódio quando aplicável
+     ========================================================================== -->
+<component name="VideoPlayerScreen" extends="Group">
+    <interface>
+        <field id="playbackRequest" type="assocarray" onChange="onPlaybackRequestChanged" />
+        <field id="scopeKey" type="string" value="unconfigured_scope" />
+        <field id="progressReport" type="assocarray" alwaysNotify="true" />
+        <field id="playerClosed" type="boolean" alwaysNotify="true" />
+    </interface>
+
+    <script type="text/brightscript" uri="pkg:/source/utils/AppTheme.brs" />
+    <script type="text/brightscript" uri="pkg:/source/utils/UrlSanitizer.brs" />
+    <script type="text/brightscript" uri="pkg:/source/models/CatalogModels.brs" />
+    <script type="text/brightscript" uri="pkg:/components/screens/VideoPlayerScreen.brs" />
+
+    <children>
+        <!-- Node Nativo de Vídeo Roku em Tela Cheia 1920x1080 -->
+        <Video
+            id="rokuVideo"
+            width="1920"
+            height="1080"
+            enableUI="true" />
+
+        <!-- Overlay Superior de Informações e Status do Stream -->
+        <Group id="osdOverlay" visible="true">
+            <Rectangle width="1920" height="128" color="0x070F18D8" />
+            <Rectangle translation="[0, 127]" width="1920" height="2" color="0x00E5FFFF" />
+
+            <Poster
+                translation="[56, 28]"
+                width="64"
+                height="64"
+                uri="pkg:/images/jessflix_monogram.png"
+                loadDisplayMode="scaleToFit" />
+
+            <Label
+                id="osdTitleLabel"
+                translation="[140, 26]"
+                width="1240"
+                height="40"
+                font="font:MediumBoldSystemFont"
+                color="0xF5F8FCFF"
+                text="Carregando reprodução..." />
+
+            <Label
+                id="osdSubtitleLabel"
+                translation="[140, 70]"
+                width="1240"
+                height="30"
+                font="font:SmallestSystemFont"
+                color="0x00E5FFFF"
+                text="Preparando buffer de vídeo..." />
+
+            <Label
+                id="osdTimeLabel"
+                translation="[1420, 44]"
+                width="440"
+                height="40"
+                horizAlign="right"
+                font="font:SmallBoldSystemFont"
+                color="0xF5F8FCFF"
+                text="00:00 / 00:00" />
+        </Group>
+
+        <!-- Painel Central de Erro / Recuperação Controlada (Visível apenas em falhas) -->
+        <Group id="errorOverlay" visible="false">
+            <Group id="errorFocusCatcher" focusable="true" />
+            <Rectangle width="1920" height="1080" color="0x070F18E6" />
+            <Group translation="[460, 280]">
+                <Rectangle width="1000" height="480" color="0xEF5350FF" />
+                <Rectangle translation="[3, 3]" width="994" height="474" color="0x111E2FFF" />
+
+                <Label
+                    id="errorHeaderLabel"
+                    translation="[48, 42]"
+                    width="904"
+                    height="44"
+                    font="font:MediumBoldSystemFont"
+                    color="0xEF5350FF"
+                    text="Não foi possível reproduzir esta transmissão" />
+
+                <Label
+                    id="errorMessageLabel"
+                    translation="[48, 104]"
+                    width="904"
+                    height="140"
+                    wrap="true"
+                    font="font:SmallSystemFont"
+                    color="0xF5F8FCFF"
+                    text="Verifique sua conexão ou a compatibilidade do formato de mídia na Roku TV." />
+
+                <FocusableCard
+                    id="btnRetryStream"
+                    translation="[48, 320]"
+                    cardWidth="430"
+                    cardHeight="100"
+                    titleText="Tentar Novamente"
+                    subtitleText="Reconectar ao fluxo de vídeo"
+                    badgeText="RETRY"
+                    isFocused="true" />
+
+                <FocusableCard
+                    id="btnExitPlayer"
+                    translation="[520, 320]"
+                    cardWidth="430"
+                    cardHeight="100"
+                    titleText="← Voltar ao Catálogo"
+                    subtitleText="Encerrar player com segurança"
+                    badgeText="VOLTAR"
+                    isFocused="false" />
+            </Group>
+        </Group>
+
+        <!-- Timers de Controle (Auto-hide do OSD, Salvamento Periódico 15s e Watchdog 25s) -->
+        <Timer id="osdHideTimer" repeat="false" duration="5" />
+        <Timer id="progressSaveTimer" repeat="true" duration="15" />
+        <Timer id="openWatchdogTimer" repeat="false" duration="25" />
+    </children>
+</component>

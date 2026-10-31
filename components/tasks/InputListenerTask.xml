@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- ==========================================================================
+     InputListenerTask.xml — Receptor Assíncrono ECP (roInput na porta 8060)
+     Permite transferir a mesma lista M3U ou conta Xtream do Fire TV para a
+     Roku TV pela rede local (Wi-Fi/LAN) sem digitar no controle remoto e sem
+     armazenar credenciais no código-fonte.
+     ========================================================================== -->
+<component name="InputListenerTask" extends="Task">
+    <interface>
+        <field id="receivedPayload" type="assocarray" alwaysNotify="true" />
+    </interface>
+
+    <script type="text/brightscript" uri="pkg:/source/utils/AppTheme.brs" />
+    <script type="text/brightscript" uri="pkg:/source/utils/UrlSanitizer.brs" />
+    <script type="text/brightscript" uri="pkg:/source/models/CatalogModels.brs" />
+    <script type="text/brightscript" uri="pkg:/components/tasks/InputListenerTask.brs" />
+</component>

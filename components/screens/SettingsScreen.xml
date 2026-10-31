@@ -1,0 +1,150 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- ==========================================================================
+     SettingsScreen.xml — Central de Configurações, Fonte de Lista e Diagnóstico
+     - Acesso rápido para editar/trocar lista M3U ou conta Xtream
+     - Sincronização manual, guia de transferência via Rede Local (LAN/ECP),
+       limpeza de cache temporário e remoção protegida de fonte salva.
+     ========================================================================== -->
+<component name="SettingsScreen" extends="Group">
+    <interface>
+        <field id="accountSummary" type="assocarray" onChange="onAccountSummaryChanged" />
+        <field id="statusMessage" type="string" value="" onChange="onStatusMessageChanged" />
+        <field id="settingsAction" type="assocarray" alwaysNotify="true" />
+        <field id="navigateBack" type="boolean" alwaysNotify="true" />
+    </interface>
+
+    <script type="text/brightscript" uri="pkg:/source/utils/AppTheme.brs" />
+    <script type="text/brightscript" uri="pkg:/source/utils/UrlSanitizer.brs" />
+    <script type="text/brightscript" uri="pkg:/source/models/CatalogModels.brs" />
+    <script type="text/brightscript" uri="pkg:/components/screens/SettingsScreen.brs" />
+
+    <children>
+        <Group id="settingsFocusCatcher" focusable="true" />
+
+        <!-- Fundo escuro oficial JessFlix (#070F18) -->
+        <Rectangle width="1920" height="1080" color="0x070F18FF" />
+
+        <!-- Barra Superior -->
+        <Rectangle width="1920" height="104" color="0x09131FFF" />
+        <Rectangle translation="[0, 103]" width="1920" height="2" color="0x1B2838FF" />
+
+        <FocusableCard
+            id="btnBack"
+            translation="[72, 20]"
+            cardWidth="176"
+            cardHeight="64"
+            titleText="← Voltar"
+            subtitleText="" />
+
+        <Label
+            translation="[276, 30]"
+            width="1400"
+            height="44"
+            font="font:MediumBoldSystemFont"
+            color="0xF5F8FCFF"
+            text="Configurações &amp; Fonte da Lista — JessFlix Roku TV" />
+
+        <!-- Coluna Esquerda: Menu de Opções (X=72, Y=136, W=552) -->
+        <Group translation="[72, 136]">
+            <FocusableCard
+                id="optManageConnection"
+                translation="[0, 0]"
+                cardWidth="552"
+                cardHeight="110"
+                glyphText="⚙"
+                titleText="1. Configurar / Alterar Lista"
+                subtitleText="Editar URL M3U ou servidor Xtream"
+                badgeText="FONTE"
+                accentColor="0x00E5FFFF" />
+
+            <FocusableCard
+                id="optSyncCatalog"
+                translation="[0, 126]"
+                cardWidth="552"
+                cardHeight="110"
+                glyphText="↻"
+                titleText="2. Atualizar Catálogo Agora"
+                subtitleText="Recarregar canais, filmes e séries da fonte ativa"
+                badgeText="SYNC" />
+
+            <FocusableCard
+                id="optLanTransfer"
+                translation="[0, 252]"
+                cardWidth="552"
+                cardHeight="110"
+                glyphText="⇄"
+                titleText="3. Transferir Lista via Rede Wi-Fi"
+                subtitleText="Enviar lista do PC/celular sem digitar no controle"
+                badgeText="LAN" />
+
+            <FocusableCard
+                id="optClearTempCache"
+                translation="[0, 378]"
+                cardWidth="552"
+                cardHeight="110"
+                glyphText="✓"
+                titleText="4. Limpar Cache Temporário"
+                subtitleText="Preserva lista salva, favoritos e histórico"
+                badgeText="CACHE" />
+
+            <FocusableCard
+                id="optLogout"
+                translation="[0, 504]"
+                cardWidth="552"
+                cardHeight="110"
+                glyphText="✕"
+                titleText="5. Limpar Fonte Salva"
+                subtitleText="Remove lista e credenciais deste aparelho"
+                badgeText="LIMPAR"
+                accentColor="0xEF5350FF" />
+
+            <FocusableCard
+                id="optExitApp"
+                translation="[0, 630]"
+                cardWidth="552"
+                cardHeight="110"
+                glyphText="⏻"
+                titleText="6. Sair do Aplicativo"
+                subtitleText="Encerrar o JessFlix e voltar à Roku TV"
+                badgeText="SAIR"
+                accentColor="0xEF5350FF" />
+        </Group>
+
+        <!-- Coluna Direita: Painel de Diagnóstico e Status (X=656, Y=136, W=1192, H=740) -->
+        <Group translation="[656, 136]">
+            <Rectangle width="1192" height="740" color="0x26394FFF" />
+            <Rectangle translation="[2, 2]" width="1188" height="736" color="0x101E30FF" />
+
+            <Label
+                id="panelTitleLabel"
+                translation="[44, 32]"
+                width="1104"
+                height="42"
+                font="font:MediumBoldSystemFont"
+                color="0x00E5FFFF"
+                text="Fonte Ativa &amp; Diagnóstico do Sistema" />
+
+            <Label
+                id="panelBodyLabel"
+                translation="[44, 88]"
+                width="1104"
+                height="516"
+                wrap="true"
+                font="font:SmallSystemFont"
+                color="0xF5F8FCFF"
+                text="" />
+
+            <Rectangle translation="[44, 620]" width="1104" height="84" color="0x0A1420FF" />
+            <Label
+                id="feedbackBannerLabel"
+                translation="[64, 636]"
+                width="1064"
+                height="52"
+                wrap="true"
+                vertAlign="center"
+                font="font:SmallestBoldSystemFont"
+                color="0x00E676FF"
+                text="Selecione uma opção à esquerda e pressione OK no controle remoto." />
+        </Group>
+    </children>
+</component>

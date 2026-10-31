@@ -1,0 +1,416 @@
+' =============================================================================
+' RegistryService.brs — Persistência Local Segura na Roku TV (roRegistrySection)
+' IMPORTANTE: Este módulo é utilizado exclusivamente em threads de Task (StorageTask,
+' XtreamApiTask, M3uLoaderTask) para respeitar o modelo de threads do SceneGraph.
+' Todas as chamadas possuem guarda defensiva contra objetos invalid.
+' =============================================================================
+
+function GetRegistrySection(sectionName as string) as object
+    if sectionName = invalid or sectionName = "" then return invalid
+    return CreateObject("roRegistrySection", sectionName)
+end function
+
+' =============================================================================
+' 1. CONFIGURAÇÃO DE FONTE ATIVA (M3U OU XTREAM) E CREDENCIAIS
+' =============================================================================
+sub SaveActiveSourceConfig(sourceMode as string, m3uUrl = "" as string, m3uName = "" as string)
+    sec = GetRegistrySection("jessflix_auth_v1")
+    if sec = invalid then return
+    cleanMode = SafeToString(sourceMode, "none")
+    sec.Write("active_source_mode", cleanMode)
+    if cleanMode = "m3u" then
+        sec.Write("active_m3u_url", NormalizeM3uUrl(m3uUrl))
+        sec.Write("active_m3u_name", SafeToString(m3uName, "Minha Lista M3U"))
+    else if cleanMode = "none" then
+        sec.Delete("active_m3u_url")
+        sec.Delete("active_m3u_name")
+    end if
+    sec.Flush()
+end sub
+
+sub SaveXtreamCredentials(serverUrl as string, username as string, password as string)
+    sec = GetRegistrySection("jessflix_auth_v1")
+    if sec = invalid then return
+    sec.Write("server_url", NormalizeServerUrl(serverUrl))
+    sec.Write("username", SafeToString(username, ""))
+    sec.Write("password", SafeToString(password, ""))
+    sec.Write("active_source_mode", "xtream")
+    sec.Flush()
+end sub
+
+function LoadXtreamCredentials() as object
+    sec = GetRegistrySection("jessflix_auth_v1")
+    if sec = invalid then
+        return {
+            serverUrl: "",
+            username: "",
+            password: "",
+            hasCredentials: false,
+            scopeKey: "unconfigured_scope"
+        }
+    end if
+
+    serverUrl = SafeToString(sec.Read("server_url"), "")
+    username = SafeToString(sec.Read("username"), "")
+    password = SafeToString(sec.Read("password"), "")
+
+    hasCreds = (serverUrl <> "" and username <> "" and password <> "")
+    scopeKey = "unconfigured_scope"
+    if hasCreds then
+        scopeKey = BuildAccountScopeKey(serverUrl, username)
+    end if
+    return {
+        serverUrl: serverUrl,
+        username: username,
+        password: password,
+        hasCredentials: hasCreds,
+        scopeKey: scopeKey
+    }
+end function
+
+function LoadActiveSourceConfig() as object
+    creds = LoadXtreamCredentials()
+    playlists = LoadSavedM3uPlaylists()
+
+    sec = GetRegistrySection("jessflix_auth_v1")
+    savedMode = ""
+    savedM3uUrl = ""
+    savedM3uName = ""
+    if sec <> invalid then
+        savedMode = SafeToString(sec.Read("active_source_mode"), "")
+        savedM3uUrl = SafeToString(sec.Read("active_m3u_url"), "")
+        savedM3uName = SafeToString(sec.Read("active_m3u_name"), "")
+    end if
+
+    ' Se active_m3u_url contiver caracteres de máscara '***' de versão antiga, anula para auto-recuperar
+    if Instr(1, savedM3uUrl, "***") > 0 then
+        savedM3uUrl = ""
+    end if
+
+    ' Compatibilidade retroativa caso o usuário já tenha salvo uma lista M3U ou Xtream anteriormente
+    if savedM3uUrl = "" and playlists.Count() > 0 then
+        firstPl = playlists[0]
+        if type(firstPl) = "roAssociativeArray" then
+            candPlUrl = SafeToString(firstPl.url, "")
+            if Instr(1, candPlUrl, "***") = 0 then
+                savedM3uUrl = candPlUrl
+                savedM3uName = SafeToString(firstPl.name, "Minha Lista M3U")
+            end if
+        end if
+    end if
+
+    resolvedMode = "none"
+    resolvedScope = "unconfigured_scope"
+
+    ' Auto-recuperação prioritária de credenciais Xtream se salvas na TV
+    if creds.hasCredentials = true then
+        ' Se credenciais estão salvas e intactas, prioriza Xtream (mesmo protocolo oficial do Fire TV)
+        resolvedMode = "xtream"
+        resolvedScope = creds.scopeKey
+    else if savedMode = "m3u" and savedM3uUrl <> "" then
+        resolvedMode = "m3u"
+        resolvedScope = BuildM3uScopeKey(savedM3uUrl)
+    else if savedM3uUrl <> "" then
+        resolvedMode = "m3u"
+        resolvedScope = BuildM3uScopeKey(savedM3uUrl)
+    end if
+
+    if savedM3uName = "" then savedM3uName = "Minha Lista M3U"
+
+    return {
+        activeSourceMode: resolvedMode,
+        activeM3uUrl: savedM3uUrl,
+        activeM3uName: savedM3uName,
+        credentials: creds,
+        playlists: playlists,
+        scopeKey: resolvedScope
+    }
+end function
+
+sub ClearXtreamCredentials()
+    sec = GetRegistrySection("jessflix_auth_v1")
+    if sec = invalid then return
+    sec.Delete("server_url")
+    sec.Delete("username")
+    sec.Delete("password")
+    curMode = SafeToString(sec.Read("active_source_mode"), "")
+    if curMode = "xtream" then
+        sec.Write("active_source_mode", "none")
+    end if
+    sec.Flush()
+end sub
+
+sub ClearSavedM3uPlaylists()
+    secM3u = GetRegistrySection("jessflix_m3u_v1")
+    if secM3u <> invalid then
+        secM3u.Delete("playlists")
+        secM3u.Flush()
+    end if
+
+    sec = GetRegistrySection("jessflix_auth_v1")
+    if sec = invalid then return
+    sec.Delete("active_m3u_url")
+    sec.Delete("active_m3u_name")
+    curMode = SafeToString(sec.Read("active_source_mode"), "")
+    if curMode = "m3u" then
+        sec.Write("active_source_mode", "none")
+    end if
+    sec.Flush()
+end sub
+
+' =============================================================================
+' 2. FAVORITOS (Canais, Filmes, Séries e M3U isolados por scopeKey)
+' =============================================================================
+function BuildFavoritesRegistryKey(scopeKey as string) as string
+    sKey = SafeToString(scopeKey, "unconfigured_scope")
+    regexClean = CreateObject("roRegex", "[^a-zA-Z0-9_\-]", "")
+    cleanScope = regexClean.ReplaceAll(LCase(sKey), "_")
+    if cleanScope = "" then cleanScope = "unconfigured_scope"
+    return "favs_" + cleanScope
+end function
+
+function LoadFavoritesList(scopeKey as string) as object
+    sec = GetRegistrySection("jessflix_favs_v1")
+    if sec = invalid then return []
+    regKey = BuildFavoritesRegistryKey(scopeKey)
+    rawJson = sec.Read(regKey)
+    if rawJson = invalid or rawJson = "" then return []
+
+    parsed = ParseJson(rawJson)
+    if parsed <> invalid and type(parsed) = "roArray" then
+        return parsed
+    end if
+    return []
+end function
+
+sub SaveFavoritesList(scopeKey as string, favList as object)
+    if favList = invalid or type(favList) <> "roArray" then return
+    sec = GetRegistrySection("jessflix_favs_v1")
+    if sec = invalid then return
+    regKey = BuildFavoritesRegistryKey(scopeKey)
+    ' Limita a 60 favoritos no registro para respeitar os 16KB da NVRAM Roku
+    capped = []
+    for i = 0 to favList.Count() - 1
+        if i >= 60 then exit for
+        capped.Push(favList[i])
+    end for
+    jsonStr = FormatJson(capped)
+    if jsonStr <> invalid then
+        sec.Write(regKey, jsonStr)
+        sec.Flush()
+    end if
+end sub
+
+sub ClearFavoritesByScope(scopeKey as string)
+    sec = GetRegistrySection("jessflix_favs_v1")
+    if sec = invalid then return
+    regKey = BuildFavoritesRegistryKey(scopeKey)
+    sec.Delete(regKey)
+    sec.Flush()
+end sub
+
+function IsItemFavorite(scopeKey as string, itemType as string, itemId as string) as boolean
+    favs = LoadFavoritesList(scopeKey)
+    return IsItemInFavoritesList(favs, itemType, itemId)
+end function
+
+' Alterna favorito no Registry: retorna true se foi adicionado, false se foi removido
+function ToggleFavoriteItem(scopeKey as string, itemObj as object) as boolean
+    if itemObj = invalid then return false
+    favs = LoadFavoritesList(scopeKey)
+    result = ToggleItemInFavoritesList(scopeKey, favs, itemObj)
+    SaveFavoritesList(scopeKey, result.favorites)
+    return (result.isAdded = true)
+end function
+
+' =============================================================================
+' 3. PROGRESSO DE REPRODUÇÃO E CONTINUAR ASSISTINDO
+' =============================================================================
+function BuildProgressMapKey(scopeKey as string) as string
+    sKey = SafeToString(scopeKey, "unconfigured_scope")
+    regexClean = CreateObject("roRegex", "[^a-zA-Z0-9_\-]", "")
+    cleanScope = regexClean.ReplaceAll(LCase(sKey), "_")
+    if cleanScope = "" then cleanScope = "unconfigured_scope"
+    return "prog_" + cleanScope
+end function
+
+' Carrega a lista de ContinueWatching (máximo de 10 itens, ordenada pelos mais recentes)
+function LoadContinueWatchingList(scopeKey as string) as object
+    sec = GetRegistrySection("jessflix_progress_v1")
+    if sec = invalid then return []
+    regKey = BuildProgressMapKey(scopeKey)
+    rawJson = sec.Read(regKey)
+    if rawJson = invalid or rawJson = "" then return []
+
+    parsed = ParseJson(rawJson)
+    if parsed = invalid or type(parsed) <> "roArray" then return []
+
+    validItems = []
+    for each item in parsed
+        if type(item) = "roAssociativeArray" then
+            posSecs = SafeToInt(item.positionSecs, 0)
+            durSecs = SafeToInt(item.durationSecs, 0)
+            if CanResumePlayback(posSecs, durSecs) then
+                validItems.Push(item)
+            end if
+        end if
+    end for
+    return validItems
+end function
+
+sub ClearPlaybackHistoryByScope(scopeKey as string)
+    sec = GetRegistrySection("jessflix_progress_v1")
+    if sec = invalid then return
+    regKey = BuildProgressMapKey(scopeKey)
+    sec.Delete(regKey)
+    sec.Flush()
+end sub
+
+' Recupera a posição salva (em segundos) para um filme ou episódio específico
+function GetSavedPlaybackPosition(scopeKey as string, itemType as string, streamId as string) as integer
+    list = LoadContinueWatchingList(scopeKey)
+    return GetPositionFromProgressList(list, itemType, streamId)
+end function
+
+' Salva ou atualiza o progresso de um filme ou episódio no índice Continue Watching
+sub SavePlaybackProgressItem(scopeKey as string, mediaItem as object, positionSecs as integer, durationSecs as integer)
+    if mediaItem = invalid or durationSecs <= 0 then return
+    currentList = LoadContinueWatchingList(scopeKey)
+    updatedList = UpsertItemInProgressList(currentList, mediaItem, positionSecs, durationSecs)
+
+    sec = GetRegistrySection("jessflix_progress_v1")
+    if sec = invalid then return
+    regKey = BuildProgressMapKey(scopeKey)
+    jsonStr = FormatJson(updatedList)
+    if jsonStr <> invalid then
+        sec.Write(regKey, jsonStr)
+        sec.Flush()
+    end if
+end sub
+
+' =============================================================================
+' 4. GERENCIAMENTO DE LISTAS M3U SALVAS
+' =============================================================================
+function LoadSavedM3uPlaylists() as object
+    sec = GetRegistrySection("jessflix_m3u_v1")
+    if sec = invalid then return []
+    rawJson = sec.Read("playlists")
+    if rawJson = invalid or rawJson = "" then return []
+    parsed = ParseJson(rawJson)
+    if parsed <> invalid and type(parsed) = "roArray" then return parsed
+    return []
+end function
+
+sub SaveM3uPlaylistEntry(name as string, url as string, totalCount as integer, liveCount = 0 as integer, vodCount = 0 as integer, seriesCount = 0 as integer)
+    list = LoadSavedM3uPlaylists()
+    newList = []
+    dt = CreateObject("roDateTime")
+
+    cleanName = SafeToString(name, "Minha Lista M3U")
+    cleanUrl = NormalizeM3uUrl(url)
+    if cleanUrl = "" then return
+
+    m3uScope = BuildM3uScopeKey(cleanUrl)
+    newEntry = {
+        id: m3uScope,
+        scopeKey: m3uScope,
+        name: cleanName,
+        url: cleanUrl,
+        channelCount: totalCount,
+        liveCount: liveCount,
+        vodCount: vodCount,
+        seriesCount: seriesCount,
+        updatedAt: dt.AsSeconds()
+    }
+    newList.Push(newEntry)
+
+    for each existing in list
+        if type(existing) = "roAssociativeArray" and NormalizeM3uUrl(SafeToString(existing.url, "")) <> cleanUrl and newList.Count() < 8 then
+            newList.Push(existing)
+        end if
+    end for
+
+    sec = GetRegistrySection("jessflix_m3u_v1")
+    if sec = invalid then return
+    jsonStr = FormatJson(newList)
+    if jsonStr <> invalid then
+        sec.Write("playlists", jsonStr)
+        sec.Flush()
+    end if
+
+    SaveActiveSourceConfig("m3u", cleanUrl, cleanName)
+end sub
+
+' =============================================================================
+' 5. CACHE TEMPORÁRIO DE SESSÃO (tmp:/) E INFORMAÇÕES DE DISPOSITIVO
+' =============================================================================
+sub WriteTempSessionCache(cacheKey as string, dataObj as object)
+    if dataObj = invalid or cacheKey = invalid or cacheKey = "" then return
+    regexSafe = CreateObject("roRegex", "[^a-zA-Z0-9_\-]", "")
+    safeName = regexSafe.ReplaceAll(cacheKey, "_")
+    filePath = "tmp:/jf_cache_" + safeName + ".json"
+    jsonStr = FormatJson(dataObj)
+    if jsonStr <> invalid and jsonStr <> "" then
+        WriteAsciiFile(filePath, jsonStr)
+    end if
+end sub
+
+function ReadTempSessionCache(cacheKey as string) as dynamic
+    if cacheKey = invalid or cacheKey = "" then return invalid
+    regexSafe = CreateObject("roRegex", "[^a-zA-Z0-9_\-]", "")
+    safeName = regexSafe.ReplaceAll(cacheKey, "_")
+    filePath = "tmp:/jf_cache_" + safeName + ".json"
+    fs = CreateObject("roFileSystem")
+    if fs = invalid then return invalid
+    if not fs.Exists(filePath) then return invalid
+    raw = ReadAsciiFile(filePath)
+    if raw = invalid or Len(raw) = 0 then return invalid
+    return ParseJson(raw)
+end function
+
+' Limpa apenas os arquivos de cache temporário de catálogo em tmp:/,
+' preservando intactos as credenciais, listas M3U, favoritos e histórico do usuário
+function ClearTempSessionCacheOnly() as integer
+    fs = CreateObject("roFileSystem")
+    if fs = invalid then return 0
+    files = fs.Find("tmp:/", "jf_")
+    deletedCount = 0
+    if files <> invalid then
+        for each fName in files
+            if fs.Delete("tmp:/" + fName) then
+                deletedCount = deletedCount + 1
+            end if
+        end for
+    end if
+    return deletedCount
+end function
+
+' Obtém informações seguras do dispositivo Roku (executado em Task thread)
+function GetSafeDeviceInfoSummary() as object
+    modelName = "Roku TV"
+    osVer = "12.0"
+    localIp = ""
+    devInfo = CreateObject("roDeviceInfo")
+    if devInfo <> invalid then
+        modelName = SafeToString(devInfo.GetModelDisplayName(), "Roku TV")
+        osObj = devInfo.GetOSVersion()
+        if osObj <> invalid and type(osObj) = "roAssociativeArray" then
+            osVer = SafeToString(osObj.major, "12") + "." + SafeToString(osObj.minor, "0")
+        end if
+        ipMap = devInfo.GetIPAddrs()
+        if ipMap <> invalid and type(ipMap) = "roAssociativeArray" then
+            for each ifaceKey in ipMap
+                candidateIp = SafeToString(ipMap[ifaceKey], "")
+                if candidateIp <> "" and candidateIp <> "127.0.0.1" then
+                    localIp = candidateIp
+                    exit for
+                end if
+            end for
+        end if
+    end if
+    return {
+        modelName: modelName,
+        osVersion: osVer,
+        localIp: localIp
+    }
+end function

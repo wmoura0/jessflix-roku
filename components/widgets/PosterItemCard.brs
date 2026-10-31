@@ -1,0 +1,139 @@
+' =============================================================================
+' PosterItemCard.brs — Renderização de pôster cinematográfico sem bordas pesadas
+' Halo suave com card_focus_ring.png e suporte a aspect ratio dinâmico
+' =============================================================================
+sub init()
+    m.bgRect = m.top.findNode("bgRect")
+    m.placeholderGlyph = m.top.findNode("placeholderGlyph")
+    m.coverPoster = m.top.findNode("coverPoster")
+    m.scrimPoster = m.top.findNode("scrimPoster")
+    m.badgeRect = m.top.findNode("badgeRect")
+    m.badgeLabel = m.top.findNode("badgeLabel")
+    m.ratingBg = m.top.findNode("ratingBg")
+    m.ratingLabel = m.top.findNode("ratingLabel")
+    m.titleLabel = m.top.findNode("titleLabel")
+    m.metaLabel = m.top.findNode("metaLabel")
+    m.focusFrame = m.top.findNode("focusFrame")
+
+    m.lastUri = ""
+    m.coverPoster.observeField("loadStatus", "onCoverLoadStatus")
+
+    onCardChanged()
+    onFocusChanged()
+end sub
+
+sub onCoverLoadStatus()
+    st = m.coverPoster.loadStatus
+    if st = "failed" then
+        m.coverPoster.visible = false
+        m.placeholderGlyph.visible = true
+    else if st = "ready" then
+        m.coverPoster.visible = true
+        m.placeholderGlyph.visible = false
+    end if
+end sub
+
+sub onCardChanged()
+    w = m.top.cardWidth
+    h = m.top.cardHeight
+    if w <= 0 then w = 276
+    if h <= 0 then h = 390
+
+    m.bgRect.width = w
+    m.bgRect.height = h
+
+    m.placeholderGlyph.width = w
+    m.placeholderGlyph.height = h - 80
+
+    ' Para canais ao vivo (AO VIVO / CANAL), preserva logos usando scaleToFit com padding
+    bUpper = UCase(m.top.badgeText)
+    if Instr(1, bUpper, "VIVO") > 0 or Instr(1, bUpper, "CANAL") > 0 or h < 260 then
+        m.coverPoster.loadDisplayMode = "scaleToFit"
+        m.coverPoster.translation = [16, 16]
+        m.coverPoster.width = w - 32
+        m.coverPoster.height = h - 88
+    else
+        m.coverPoster.loadDisplayMode = "scaleToZoom"
+        m.coverPoster.translation = [0, 0]
+        m.coverPoster.width = w
+        m.coverPoster.height = h
+    end if
+
+    scrimH = h * 0.45
+    if scrimH < 120 then scrimH = 120
+    m.scrimPoster.translation = [0, h - scrimH]
+    m.scrimPoster.width = w
+    m.scrimPoster.height = scrimH
+
+    m.ratingBg.translation = [w - 96, 12]
+    m.titleLabel.translation = [14, h - 64]
+    m.titleLabel.width = w - 28
+    m.metaLabel.translation = [14, h - 34]
+    m.metaLabel.width = w - 28
+
+    m.focusFrame.translation = [-6, -6]
+    m.focusFrame.width = w + 12
+    m.focusFrame.height = h + 12
+
+    u = m.top.iconUri
+    if u <> m.lastUri then
+        m.lastUri = u
+        if u <> invalid and (Left(LCase(u.Trim()), 7) = "http://" or Left(LCase(u.Trim()), 8) = "https://") then
+            m.coverPoster.uri = u.Trim()
+            m.coverPoster.visible = true
+            m.placeholderGlyph.visible = false
+        else
+            m.coverPoster.uri = ""
+            m.coverPoster.visible = false
+            m.placeholderGlyph.visible = true
+        end if
+    else if u = invalid or u = "" then
+        m.coverPoster.visible = false
+        m.placeholderGlyph.visible = true
+    end if
+
+    tStr = m.top.titleText
+    m.titleLabel.text = tStr
+    m.metaLabel.text = m.top.metaText
+
+    if tStr <> invalid and Len(tStr.Trim()) >= 2 then
+        m.placeholderGlyph.text = UCase(Left(tStr.Trim(), 2))
+    else
+        m.placeholderGlyph.text = "JF"
+    end if
+
+    if m.top.badgeText <> "" then
+        m.badgeRect.visible = true
+        m.badgeLabel.text = m.top.badgeText
+    else
+        m.badgeRect.visible = false
+    end if
+
+    if m.top.ratingText <> "" and m.top.ratingText <> "0" then
+        m.ratingBg.visible = true
+        if Instr(1, m.top.ratingText, "★") > 0 then
+            m.ratingLabel.text = m.top.ratingText
+        else
+            m.ratingLabel.text = "★ " + m.top.ratingText
+        end if
+    else
+        m.ratingBg.visible = false
+        m.ratingLabel.text = ""
+    end if
+
+    onFocusChanged()
+end sub
+
+sub onFocusChanged()
+    if m.top.isFocused then
+        m.focusFrame.visible = true
+        m.titleLabel.color = "0xFFFFFFFF"
+        m.metaLabel.color = "0x00E5FFFF"
+        m.badgeLabel.color = "0x00E5FFFF"
+    else
+        m.focusFrame.visible = false
+        m.titleLabel.color = "0xF5F8FCFF"
+        m.metaLabel.color = "0x8DAEC4FF"
+        m.badgeLabel.color = "0x8DAEC4FF"
+    end if
+end sub

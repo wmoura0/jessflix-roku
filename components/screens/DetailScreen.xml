@@ -1,0 +1,180 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- ==========================================================================
+     DetailScreen.xml — Tela de Detalhes de Filmes (VOD) e Séries para Roku TV
+     Espelha lib/screens/vod_detail_screen.dart e lib/screens/series_detail_screen.dart:
+     - Título, ano, gênero, avaliação (★) e sinopse completa
+     - Botão Principal (Assistir do Início ou Continuar de Onde Parou / Próximo Episódio)
+     - Botão Reiniciar do Zero + Botão Adicionar/Remover dos Favoritos
+     - Seletor de Temporadas e Grade de Episódios (quando itemType = "series")
+     ========================================================================== -->
+<component name="DetailScreen" extends="Group">
+    <interface>
+        <field id="itemData" type="assocarray" onChange="onItemDataChanged" />
+        <field id="detailedInfo" type="assocarray" onChange="onDetailedInfoChanged" />
+        <field id="scopeKey" type="string" value="demo_scope" />
+        <field id="favoriteItems" type="array" onChange="onPersistenceDataChanged" />
+        <field id="continueWatchingItems" type="array" onChange="onPersistenceDataChanged" />
+        <field id="playAction" type="assocarray" alwaysNotify="true" />
+        <field id="favoriteChanged" type="boolean" alwaysNotify="true" />
+        <field id="navigateBack" type="boolean" alwaysNotify="true" />
+    </interface>
+
+    <script type="text/brightscript" uri="pkg:/source/utils/AppTheme.brs" />
+    <script type="text/brightscript" uri="pkg:/source/utils/UrlSanitizer.brs" />
+    <script type="text/brightscript" uri="pkg:/source/models/CatalogModels.brs" />
+    <script type="text/brightscript" uri="pkg:/components/screens/DetailScreen.brs" />
+
+    <children>
+        <Group id="detailFocusCatcher" focusable="true" />
+
+        <!-- Fundo escuro oficial JessFlix (#070F18) -->
+        <Rectangle width="1920" height="1080" color="0x070F18FF" />
+
+        <!-- Barra Superior -->
+        <Rectangle width="1920" height="96" color="0x09131FFF" />
+        <Rectangle translation="[0, 95]" width="1920" height="2" color="0x1B2838FF" />
+
+        <FocusableCard
+            id="btnBack"
+            translation="[72, 18]"
+            cardWidth="180"
+            cardHeight="60"
+            titleText="← Voltar"
+            subtitleText="" />
+
+        <Label
+            id="headerTitleLabel"
+            translation="[280, 26]"
+            width="1500"
+            height="44"
+            font="font:MediumBoldSystemFont"
+            color="0x8DAEC4FF"
+            text="Detalhes do Conteúdo" />
+
+        <!-- Painel Hero de Metadados (X=72, Y=122, W=1776, H=340) -->
+        <Group translation="[72, 122]">
+            <Rectangle width="1776" height="340" color="0x26394FFF" />
+            <Rectangle translation="[2, 2]" width="1772" height="336" color="0x101E30FF" />
+
+            <!-- Poster / Capa Lateral -->
+            <Rectangle translation="[28, 28]" width="210" height="284" color="0x1E2C42FF" />
+            <Poster
+                id="coverPoster"
+                translation="[30, 30]"
+                width="206"
+                height="280"
+                uri="pkg:/images/jessflix_logo.png"
+                loadDisplayMode="scaleToFit" />
+
+            <!-- Título Principal e Pílulas -->
+            <Label
+                id="mainTitleLabel"
+                translation="[268, 26]"
+                width="1460"
+                height="48"
+                font="font:LargeBoldSystemFont"
+                color="0xF5F8FCFF"
+                text="Título" />
+
+            <Label
+                id="badgesLabel"
+                translation="[268, 82]"
+                width="1460"
+                height="32"
+                font="font:SmallBoldSystemFont"
+                color="0x00E5FFFF"
+                text="FILME • 2026 • ★ 8.9" />
+
+            <!-- Sinopse -->
+            <Label
+                id="plotLabel"
+                translation="[268, 124]"
+                width="1460"
+                height="96"
+                wrap="true"
+                font="font:SmallestSystemFont"
+                color="0x8DAEC4FF"
+                text="Carregando informações e sinopse do título selecionado..." />
+
+            <!-- Linha de Botões de Ação Principal (Y=230) -->
+            <!-- Botão 0: Assistir / Continuar -->
+            <FocusableCard
+                id="btnPlayPrimary"
+                translation="[268, 228]"
+                cardWidth="480"
+                cardHeight="86"
+                titleText="▶ Assistir Agora"
+                subtitleText="Iniciar reprodução"
+                badgeText="PLAY"
+                accentColor="0x00E5FFFF" />
+
+            <!-- Botão 1: Reiniciar do Início -->
+            <FocusableCard
+                id="btnPlayRestart"
+                translation="[772, 228]"
+                cardWidth="440"
+                cardHeight="86"
+                titleText="Reiniciar do Início"
+                subtitleText="Começar a partir de 00:00"
+                badgeText="00:00" />
+
+            <!-- Botão 2: Adicionar/Remover Favorito -->
+            <FocusableCard
+                id="btnToggleFav"
+                translation="[1236, 228]"
+                cardWidth="500"
+                cardHeight="86"
+                titleText="♡ Adicionar aos Favoritos"
+                subtitleText="Salvar na sua lista pessoal"
+                badgeText="FAVORITO" />
+        </Group>
+
+        <!-- Painel Inferior para Séries (Temporadas e Episódios) ou Informações Técnicas do Filme (Y=486) -->
+        <Group id="seriesSeasonsGroup" translation="[72, 486]" visible="false">
+            <Label
+                id="seasonsHeaderLabel"
+                translation="[0, 0]"
+                width="1776"
+                height="34"
+                font="font:SmallBoldSystemFont"
+                color="0x00E5FFFF"
+                text="TEMPORADAS &amp; EPISÓDIOS (Selecione a temporada à esquerda e o episódio à direita)" />
+
+            <!-- Coluna de Temporadas (4 slots) -->
+            <FocusableCard id="seasonSlot0" translation="[0, 44]" cardWidth="380" cardHeight="92" />
+            <FocusableCard id="seasonSlot1" translation="[0, 148]" cardWidth="380" cardHeight="92" />
+            <FocusableCard id="seasonSlot2" translation="[0, 252]" cardWidth="380" cardHeight="92" />
+            <FocusableCard id="seasonSlot3" translation="[0, 356]" cardWidth="380" cardHeight="92" />
+
+            <!-- Grade de Episódios da Temporada Ativa (6 slots em 2 colunas) -->
+            <FocusableCard id="epSlot0" translation="[412, 44]" cardWidth="666" cardHeight="128" />
+            <FocusableCard id="epSlot1" translation="[1106, 44]" cardWidth="670" cardHeight="128" />
+            <FocusableCard id="epSlot2" translation="[412, 186]" cardWidth="666" cardHeight="128" />
+            <FocusableCard id="epSlot3" translation="[1106, 186]" cardWidth="670" cardHeight="128" />
+            <FocusableCard id="epSlot4" translation="[412, 328]" cardWidth="666" cardHeight="128" />
+            <FocusableCard id="epSlot5" translation="[1106, 328]" cardWidth="670" cardHeight="128" />
+        </Group>
+
+        <!-- Painel Inferior para Filmes (Ficha Técnica e Formato Roku) -->
+        <Group id="vodTechInfoGroup" translation="[72, 486]" visible="true">
+            <Rectangle width="1776" height="220" color="0x26394FFF" />
+            <Rectangle translation="[2, 2]" width="1772" height="216" color="0x0D1826FF" />
+            <Label
+                translation="[32, 24]"
+                width="1700"
+                height="34"
+                font="font:SmallBoldSystemFont"
+                color="0x00E5FFFF"
+                text="FICHA TÉCNICA &amp; COMPATIBILIDADE DE REPRODUÇÃO ROKU" />
+            <Label
+                id="vodTechDetailsLabel"
+                translation="[32, 70]"
+                width="1700"
+                height="120"
+                wrap="true"
+                font="font:SmallestSystemFont"
+                color="0x8DAEC4FF"
+                text="Contêiner: MP4 / HLS • Retomada automática ativa a partir de 10 segundos assistidos." />
+        </Group>
+    </children>
+</component>

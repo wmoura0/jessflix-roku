@@ -1,0 +1,187 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- ==========================================================================
+     SectionPreviewScreen.xml — Catálogo por Seção estilo JessFlix Fire TV
+     - Coluna esquerda: CatalogSidebar com categorias reais e filtro instantâneo
+     - Coluna direita adaptativa:
+       * Filmes / Séries / Favoritos -> Grade 4x2 de pôsteres verticais (PosterItemCard)
+       * TV ao vivo / Minha Lista    -> Grade 2x4 de cartões com logotipo (FocusableCard)
+     ========================================================================== -->
+<component name="SectionPreviewScreen" extends="Group">
+    <interface>
+        <field id="sectionData" type="assocarray" onChange="onSectionDataChanged" />
+        <field id="scopeKey" type="string" value="unconfigured_scope" />
+        <field id="favoriteItems" type="array" onChange="onFavoritesChanged" />
+        <field id="selectedItem" type="assocarray" alwaysNotify="true" />
+        <field id="favoriteAction" type="assocarray" alwaysNotify="true" />
+        <field id="categorySelected" type="assocarray" alwaysNotify="true" />
+        <field id="categoryContent" type="assocarray" onChange="onCategoryContentChanged" />
+        <field id="navigateBack" type="boolean" alwaysNotify="true" />
+    </interface>
+
+    <script type="text/brightscript" uri="pkg:/source/utils/AppTheme.brs" />
+    <script type="text/brightscript" uri="pkg:/source/utils/UrlSanitizer.brs" />
+    <script type="text/brightscript" uri="pkg:/source/models/CatalogModels.brs" />
+    <script type="text/brightscript" uri="pkg:/components/screens/SectionPreviewScreen.brs" />
+
+    <children>
+        <!-- Nó folha dedicado para foco determinístico na tela -->
+        <Group id="sectionFocusCatcher" focusable="true" />
+
+        <!-- Fundo escuro JessFlix Fire TV (#070F18) -->
+        <Rectangle width="1920" height="1080" color="0x070F18FF" />
+
+        <!-- Barra Superior da Seção -->
+        <Rectangle width="1920" height="98" color="0x08121EFF" />
+        <Rectangle translation="[56, 96]" width="1808" height="2" color="0x16273BFF" />
+
+        <!-- Botão 0 Topo: Voltar -->
+        <Group id="backPillGroup" translation="[56, 22]">
+            <Rectangle id="backPillBorder" width="160" height="52" color="0x26394FFF" />
+            <Rectangle id="backPillBg" translation="[2, 2]" width="156" height="48" color="0x1E2C42FF" />
+            <Label
+                id="backPillLabel"
+                width="160"
+                height="52"
+                horizAlign="center"
+                vertAlign="center"
+                font="font:SmallestBoldSystemFont"
+                color="0xF5F8FCFF"
+                text="← Início" />
+        </Group>
+
+        <!-- Botão 1 Topo: Buscar -->
+        <Group id="searchPillGroup" translation="[232, 22]">
+            <Rectangle id="searchPillBorder" width="160" height="52" color="0x26394FFF" />
+            <Rectangle id="searchPillBg" translation="[2, 2]" width="156" height="48" color="0x1E2C42FF" />
+            <Label
+                id="searchPillLabel"
+                width="160"
+                height="52"
+                horizAlign="center"
+                vertAlign="center"
+                font="font:SmallestBoldSystemFont"
+                color="0x00E5FFFF"
+                text="Buscar" />
+        </Group>
+
+        <!-- Título e Subtítulo da Seção -->
+        <Label
+            id="sectionTitleLabel"
+            translation="[420, 18]"
+            width="1440"
+            height="36"
+            font="font:MediumBoldSystemFont"
+            color="0xF5F8FCFF"
+            text="Catálogo" />
+
+        <Label
+            id="sectionSubtitleLabel"
+            translation="[420, 56]"
+            width="1440"
+            height="26"
+            font="font:SmallestSystemFont"
+            color="0x8DAEC4FF"
+            text="" />
+
+        <!-- COLUNA ESQUERDA: SIDEBAR DE CATEGORIAS (X = 56, Y = 118, W = 380, H = 846) -->
+        <Group id="sidebarGroup" translation="[56, 118]">
+            <Rectangle width="380" height="846" color="0x0C1827FF" />
+            <Rectangle width="380" height="2" color="0x26394FFF" />
+            <Label
+                id="sidebarHeaderLabel"
+                translation="[22, 18]"
+                width="336"
+                height="28"
+                font="font:SmallestBoldSystemFont"
+                color="0x00E5FFFF"
+                text="CATEGORIAS" />
+
+            <!-- 8 slots de categorias navegáveis por D-Pad com janela deslizante -->
+            <FocusableCard id="catSlot0" translation="[14, 56]" cardWidth="352" cardHeight="86" />
+            <FocusableCard id="catSlot1" translation="[14, 152]" cardWidth="352" cardHeight="86" />
+            <FocusableCard id="catSlot2" translation="[14, 248]" cardWidth="352" cardHeight="86" />
+            <FocusableCard id="catSlot3" translation="[14, 344]" cardWidth="352" cardHeight="86" />
+            <FocusableCard id="catSlot4" translation="[14, 440]" cardWidth="352" cardHeight="86" />
+            <FocusableCard id="catSlot5" translation="[14, 536]" cardWidth="352" cardHeight="86" />
+            <FocusableCard id="catSlot6" translation="[14, 632]" cardWidth="352" cardHeight="86" />
+            <FocusableCard id="catSlot7" translation="[14, 728]" cardWidth="352" cardHeight="86" />
+        </Group>
+
+        <!-- COLUNA DIREITA: ÁREA DE GRADE ADAPTATIVA (X = 464, Y = 118, W = 1400) -->
+        <Group id="itemsGridGroup" translation="[464, 118]">
+            <Label
+                id="itemsHeaderLabel"
+                translation="[0, 0]"
+                width="980"
+                height="32"
+                font="font:SmallBoldSystemFont"
+                color="0xF5F8FCFF"
+                text="Itens disponíveis" />
+
+            <Label
+                id="itemsPageLabel"
+                translation="[990, 4]"
+                width="410"
+                height="24"
+                horizAlign="right"
+                font="font:SmallestSystemFont"
+                color="0x8DAEC4FF"
+                text="" />
+
+            <!-- MODO A: Grade 4x2 de Pôsteres Verticais para Filmes, Séries e Favoritos -->
+            <Group id="posterGridContainer" visible="false">
+                <PosterItemCard id="posterSlot0" translation="[0, 44]" cardWidth="326" cardHeight="316" />
+                <PosterItemCard id="posterSlot1" translation="[358, 44]" cardWidth="326" cardHeight="316" />
+                <PosterItemCard id="posterSlot2" translation="[716, 44]" cardWidth="326" cardHeight="316" />
+                <PosterItemCard id="posterSlot3" translation="[1074, 44]" cardWidth="326" cardHeight="316" />
+                <PosterItemCard id="posterSlot4" translation="[0, 380]" cardWidth="326" cardHeight="316" />
+                <PosterItemCard id="posterSlot5" translation="[358, 380]" cardWidth="326" cardHeight="316" />
+                <PosterItemCard id="posterSlot6" translation="[716, 380]" cardWidth="326" cardHeight="316" />
+                <PosterItemCard id="posterSlot7" translation="[1074, 380]" cardWidth="326" cardHeight="316" />
+            </Group>
+
+            <!-- MODO B: Grade 2x4 de Cartões Horizontais com Logo para TV ao Vivo e Listas -->
+            <Group id="channelGridContainer" visible="true">
+                <FocusableCard id="itemSlot0" translation="[0, 44]" cardWidth="684" cardHeight="148" />
+                <FocusableCard id="itemSlot1" translation="[716, 44]" cardWidth="684" cardHeight="148" />
+                <FocusableCard id="itemSlot2" translation="[0, 208]" cardWidth="684" cardHeight="148" />
+                <FocusableCard id="itemSlot3" translation="[716, 208]" cardWidth="684" cardHeight="148" />
+                <FocusableCard id="itemSlot4" translation="[0, 372]" cardWidth="684" cardHeight="148" />
+                <FocusableCard id="itemSlot5" translation="[716, 372]" cardWidth="684" cardHeight="148" />
+                <FocusableCard id="itemSlot6" translation="[0, 536]" cardWidth="684" cardHeight="148" />
+                <FocusableCard id="itemSlot7" translation="[716, 536]" cardWidth="684" cardHeight="148" />
+            </Group>
+
+            <!-- Painel Inferior de Resumo do Item Selecionado -->
+            <Rectangle id="detailPanelBorder" translation="[0, 716]" width="1400" height="130" color="0x26394FFF" />
+            <Rectangle translation="[2, 718]" width="1396" height="126" color="0x0F1D2FFF" />
+            <Label
+                id="detailTitleLabel"
+                translation="[24, 730]"
+                width="1352"
+                height="32"
+                font="font:SmallBoldSystemFont"
+                color="0x00E5FFFF"
+                text="Selecione um título para visualizar detalhes ou iniciar reprodução" />
+            <Label
+                id="detailBodyLabel"
+                translation="[24, 768]"
+                width="1352"
+                height="58"
+                wrap="true"
+                font="font:SmallestSystemFont"
+                color="0x8DAEC4FF"
+                text="Use as setas direcionais para alternar entre as categorias à esquerda e os itens à direita." />
+        </Group>
+
+        <!-- Rodapé de Atalhos do Controle Remoto -->
+        <Label
+            translation="[56, 988]"
+            width="1808"
+            height="26"
+            horizAlign="center"
+            font="font:SmallestBoldSystemFont"
+            color="0x8DAEC4FF"
+            text="[Esquerda/Direita] Categorias e Grade  •  [OK / Play] Abrir  •  [*] Favoritar  •  [&lt;&lt; / &gt;&gt;] Pular Página  •  [Voltar] Retornar" />
+    </children>
+</component>

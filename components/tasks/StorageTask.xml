@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- ==========================================================================
+     StorageTask.xml — Task Node Assíncrono de Persistência Local (SceneGraph)
+     Centraliza todos os acessos a roRegistrySection, roFileSystem, ReadAsciiFile,
+     WriteAsciiFile e roDeviceInfo fora da Render Thread, evitando falhas de
+     thread-ownership na inicialização e durante a navegação na Roku TV.
+     ========================================================================== -->
+<component name="StorageTask" extends="Task">
+    <interface>
+        <field id="requestPayload" type="assocarray" />
+        <field id="response" type="assocarray" alwaysNotify="true" />
+    </interface>
+
+    <script type="text/brightscript" uri="pkg:/source/utils/AppTheme.brs" />
+    <script type="text/brightscript" uri="pkg:/source/utils/UrlSanitizer.brs" />
+    <script type="text/brightscript" uri="pkg:/source/models/CatalogModels.brs" />
+    <script type="text/brightscript" uri="pkg:/source/services/RegistryService.brs" />
+    <script type="text/brightscript" uri="pkg:/components/tasks/StorageTask.brs" />
+</component>

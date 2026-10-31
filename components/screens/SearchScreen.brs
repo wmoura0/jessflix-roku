@@ -1,0 +1,414 @@
+' =============================================================================
+' SearchScreen.brs — Pesquisa Global Unificada com montagem/desmontagem dinâmica
+' do <Keyboard> e restauração determinística de foco folha (searchFocusCatcher).
+' =============================================================================
+sub init()
+    m.searchFocusCatcher = m.top.findNode("searchFocusCatcher")
+    m.kbSearchButtonsFocusCatcher = m.top.findNode("kbSearchButtonsFocusCatcher")
+    m.searchKeyboardMount = m.top.findNode("searchKeyboardMount")
+
+    m.btnBack = m.top.findNode("btnBack")
+    m.searchInputCard = m.top.findNode("searchInputCard")
+    m.btnClearQuery = m.top.findNode("btnClearQuery")
+    m.resultsStatusLabel = m.top.findNode("resultsStatusLabel")
+
+    m.tabs = [
+        m.top.findNode("tabAll"),
+        m.top.findNode("tabLive"),
+        m.top.findNode("tabMovies"),
+        m.top.findNode("tabSeries")
+    ]
+    m.tabTypes = ["all", "live", "movie", "series"]
+
+    m.resSlots = [
+        m.top.findNode("resSlot0"),
+        m.top.findNode("resSlot1"),
+        m.top.findNode("resSlot2"),
+        m.top.findNode("resSlot3"),
+        m.top.findNode("resSlot4"),
+        m.top.findNode("resSlot5")
+    ]
+
+    m.keyboardOverlay = m.top.findNode("keyboardOverlay")
+    m.kbBtnSearch = m.top.findNode("kbBtnSearch")
+    m.kbBtnCancelSearch = m.top.findNode("kbBtnCancelSearch")
+
+    m.focusZone = "top"
+    m.topIndex = 1
+    m.tabIndex = 0
+    m.selectedFilterTab = 0
+    m.resIndex = 0
+    m.resPage = 0
+    m.isKeyboardOpen = false
+    m.activeSearchKeyboard = invalid
+    m.kbFocusZone = "keyboard"
+    m.kbBtnIndex = 0
+
+    m.queryText = ""
+    m.allCatalogPool = []
+    m.filteredItems = []
+    m.visibleResults = []
+
+    m.top.observeField("focusedChild", "onTopFocusChanged")
+
+    applySearchFilter()
+    updateVisualFocus()
+end sub
+
+sub onTopFocusChanged()
+    if m.isKeyboardOpen then return
+    if m.top.hasFocus() and m.searchFocusCatcher <> invalid then
+        m.searchFocusCatcher.setFocus(true)
+    end if
+end sub
+
+sub restoreSearchLeafFocus()
+    if m.searchFocusCatcher <> invalid then
+        m.searchFocusCatcher.setFocus(true)
+    else
+        m.top.setFocus(true)
+    end if
+end sub
+
+sub destroySearchKeyboardNode()
+    if m.activeSearchKeyboard <> invalid then
+        m.activeSearchKeyboard.setFocus(false)
+        m.activeSearchKeyboard = invalid
+    end if
+    if m.searchKeyboardMount <> invalid then
+        while m.searchKeyboardMount.getChildCount() > 0
+            m.searchKeyboardMount.removeChildIndex(0)
+        end while
+    end if
+end sub
+
+sub openSearchKeyboardModal()
+    destroySearchKeyboardNode()
+
+    m.isKeyboardOpen = true
+    m.kbFocusZone = "keyboard"
+    m.kbBtnIndex = 0
+
+    kbNode = CreateObject("roSGNode", "Keyboard")
+    if kbNode <> invalid and m.searchKeyboardMount <> invalid then
+        kbNode.showTextEditBox = true
+        kbNode.text = m.queryText
+        m.searchKeyboardMount.appendChild(kbNode)
+        m.activeSearchKeyboard = kbNode
+    end if
+
+    m.keyboardOverlay.visible = true
+    updateVisualFocus()
+
+    if m.activeSearchKeyboard <> invalid then
+        m.activeSearchKeyboard.setFocus(true)
+    else if m.kbSearchButtonsFocusCatcher <> invalid then
+        m.kbFocusZone = "buttons"
+        m.kbSearchButtonsFocusCatcher.setFocus(true)
+        updateVisualFocus()
+    end if
+end sub
+
+sub closeSearchKeyboard(applyChanges as boolean)
+    nextQuery = m.queryText
+    if applyChanges and m.activeSearchKeyboard <> invalid then
+        nextQuery = m.activeSearchKeyboard.text.Trim()
+    end if
+
+    destroySearchKeyboardNode()
+    m.keyboardOverlay.visible = false
+    m.isKeyboardOpen = false
+    m.kbFocusZone = "keyboard"
+    m.kbBtnIndex = 0
+
+    if applyChanges then
+        m.queryText = nextQuery
+        applySearchFilter()
+    end if
+
+    restoreSearchLeafFocus()
+    updateVisualFocus()
+end sub
+
+sub onSearchableItemsChanged()
+    customPool = m.top.searchableItems
+    if customPool <> invalid and type(customPool) = "roArray" then
+        m.allCatalogPool = customPool
+    else
+        m.allCatalogPool = []
+    end if
+    m.resPage = 0
+    m.resIndex = 0
+    applySearchFilter()
+    updateVisualFocus()
+end sub
+
+sub applySearchFilter()
+    q = LCase(m.queryText.Trim())
+    activeType = m.tabTypes[m.selectedFilterTab]
+
+    for tIdx = 0 to 3
+        if tIdx = m.selectedFilterTab then
+            m.tabs[tIdx].accentColor = "0x00E676FF"
+        else
+            m.tabs[tIdx].accentColor = "0x3EA6FFFF"
+        end if
+    end for
+
+    m.filteredItems = []
+    for each item in m.allCatalogPool
+        normType = NormalizeMediaTypeKey(SafeToString(item.itemType, SafeToString(item.contentType, "live")))
+        typeMatches = (activeType = "all" or normType = activeType)
+        if typeMatches then
+            if q = "" then
+                if m.filteredItems.Count() < 120 then
+                    m.filteredItems.Push(item)
+                end if
+            else
+                titleLower = LCase(SafeToString(item.title, ""))
+                grpLower = LCase(SafeToString(item.groupTitle, SafeToString(item.subtitle, "")))
+                if Instr(1, titleLower, q) > 0 or Instr(1, grpLower, q) > 0 then
+                    m.filteredItems.Push(item)
+                end if
+            end if
+        end if
+    end for
+
+    m.resPage = 0
+    m.resIndex = 0
+    renderSearchResultsPage()
+end sub
+
+sub renderSearchResultsPage()
+    totalRes = m.filteredItems.Count()
+    totalPages = Int((totalRes + 5) / 6)
+    if totalPages < 1 then totalPages = 1
+    if m.resPage >= totalPages then m.resPage = totalPages - 1
+    if m.resPage < 0 then m.resPage = 0
+
+    q = m.queryText.Trim()
+    if m.allCatalogPool.Count() = 0 then
+        m.searchInputCard.titleText = "Digite para buscar canais, filmes ou séries..."
+        m.resultsStatusLabel.text = "Sua lista ainda não possui itens carregados. Configure ou atualize a fonte em Configurações."
+    else if q = "" then
+        m.searchInputCard.titleText = "Digite para buscar canais, filmes ou séries..."
+        m.resultsStatusLabel.text = "Exibindo itens do catálogo (" + totalRes.ToStr() + " listados) • Página " + (m.resPage + 1).ToStr() + "/" + totalPages.ToStr()
+    else
+        m.searchInputCard.titleText = "Busca: """ + q + """"
+        m.resultsStatusLabel.text = totalRes.ToStr() + " resultado(s) para """ + q + """ • Página " + (m.resPage + 1).ToStr() + "/" + totalPages.ToStr()
+    end if
+
+    m.visibleResults = []
+    startIdx = m.resPage * 6
+    for i = 0 to 5
+        slot = m.resSlots[i]
+        idx = startIdx + i
+        if idx < totalRes then
+            it = m.filteredItems[idx]
+            m.visibleResults.Push(it)
+            slot.visible = true
+            slot.titleText = SafeToString(it.title, "Sem título")
+            slot.subtitleText = SafeToString(it.subtitle, SafeToString(it.groupTitle, ""))
+            slot.badgeText = SafeToString(it.badge, "ITEM")
+            slot.iconUri = SafeToString(it.iconUrl, SafeToString(it.cover, ""))
+        else
+            slot.visible = false
+        end if
+    end for
+end sub
+
+sub updateVisualFocus()
+    m.btnBack.isFocused = (m.focusZone = "top" and m.topIndex = 0 and not m.isKeyboardOpen)
+    m.searchInputCard.isFocused = (m.focusZone = "top" and m.topIndex = 1 and not m.isKeyboardOpen)
+    m.btnClearQuery.isFocused = (m.focusZone = "top" and m.topIndex = 2 and not m.isKeyboardOpen)
+
+    for i = 0 to 3
+        m.tabs[i].isFocused = (m.focusZone = "tabs" and m.tabIndex = i and not m.isKeyboardOpen)
+    end for
+
+    for i = 0 to 5
+        m.resSlots[i].isFocused = (m.focusZone = "results" and m.resIndex = i and i < m.visibleResults.Count() and not m.isKeyboardOpen)
+    end for
+
+    if m.isKeyboardOpen then
+        m.kbBtnSearch.isFocused = (m.kbFocusZone = "buttons" and m.kbBtnIndex = 0)
+        m.kbBtnCancelSearch.isFocused = (m.kbFocusZone = "buttons" and m.kbBtnIndex = 1)
+    else
+        m.kbBtnSearch.isFocused = false
+        m.kbBtnCancelSearch.isFocused = false
+    end if
+end sub
+
+function onKeyEvent(key as string, press as boolean) as boolean
+    if not press then return false
+
+    if m.isKeyboardOpen then
+        if key = "play" then
+            closeSearchKeyboard(true)
+            return true
+        else if key = "back" then
+            closeSearchKeyboard(false)
+            return true
+        end if
+
+        if m.kbFocusZone = "keyboard" then
+            if key = "down" then
+                m.kbFocusZone = "buttons"
+                m.kbBtnIndex = 0
+                if m.kbSearchButtonsFocusCatcher <> invalid then
+                    m.kbSearchButtonsFocusCatcher.setFocus(true)
+                end if
+                updateVisualFocus()
+                return true
+            end if
+            return false
+        else
+            if key = "up" then
+                m.kbFocusZone = "keyboard"
+                updateVisualFocus()
+                if m.activeSearchKeyboard <> invalid then
+                    m.activeSearchKeyboard.setFocus(true)
+                end if
+                return true
+            else if key = "left" then
+                m.kbBtnIndex = 0
+                updateVisualFocus()
+                return true
+            else if key = "right" then
+                m.kbBtnIndex = 1
+                updateVisualFocus()
+                return true
+            else if key = "OK" then
+                closeSearchKeyboard(m.kbBtnIndex = 0)
+                return true
+            end if
+            return true
+        end if
+    end if
+
+    if key = "back" then
+        m.top.navigateBack = true
+        return true
+    end if
+
+    if m.focusZone = "top" then
+        if key = "left" and m.topIndex > 0 then
+            m.topIndex = m.topIndex - 1
+            updateVisualFocus()
+            return true
+        else if key = "right" and m.topIndex < 2 then
+            m.topIndex = m.topIndex + 1
+            updateVisualFocus()
+            return true
+        else if key = "down" then
+            m.focusZone = "tabs"
+            updateVisualFocus()
+            return true
+        else if key = "OK" then
+            if m.topIndex = 0 then
+                m.top.navigateBack = true
+            else if m.topIndex = 1 then
+                openSearchKeyboardModal()
+            else if m.topIndex = 2 then
+                m.queryText = ""
+                applySearchFilter()
+                updateVisualFocus()
+            end if
+            return true
+        end if
+    else if m.focusZone = "tabs" then
+        if key = "left" and m.tabIndex > 0 then
+            m.tabIndex = m.tabIndex - 1
+            updateVisualFocus()
+            return true
+        else if key = "right" and m.tabIndex < 3 then
+            m.tabIndex = m.tabIndex + 1
+            updateVisualFocus()
+            return true
+        else if key = "up" then
+            m.focusZone = "top"
+            m.topIndex = 1
+            updateVisualFocus()
+            return true
+        else if key = "down" then
+            if m.visibleResults.Count() > 0 then
+                m.focusZone = "results"
+                m.resIndex = 0
+                updateVisualFocus()
+            end if
+            return true
+        else if key = "OK" or key = "play" then
+            m.selectedFilterTab = m.tabIndex
+            applySearchFilter()
+            if m.visibleResults.Count() > 0 then
+                m.focusZone = "results"
+            end if
+            updateVisualFocus()
+            return true
+        end if
+    else if m.focusZone = "results" then
+        visCount = m.visibleResults.Count()
+        totalPages = Int((m.filteredItems.Count() + 5) / 6)
+        if totalPages < 1 then totalPages = 1
+
+        if key = "left" and (m.resIndex mod 2) = 1 then
+            m.resIndex = m.resIndex - 1
+            updateVisualFocus()
+            return true
+        else if key = "right" and (m.resIndex mod 2) = 0 and (m.resIndex + 1) < visCount then
+            m.resIndex = m.resIndex + 1
+            updateVisualFocus()
+            return true
+        else if key = "up" then
+            if m.resIndex >= 2 then
+                m.resIndex = m.resIndex - 2
+                updateVisualFocus()
+            else if m.resPage > 0 then
+                m.resPage = m.resPage - 1
+                renderSearchResultsPage()
+                m.resIndex = m.visibleResults.Count() - 1
+                if m.resIndex < 0 then m.resIndex = 0
+                updateVisualFocus()
+            else
+                m.focusZone = "tabs"
+                updateVisualFocus()
+            end if
+            return true
+        else if key = "down" then
+            if (m.resIndex + 2) < visCount then
+                m.resIndex = m.resIndex + 2
+                updateVisualFocus()
+            else if m.resPage + 1 < totalPages then
+                m.resPage = m.resPage + 1
+                m.resIndex = 0
+                renderSearchResultsPage()
+                updateVisualFocus()
+            end if
+            return true
+        else if key = "fastforward" and m.resPage + 1 < totalPages then
+            m.resPage = m.resPage + 1
+            m.resIndex = 0
+            renderSearchResultsPage()
+            updateVisualFocus()
+            return true
+        else if key = "rewind" and m.resPage > 0 then
+            m.resPage = m.resPage - 1
+            m.resIndex = 0
+            renderSearchResultsPage()
+            updateVisualFocus()
+            return true
+        else if key = "OK" or key = "play" then
+            if m.resIndex < visCount then
+                m.top.selectedResult = m.visibleResults[m.resIndex]
+            end if
+            return true
+        else if key = "options" then
+            if m.resIndex < visCount then
+                m.top.favoriteAction = m.visibleResults[m.resIndex]
+            end if
+            return true
+        end if
+    end if
+
+    return false
+end function

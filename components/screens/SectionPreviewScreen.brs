@@ -1,0 +1,763 @@
+' =============================================================================
+' SectionPreviewScreen.brs — Navegação D-Pad estilo JessFlix Fire TV
+' - Grade 4x2 de pôsteres verticais (8 itens/página) para Filmes, Séries e Favoritos
+' - Grade 2x4 de canais com logo (8 itens/página) para TV ao vivo e Minha Lista
+' =============================================================================
+sub init()
+    m.sectionFocusCatcher = m.top.findNode("sectionFocusCatcher")
+    m.sectionTitleLabel = m.top.findNode("sectionTitleLabel")
+    m.sectionSubtitleLabel = m.top.findNode("sectionSubtitleLabel")
+    m.sidebarHeaderLabel = m.top.findNode("sidebarHeaderLabel")
+    m.itemsHeaderLabel = m.top.findNode("itemsHeaderLabel")
+    m.itemsPageLabel = m.top.findNode("itemsPageLabel")
+    m.detailTitleLabel = m.top.findNode("detailTitleLabel")
+    m.detailBodyLabel = m.top.findNode("detailBodyLabel")
+
+    m.backPillBorder = m.top.findNode("backPillBorder")
+    m.backPillBg = m.top.findNode("backPillBg")
+    m.backPillLabel = m.top.findNode("backPillLabel")
+
+    m.searchPillBorder = m.top.findNode("searchPillBorder")
+    m.searchPillBg = m.top.findNode("searchPillBg")
+    m.searchPillLabel = m.top.findNode("searchPillLabel")
+
+    m.posterGridContainer = m.top.findNode("posterGridContainer")
+    m.channelGridContainer = m.top.findNode("channelGridContainer")
+
+    m.catSlots = [
+        m.top.findNode("catSlot0"),
+        m.top.findNode("catSlot1"),
+        m.top.findNode("catSlot2"),
+        m.top.findNode("catSlot3"),
+        m.top.findNode("catSlot4"),
+        m.top.findNode("catSlot5"),
+        m.top.findNode("catSlot6"),
+        m.top.findNode("catSlot7")
+    ]
+
+    m.posterSlots = [
+        m.top.findNode("posterSlot0"),
+        m.top.findNode("posterSlot1"),
+        m.top.findNode("posterSlot2"),
+        m.top.findNode("posterSlot3"),
+        m.top.findNode("posterSlot4"),
+        m.top.findNode("posterSlot5"),
+        m.top.findNode("posterSlot6"),
+        m.top.findNode("posterSlot7")
+    ]
+
+    m.itemSlots = [
+        m.top.findNode("itemSlot0"),
+        m.top.findNode("itemSlot1"),
+        m.top.findNode("itemSlot2"),
+        m.top.findNode("itemSlot3"),
+        m.top.findNode("itemSlot4"),
+        m.top.findNode("itemSlot5"),
+        m.top.findNode("itemSlot6"),
+        m.top.findNode("itemSlot7")
+    ]
+
+    m.focusZone = "sidebar"
+    m.topPillIndex = 0
+    m.catIndex = 0
+    m.catOffset = 0
+    m.activeFilterCatObj = { id: "all", name: "Todos", categoryId: "all", categoryName: "Todos" }
+    m.gridRow = 0
+    m.gridCol = 0
+    m.itemPage = 0
+    m.usePosterGrid = false
+    m.gridColsCount = 2
+    m.gridRowsCount = 4
+
+    m.allCategories = []
+    m.allItems = []
+    m.filteredItems = []
+    m.visibleItems = []
+    m.favoriteItems = []
+    m.currentSectionKey = "live"
+    m.isLoadingCatalog = false
+    m.catalogError = ""
+
+    m.top.observeField("focusedChild", "onTopFocusChanged")
+end sub
+
+sub onTopFocusChanged()
+    if m.top.hasFocus() and m.sectionFocusCatcher <> invalid then
+        m.sectionFocusCatcher.setFocus(true)
+    end if
+end sub
+
+function isPosterModeSection() as boolean
+    if m.currentSectionKey = "movies" or m.currentSectionKey = "series" or m.currentSectionKey = "favorites" then
+        if m.filteredItems.Count() > 0 then
+            firstType = SafeToString(m.filteredItems[0].itemType, "")
+            if firstType = "action_retry" or firstType = "action_add_m3u" or firstType = "action_select_m3u" then
+                return false
+            end if
+        end if
+        return true
+    end if
+    return false
+end function
+
+sub syncGridModeDimensions()
+    m.usePosterGrid = isPosterModeSection()
+    if m.usePosterGrid then
+        m.gridColsCount = 4
+        m.gridRowsCount = 2
+    else
+        m.gridColsCount = 2
+        m.gridRowsCount = 4
+    end if
+    m.posterGridContainer.visible = m.usePosterGrid
+    m.channelGridContainer.visible = (not m.usePosterGrid)
+end sub
+
+sub onFavoritesChanged()
+    if m.top.favoriteItems <> invalid and type(m.top.favoriteItems) = "roArray" then
+        m.favoriteItems = m.top.favoriteItems
+    else
+        m.favoriteItems = []
+    end if
+
+    if m.allCategories = invalid or m.allCategories.Count() = 0 then return
+
+    if m.currentSectionKey = "favorites" then
+        m.allItems = []
+        for each favIt in m.favoriteItems
+            m.allItems.Push(favIt)
+        end for
+        m.sectionSubtitleLabel.text = m.allItems.Count().ToStr() + " favorito(s) salvo(s) nesta lista"
+        recomputeFilteredItems(false)
+        syncGridModeDimensions()
+        clampGridFocusAfterChange()
+        renderGrid()
+        updateVisualFocus()
+    else
+        curCatId = LCase(SafeToString(m.activeFilterCatObj.id, "all"))
+        if curCatId = "favorites" then
+            recomputeFilteredItems(false)
+            syncGridModeDimensions()
+            clampGridFocusAfterChange()
+        end if
+        renderGrid()
+        updateVisualFocus()
+    end if
+end sub
+
+sub clampGridFocusAfterChange()
+    totalFiltered = m.filteredItems.Count()
+    if totalFiltered = 0 then
+        if m.focusZone = "grid" then
+            m.focusZone = "sidebar"
+        end if
+        m.gridRow = 0
+        m.gridCol = 0
+        m.itemPage = 0
+        return
+    end if
+
+    pageSize = 8
+    totalPages = Int((totalFiltered + pageSize - 1) / pageSize)
+    if m.itemPage >= totalPages then m.itemPage = totalPages - 1
+    if m.itemPage < 0 then m.itemPage = 0
+
+    startIdx = m.itemPage * pageSize
+    remCount = totalFiltered - startIdx
+    if remCount > pageSize then remCount = pageSize
+
+    curSlot = (m.gridRow * m.gridColsCount) + m.gridCol
+    if curSlot >= remCount then
+        lastSlot = remCount - 1
+        if lastSlot < 0 then lastSlot = 0
+        m.gridRow = Int(lastSlot / m.gridColsCount)
+        m.gridCol = lastSlot mod m.gridColsCount
+    end if
+end sub
+
+function buildDefaultRealCategories(secKey as string) as object
+    if secKey = "favorites" then
+        return [
+            { id: "all", name: "Todos os Favoritos", categoryId: "all", categoryName: "Todos os Favoritos" },
+            { id: "Canais", name: "Canais", categoryId: "Canais", categoryName: "Canais" },
+            { id: "Filmes", name: "Filmes", categoryId: "Filmes", categoryName: "Filmes" },
+            { id: "Séries", name: "Séries", categoryId: "Séries", categoryName: "Séries" }
+        ]
+    else if secKey = "movies" then
+        return [
+            { id: "all", name: "Todos os Filmes", categoryId: "all", categoryName: "Todos os Filmes" },
+            { id: "favorites", name: "Favoritos", categoryId: "favorites", categoryName: "Favoritos" }
+        ]
+    else if secKey = "series" then
+        return [
+            { id: "all", name: "Todas as Séries", categoryId: "all", categoryName: "Todas as Séries" },
+            { id: "favorites", name: "Favoritos", categoryId: "favorites", categoryName: "Favoritos" }
+        ]
+    else if secKey = "playlists" then
+        return [
+            { id: "all", name: "Minha Lista & Fontes", categoryId: "all", categoryName: "Minha Lista & Fontes" }
+        ]
+    end if
+    return [
+        { id: "all", name: "Todos os Canais", categoryId: "all", categoryName: "Todos os Canais" },
+        { id: "favorites", name: "Favoritos", categoryId: "favorites", categoryName: "Favoritos" }
+    ]
+end function
+
+sub onSectionDataChanged()
+    data = m.top.sectionData
+    if data = invalid then return
+
+    secKey = SafeToString(data.section, "live")
+    m.currentSectionKey = secKey
+    m.isLoadingCatalog = (data.isLoading = true)
+    m.catalogError = SafeToString(data.errorMessage, "")
+
+    m.sectionTitleLabel.text = SafeToString(data.title, "Catálogo")
+    m.sectionSubtitleLabel.text = SafeToString(data.subtitle, "")
+
+    m.allCategories = []
+    if data.categories <> invalid and data.categories.Count() > 0 then
+        for each c in data.categories
+            if Type(c) = "roAssociativeArray" then
+                cId = SafeToString(c.categoryId, SafeToString(c.id, "all"))
+                cName = SafeToString(c.categoryName, SafeToString(c.name, "Categoria"))
+                m.allCategories.Push({ id: cId, name: cName, categoryId: cId, categoryName: cName })
+            else
+                cStr = c.ToStr()
+                m.allCategories.Push({ id: cStr, name: cStr, categoryId: cStr, categoryName: cStr })
+            end if
+        end for
+    else
+        m.allCategories = buildDefaultRealCategories(secKey)
+    end if
+
+    m.allItems = []
+    if data.items <> invalid and data.items.Count() > 0 then
+        for each it in data.items
+            m.allItems.Push(it)
+        end for
+    else if m.catalogError <> "" and not m.isLoadingCatalog and secKey <> "favorites" then
+        m.allItems.Push({
+            id: "action_retry_load",
+            itemType: "action_retry",
+            contentType: "action_retry",
+            title: "↻ Tentar Carregar Lista Novamente",
+            subtitle: SanitizeErrorMessage(m.catalogError),
+            badge: "REPETIR"
+        })
+        m.allItems.Push({
+            id: "m3u_add",
+            itemType: "action_add_m3u",
+            contentType: "action_add_m3u",
+            title: "⚙ Revisar Fonte da Lista em Configurações",
+            subtitle: "Abrir gerenciador de URL M3U ou servidor Xtream",
+            badge: "FONTE"
+        })
+    end if
+
+    m.filteredItems = m.allItems
+    m.catIndex = 0
+    m.catOffset = 0
+    if m.allCategories.Count() > 0 then
+        m.activeFilterCatObj = m.allCategories[0]
+    end if
+    m.itemPage = 0
+    m.gridRow = 0
+    m.gridCol = 0
+    syncGridModeDimensions()
+    m.itemsHeaderLabel.text = "Itens disponíveis (" + m.filteredItems.Count().ToStr() + ")"
+
+    if m.allItems.Count() > 0 then
+        m.focusZone = "grid"
+    else
+        m.focusZone = "sidebar"
+    end if
+
+    renderSidebar()
+    renderGrid()
+    updateVisualFocus()
+end sub
+
+sub onCategoryContentChanged()
+    content = m.top.categoryContent
+    if content = invalid then return
+
+    catId = SafeToString(content.categoryId, "")
+    activeId = SafeToString(m.activeFilterCatObj.categoryId, SafeToString(m.activeFilterCatObj.id, "all"))
+
+    if catId <> "" and catId <> activeId and activeId <> "all" then return
+
+    catName = SafeToString(m.activeFilterCatObj.categoryName, SafeToString(m.activeFilterCatObj.name, "Categoria"))
+
+    if content.isLoading = true then
+        m.itemsHeaderLabel.text = "Sincronizando " + catName + "..."
+        m.filteredItems = []
+        renderGrid()
+        return
+    end if
+
+    if content.errorMessage <> invalid and content.errorMessage <> "" then
+        m.itemsHeaderLabel.text = "Falha ao carregar " + catName
+        m.filteredItems = [
+            {
+                id: "action_retry_load",
+                itemType: "action_retry",
+                contentType: "action_retry",
+                categoryId: catId,
+                title: "↻ Tentar Carregar Novamente",
+                subtitle: SanitizeErrorMessage(content.errorMessage),
+                badge: "REPETIR"
+            }
+        ]
+        m.itemPage = 0
+        renderGrid()
+        updateVisualFocus()
+        return
+    end if
+
+    items = []
+    if content.items <> invalid and type(content.items) = "roArray" then
+        items = content.items
+    end if
+
+    m.filteredItems = items
+    m.itemPage = 0
+    m.gridRow = 0
+    m.gridCol = 0
+
+    if content.isTruncated = true then
+        tot = SafeToInt(content.totalCount, items.Count())
+        m.itemsHeaderLabel.text = catName + " (exibindo 200 de " + tot.ToStr() + " itens - limite de memória)"
+    else
+        m.itemsHeaderLabel.text = catName + " (" + items.Count().ToStr() + " itens disponíveis)"
+    end if
+
+    if m.filteredItems.Count() > 0 then
+        m.focusZone = "grid"
+    else
+        m.focusZone = "sidebar"
+    end if
+
+    renderGrid()
+    updateVisualFocus()
+end sub
+
+sub renderSidebar()
+    totalCats = m.allCategories.Count()
+    m.sidebarHeaderLabel.text = "CATEGORIAS (" + totalCats.ToStr() + ")"
+
+    activeId = SafeToString(m.activeFilterCatObj.id, "all")
+    for i = 0 to 7
+        slot = m.catSlots[i]
+        catIdx = m.catOffset + i
+        if catIdx < totalCats then
+            cObj = m.allCategories[catIdx]
+            cId = SafeToString(cObj.categoryId, SafeToString(cObj.id, ""))
+            slot.visible = true
+            slot.iconUri = ""
+            slot.titleText = SafeToString(cObj.categoryName, SafeToString(cObj.name, "Categoria"))
+            if cId = activeId then
+                slot.subtitleText = "● Categoria selecionada"
+                slot.accentColor = "0x00E676FF"
+            else
+                slot.subtitleText = "Pressione OK para filtrar"
+                slot.accentColor = "0x3EA6FFFF"
+            end if
+            slot.badgeText = ""
+        else
+            slot.visible = false
+        end if
+    end for
+end sub
+
+sub renderGrid()
+    syncGridModeDimensions()
+    totalItems = m.filteredItems.Count()
+    pageSize = 8
+    totalPages = Int((totalItems + pageSize - 1) / pageSize)
+    if totalPages < 1 then totalPages = 1
+    if m.itemPage >= totalPages then m.itemPage = totalPages - 1
+    if m.itemPage < 0 then m.itemPage = 0
+
+    m.itemsPageLabel.text = "Página " + (m.itemPage + 1).ToStr() + " de " + totalPages.ToStr() + " (" + totalItems.ToStr() + " itens)"
+    m.visibleItems = []
+
+    startIndex = m.itemPage * pageSize
+    for i = 0 to 7
+        pSlot = m.posterSlots[i]
+        cSlot = m.itemSlots[i]
+        idx = startIndex + i
+
+        if idx < totalItems then
+            it = m.filteredItems[idx]
+            m.visibleItems.Push(it)
+
+            itemTitle = SafeToString(it.title, "Sem título")
+            itemIcon = SafeToString(it.iconUrl, SafeToString(it.cover, ""))
+            itemSub = SafeToString(it.subtitle, SafeToString(it.groupTitle, "Catálogo JessFlix"))
+            rawType = SafeToString(it.itemType, SafeToString(it.contentType, "live"))
+            normType = NormalizeMediaTypeKey(rawType)
+            baseBadge = SafeToString(it.badge, "")
+            if baseBadge = "" then
+                if normType = "live" then
+                    baseBadge = "AO VIVO"
+                else if normType = "series" then
+                    baseBadge = "SÉRIE"
+                else
+                    baseBadge = "FILME"
+                end if
+            end if
+            isFav = IsItemInFavoritesList(m.favoriteItems, normType, SafeToString(it.id, ""))
+
+            if m.usePosterGrid then
+                pSlot.visible = true
+                cSlot.visible = false
+                pSlot.titleText = itemTitle
+                pSlot.iconUri = itemIcon
+                pSlot.metaText = SafeToString(it.groupTitle, itemSub)
+                pSlot.badgeText = baseBadge
+                if isFav then
+                    pSlot.ratingText = "★"
+                else
+                    pSlot.ratingText = SafeToString(it.rating, "")
+                end if
+            else
+                cSlot.visible = true
+                pSlot.visible = false
+                cSlot.titleText = itemTitle
+                cSlot.iconUri = itemIcon
+                cSlot.subtitleText = itemSub
+                if isFav then
+                    cSlot.badgeText = "★ " + baseBadge
+                    cSlot.accentColor = "0x00E676FF"
+                else
+                    cSlot.badgeText = baseBadge
+                    cSlot.accentColor = "0x3EA6FFFF"
+                end if
+            end if
+        else
+            pSlot.visible = false
+            cSlot.visible = false
+        end if
+    end for
+
+    if totalItems = 0 then
+        if m.isLoadingCatalog then
+            m.detailTitleLabel.text = "Sincronizando conteúdos da sua lista..."
+            m.detailBodyLabel.text = "Aguarde alguns instantes enquanto os canais, filmes e séries são organizados."
+        else if m.currentSectionKey = "favorites" then
+            m.detailTitleLabel.text = "Nenhum favorito salvo nesta categoria"
+            m.detailBodyLabel.text = "Para favoritar qualquer canal, filme ou série, destaque o item e pressione [*] no controle remoto Roku."
+        else if m.catalogError <> "" then
+            m.detailTitleLabel.text = "Falha ao carregar lista"
+            m.detailBodyLabel.text = SanitizeErrorMessage(m.catalogError)
+        else
+            m.detailTitleLabel.text = "Nenhum item encontrado nesta categoria"
+            m.detailBodyLabel.text = "Selecione outra categoria à esquerda ou configure/atualize sua lista em Configurações."
+        end if
+    end if
+end sub
+
+sub recomputeFilteredItems(resetPagination = true as boolean)
+    catObj = m.activeFilterCatObj
+    if catObj = invalid then
+        m.filteredItems = m.allItems
+        return
+    end if
+
+    catName = SafeToString(catObj.categoryName, SafeToString(catObj.name, "Todos"))
+    catId = SafeToString(catObj.categoryId, SafeToString(catObj.id, "all"))
+    lowerName = LCase(catName)
+    lowerId = LCase(catId)
+
+    if lowerId = "all" or Instr(1, lowerName, "todos") > 0 or Instr(1, lowerName, "todas") > 0 or (m.currentSectionKey = "playlists" and lowerId = "all") then
+        m.filteredItems = m.allItems
+    else if lowerId = "favorites" or (m.currentSectionKey <> "favorites" and Instr(1, lowerName, "favorito") > 0) then
+        favFiltered = []
+        for each it in m.allItems
+            itId = SafeToString(it.id, "")
+            itType = NormalizeMediaTypeKey(SafeToString(it.itemType, SafeToString(it.contentType, "live")))
+            if IsItemInFavoritesList(m.favoriteItems, itType, itId) then
+                favFiltered.Push(it)
+            end if
+        end for
+        m.filteredItems = favFiltered
+    else if m.currentSectionKey = "favorites" then
+        favByType = []
+        for each it in m.allItems
+            normT = NormalizeMediaTypeKey(SafeToString(it.itemType, SafeToString(it.contentType, "live")))
+            if Instr(1, lowerName, "canais") > 0 and normT = "live" then
+                favByType.Push(it)
+            else if Instr(1, lowerName, "filmes") > 0 and normT = "movie" then
+                favByType.Push(it)
+            else if (Instr(1, lowerName, "séries") > 0 or Instr(1, lowerName, "series") > 0) and normT = "series" then
+                favByType.Push(it)
+            end if
+        end for
+        m.filteredItems = favByType
+    else
+        filtered = []
+        for each it in m.allItems
+            itCatId = SafeToString(it.categoryId, "")
+            itGrp = LCase(SafeToString(it.groupTitle, SafeToString(it.group, "")))
+            if (itCatId <> "" and (itCatId = catId or LCase(itCatId) = lowerName)) or (itGrp <> "" and itGrp = lowerName) then
+                filtered.Push(it)
+            end if
+        end for
+        m.filteredItems = filtered
+    end if
+
+    m.itemsHeaderLabel.text = catName + " (" + m.filteredItems.Count().ToStr() + ")"
+    if resetPagination then
+        m.itemPage = 0
+        m.gridRow = 0
+        m.gridCol = 0
+    end if
+end sub
+
+sub applyCategoryFilter(catObj as object)
+    if catObj = invalid then return
+    m.activeFilterCatObj = catObj
+    recomputeFilteredItems(true)
+    syncGridModeDimensions()
+    renderSidebar()
+    renderGrid()
+    updateVisualFocus()
+
+    catName = SafeToString(catObj.categoryName, SafeToString(catObj.name, "Todas"))
+    catId = SafeToString(catObj.categoryId, SafeToString(catObj.id, "all"))
+    m.top.categorySelected = {
+        section: m.currentSectionKey,
+        categoryId: catId,
+        categoryName: catName
+    }
+end sub
+
+sub updateVisualFocus()
+    if m.focusZone = "top" and m.topPillIndex = 0 then
+        m.backPillBorder.color = "0x00E5FFFF"
+        m.backPillBg.color = "0x18314CFF"
+        m.backPillLabel.color = "0xFFFFFFFF"
+    else
+        m.backPillBorder.color = "0x26394FFF"
+        m.backPillBg.color = "0x1E2C42FF"
+        m.backPillLabel.color = "0xF5F8FCFF"
+    end if
+
+    if m.focusZone = "top" and m.topPillIndex = 1 then
+        m.searchPillBorder.color = "0x00E5FFFF"
+        m.searchPillBg.color = "0x18314CFF"
+        m.searchPillLabel.color = "0xFFFFFFFF"
+    else
+        m.searchPillBorder.color = "0x26394FFF"
+        m.searchPillBg.color = "0x1E2C42FF"
+        m.searchPillLabel.color = "0x00E5FFFF"
+    end if
+
+    for i = 0 to 7
+        slotIdx = m.catOffset + i
+        m.catSlots[i].isFocused = (m.focusZone = "sidebar" and m.catIndex = slotIdx)
+    end for
+
+    activeGridIndex = (m.gridRow * m.gridColsCount) + m.gridCol
+    for i = 0 to 7
+        isFoc = (m.focusZone = "grid" and activeGridIndex = i and i < m.visibleItems.Count())
+        m.posterSlots[i].isFocused = (m.usePosterGrid and isFoc)
+        m.itemSlots[i].isFocused = ((not m.usePosterGrid) and isFoc)
+
+        if isFoc then
+            it = m.visibleItems[i]
+            tStr = SafeToString(it.title, "Sem título")
+            bStr = SafeToString(it.badge, "")
+            if bStr <> "" then
+                m.detailTitleLabel.text = tStr + "  [" + bStr + "]"
+            else
+                m.detailTitleLabel.text = tStr
+            end if
+
+            if it.plot <> invalid and it.plot <> "" then
+                m.detailBodyLabel.text = it.plot
+            else
+                subInfo = SafeToString(it.subtitle, SafeToString(it.groupTitle, "Catálogo JessFlix"))
+                m.detailBodyLabel.text = subInfo + "  •  [OK] Abrir   [*] Alternar Favorito"
+            end if
+        end if
+    end for
+end sub
+
+function onKeyEvent(key as string, press as boolean) as boolean
+    if not press then return false
+
+    if key = "back" then
+        m.top.navigateBack = true
+        return true
+    end if
+
+    if m.focusZone = "top" then
+        if key = "left" then
+            m.topPillIndex = 0
+            updateVisualFocus()
+            return true
+        else if key = "right" then
+            m.topPillIndex = 1
+            updateVisualFocus()
+            return true
+        else if key = "down" then
+            if m.visibleItems.Count() > 0 and m.topPillIndex = 1 then
+                m.focusZone = "grid"
+            else
+                m.focusZone = "sidebar"
+            end if
+            updateVisualFocus()
+            return true
+        else if key = "OK" then
+            if m.topPillIndex = 0 then
+                m.top.navigateBack = true
+            else
+                m.top.selectedItem = {
+                    id: "action_open_search",
+                    itemType: "action_open_search",
+                    contentType: "action_open_search"
+                }
+            end if
+            return true
+        end if
+        return true
+    else if m.focusZone = "sidebar" then
+        totalCats = m.allCategories.Count()
+        if key = "up" then
+            if m.catIndex > 0 then
+                m.catIndex = m.catIndex - 1
+                if m.catIndex < m.catOffset then
+                    m.catOffset = m.catIndex
+                    renderSidebar()
+                end if
+            else
+                m.focusZone = "top"
+                m.topPillIndex = 0
+            end if
+            updateVisualFocus()
+            return true
+        else if key = "down" then
+            if m.catIndex + 1 < totalCats then
+                m.catIndex = m.catIndex + 1
+                if m.catIndex >= m.catOffset + 8 then
+                    m.catOffset = m.catIndex - 7
+                    renderSidebar()
+                end if
+                updateVisualFocus()
+            end if
+            return true
+        else if key = "right" then
+            if m.visibleItems.Count() > 0 then
+                m.focusZone = "grid"
+                m.gridCol = 0
+                clampGridFocusAfterChange()
+                updateVisualFocus()
+            end if
+            return true
+        else if key = "OK" or key = "play" then
+            if m.catIndex < totalCats then
+                applyCategoryFilter(m.allCategories[m.catIndex])
+                if m.visibleItems.Count() > 0 then
+                    m.focusZone = "grid"
+                    updateVisualFocus()
+                end if
+            end if
+            return true
+        end if
+    else if m.focusZone = "grid" then
+        visCount = m.visibleItems.Count()
+        totalItems = m.filteredItems.Count()
+        pageSize = 8
+        totalPages = Int((totalItems + pageSize - 1) / pageSize)
+        if totalPages < 1 then totalPages = 1
+
+        if key = "left" then
+            if m.gridCol > 0 then
+                m.gridCol = m.gridCol - 1
+            else
+                m.focusZone = "sidebar"
+            end if
+            updateVisualFocus()
+            return true
+        else if key = "right" then
+            nextIdx = (m.gridRow * m.gridColsCount) + m.gridCol + 1
+            if (m.gridCol + 1) < m.gridColsCount and nextIdx < visCount then
+                m.gridCol = m.gridCol + 1
+                updateVisualFocus()
+            end if
+            return true
+        else if key = "up" then
+            if m.gridRow > 0 then
+                m.gridRow = m.gridRow - 1
+                updateVisualFocus()
+            else if m.itemPage > 0 then
+                m.itemPage = m.itemPage - 1
+                m.gridRow = m.gridRowsCount - 1
+                renderGrid()
+                clampGridFocusAfterChange()
+                updateVisualFocus()
+            else
+                m.focusZone = "top"
+                m.topPillIndex = 1
+                updateVisualFocus()
+            end if
+            return true
+        else if key = "down" then
+            nextRowIdx = ((m.gridRow + 1) * m.gridColsCount) + m.gridCol
+            if (m.gridRow + 1) < m.gridRowsCount and nextRowIdx < visCount then
+                m.gridRow = m.gridRow + 1
+                updateVisualFocus()
+            else if (m.gridRow + 1) < m.gridRowsCount and ((m.gridRow + 1) * m.gridColsCount) < visCount then
+                m.gridRow = m.gridRow + 1
+                m.gridCol = (visCount - 1) mod m.gridColsCount
+                updateVisualFocus()
+            else if m.itemPage + 1 < totalPages then
+                m.itemPage = m.itemPage + 1
+                m.gridRow = 0
+                renderGrid()
+                clampGridFocusAfterChange()
+                updateVisualFocus()
+            end if
+            return true
+        else if key = "fastforward" then
+            if m.itemPage + 1 < totalPages then
+                m.itemPage = m.itemPage + 1
+                m.gridRow = 0
+                m.gridCol = 0
+                renderGrid()
+                updateVisualFocus()
+            end if
+            return true
+        else if key = "rewind" then
+            if m.itemPage > 0 then
+                m.itemPage = m.itemPage - 1
+                m.gridRow = 0
+                m.gridCol = 0
+                renderGrid()
+                updateVisualFocus()
+            end if
+            return true
+        else if key = "OK" or key = "play" then
+            idx = (m.gridRow * m.gridColsCount) + m.gridCol
+            if idx < visCount then
+                m.top.selectedItem = m.visibleItems[idx]
+            end if
+            return true
+        else if key = "options" then
+            idx = (m.gridRow * m.gridColsCount) + m.gridCol
+            if idx < visCount then
+                selected = m.visibleItems[idx]
+                rawT = SafeToString(selected.itemType, "")
+                if rawT <> "action_add_m3u" and rawT <> "action_retry" and rawT <> "action_select_m3u" then
+                    m.top.favoriteAction = selected
+                end if
+            end if
+            return true
+        end if
+    end if
+
+    return false
+end function

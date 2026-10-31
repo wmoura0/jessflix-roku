@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- ==========================================================================
+     M3uLoaderTask.xml — Task Node Assíncrono para Download e Parsing de Listas M3U
+     Baixa listas M3U/M3U8 remotas via roUrlTransfer (AsyncGetToFile para suportar
+     listas grandes sem truncamento), segue redirecionamentos HTTP 301/302/307/308
+     e classifica Canais ao Vivo, Filmes (VOD) e Séries em background.
+     ========================================================================== -->
+<component name="M3uLoaderTask" extends="Task">
+    <interface>
+        <field id="requestToken" type="integer" value="0" />
+        <field id="playlistName" type="string" value="Minha Lista M3U" />
+        <field id="playlistUrl" type="string" value="" />
+        <field id="timeoutMs" type="integer" value="45000" />
+        <field id="response" type="assocarray" alwaysNotify="true" />
+    </interface>
+
+    <script type="text/brightscript" uri="pkg:/source/utils/AppTheme.brs" />
+    <script type="text/brightscript" uri="pkg:/source/utils/UrlSanitizer.brs" />
+    <script type="text/brightscript" uri="pkg:/source/utils/HttpDiagnostics.brs" />
+    <script type="text/brightscript" uri="pkg:/source/models/CatalogModels.brs" />
+    <script type="text/brightscript" uri="pkg:/source/services/M3uParserService.brs" />
+    <script type="text/brightscript" uri="pkg:/source/services/RegistryService.brs" />
+    <script type="text/brightscript" uri="pkg:/components/tasks/M3uLoaderTask.brs" />
+</component>

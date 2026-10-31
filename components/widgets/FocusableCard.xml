@@ -1,0 +1,169 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- ==========================================================================
+     FocusableCard.xml — Cartão Reutilizável JessFlix Smart TV (Paridade Fire TV)
+     - Superfície #1E2C42, borda sutil #26394F sem foco
+     - Halo de brilho ciano externo + borda ciano vibrante #00E5FF (4px) em foco
+     - Suporta selo de ícone estilizado (glyphText), miniatura/logo HTTP (iconUri),
+       ponto verde AO VIVO para o Hero Card e barra de progresso para retomada.
+     ========================================================================== -->
+<component name="FocusableCard" extends="Group">
+    <interface>
+        <field id="cardWidth" type="float" value="360" onChange="onLayoutChanged" />
+        <field id="cardHeight" type="float" value="140" onChange="onLayoutChanged" />
+        <field id="titleText" type="string" value="" onChange="onContentChanged" />
+        <field id="subtitleText" type="string" value="" onChange="onContentChanged" />
+        <field id="badgeText" type="string" value="" onChange="onContentChanged" />
+        <field id="glyphText" type="string" value="" onChange="onContentChanged" />
+        <field id="iconUri" type="string" value="" onChange="onContentChanged" />
+        <field id="accentColor" type="color" value="0x3EA6FFFF" onChange="onContentChanged" />
+        <field id="isHero" type="boolean" value="false" onChange="onLayoutChanged" />
+        <field id="isFocused" type="boolean" value="false" onChange="onFocusVisualChanged" />
+        <field id="progressRatio" type="float" value="-1.0" onChange="onContentChanged" />
+    </interface>
+
+    <script type="text/brightscript" uri="pkg:/components/widgets/FocusableCard.brs" />
+
+    <children>
+        <!-- Halo externo de brilho ciano quando focado (estilo Fire TV BoxShadow) -->
+        <Rectangle
+            id="glowRect"
+            translation="[-4, -4]"
+            width="368"
+            height="148"
+            color="0x00E5FF2E"
+            visible="false" />
+
+        <!-- Borda Externa (#26394F sem foco -> #00E5FF em foco D-Pad) -->
+        <Rectangle
+            id="borderRect"
+            width="360"
+            height="140"
+            color="0x26394FFF" />
+
+        <!-- Superfície Interna do Card (#1E2C42 normal -> #172D46 em foco) -->
+        <Rectangle
+            id="surfaceRect"
+            translation="[2, 2]"
+            width="356"
+            height="136"
+            color="0x1E2C42FF" />
+
+        <!-- Barra Lateral de Acento Sutil -->
+        <Rectangle
+            id="accentStripe"
+            translation="[2, 2]"
+            width="5"
+            height="136"
+            color="0x3EA6FFFF" />
+
+        <!-- Bloco de Ícone Estilizado (estilo Fire TV _CategoryCard) -->
+        <Rectangle
+            id="glyphBox"
+            translation="[22, 24]"
+            width="52"
+            height="52"
+            color="0x3EA6FF26"
+            visible="false">
+            <Label
+                id="glyphLabel"
+                width="52"
+                height="52"
+                horizAlign="center"
+                vertAlign="center"
+                font="font:SmallBoldSystemFont"
+                color="0x3EA6FFFF"
+                text="" />
+        </Rectangle>
+
+        <!-- Moldura de Logotipo / Miniatura (visível quando iconUri HTTP válido) -->
+        <Rectangle
+            id="iconFrame"
+            translation="[20, 28]"
+            width="84"
+            height="84"
+            color="0x0C1726FF"
+            visible="false" />
+        <Poster
+            id="iconPoster"
+            translation="[24, 32]"
+            width="76"
+            height="76"
+            loadDisplayMode="scaleToFit"
+            visible="false" />
+
+        <!-- Pílula/Badge Superior Direita -->
+        <Rectangle
+            id="badgeBg"
+            translation="[226, 16]"
+            width="124"
+            height="28"
+            color="0x0C1A2BFF"
+            visible="false">
+            <Rectangle
+                id="liveDot"
+                translation="[10, 9]"
+                width="10"
+                height="10"
+                color="0x00E676FF"
+                visible="false" />
+            <Label
+                id="badgeLabel"
+                width="124"
+                height="28"
+                horizAlign="center"
+                vertAlign="center"
+                font="font:SmallestBoldSystemFont"
+                color="0x00E5FFFF"
+                text="" />
+        </Rectangle>
+
+        <!-- Título Principal do Card -->
+        <Label
+            id="titleLabel"
+            translation="[24, 24]"
+            width="310"
+            height="40"
+            vertAlign="center"
+            font="font:MediumBoldSystemFont"
+            color="0xF5F8FCFF"
+            text="" />
+
+        <!-- Subtítulo / Descrição -->
+        <Label
+            id="subtitleLabel"
+            translation="[24, 68]"
+            width="310"
+            height="32"
+            vertAlign="center"
+            font="font:SmallestSystemFont"
+            color="0x8DAEC4FF"
+            text="" />
+
+        <!-- Rodapé de ação do Card Hero (TV ao vivo) -->
+        <Label
+            id="heroFooterLabel"
+            translation="[28, 185]"
+            width="600"
+            height="28"
+            vertAlign="center"
+            font="font:SmallestBoldSystemFont"
+            color="0x00E5FFFF"
+            visible="false"
+            text="Assistir canais em tempo real  →" />
+
+        <!-- Barra de Progresso Inferior (Continuar Assistindo) -->
+        <Rectangle
+            id="progressTrack"
+            translation="[24, 116]"
+            width="312"
+            height="6"
+            color="0x0B1522FF"
+            visible="false">
+            <Rectangle
+                id="progressFill"
+                width="0"
+                height="6"
+                color="0x00E5FFFF" />
+        </Rectangle>
+    </children>
+</component>

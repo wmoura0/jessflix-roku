@@ -1,0 +1,132 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- ==========================================================================
+     SearchScreen.xml — Pesquisa Global Unificada do JessFlix para Roku TV
+     Usa montagem/desmontagem dinâmica do <Keyboard> + nós folha dedicados
+     (searchFocusCatcher / kbSearchButtonsFocusCatcher) para impedir qualquer
+     perda de foco ao fechar o teclado de busca com o botão [Voltar].
+     ========================================================================== -->
+<component name="SearchScreen" extends="Group">
+    <interface>
+        <field id="searchableItems" type="array" onChange="onSearchableItemsChanged" />
+        <field id="selectedResult" type="assocarray" alwaysNotify="true" />
+        <field id="favoriteAction" type="assocarray" alwaysNotify="true" />
+        <field id="navigateBack" type="boolean" alwaysNotify="true" />
+    </interface>
+
+    <script type="text/brightscript" uri="pkg:/source/utils/AppTheme.brs" />
+    <script type="text/brightscript" uri="pkg:/source/utils/UrlSanitizer.brs" />
+    <script type="text/brightscript" uri="pkg:/source/models/CatalogModels.brs" />
+    <script type="text/brightscript" uri="pkg:/components/screens/SearchScreen.brs" />
+
+    <children>
+        <!-- Nó folha dedicado para foco determinístico na tela de Busca -->
+        <Group id="searchFocusCatcher" focusable="true" />
+
+        <!-- Fundo escuro oficial JessFlix (#070F18) -->
+        <Rectangle width="1920" height="1080" color="0x070F18FF" />
+
+        <!-- Barra Superior -->
+        <Rectangle width="1920" height="108" color="0x09131FFF" />
+        <Rectangle translation="[0, 107]" width="1920" height="2" color="0x1B2838FF" />
+
+        <FocusableCard
+            id="btnBack"
+            translation="[72, 22]"
+            cardWidth="176"
+            cardHeight="64"
+            titleText="← Voltar"
+            subtitleText="" />
+
+        <!-- Barra de Pesquisa (Pressione OK para abrir Teclado) -->
+        <FocusableCard
+            id="searchInputCard"
+            translation="[272, 18]"
+            cardWidth="1080"
+            cardHeight="72"
+            titleText="Digite para buscar canais, filmes ou séries..."
+            subtitleText="Pressione OK para abrir o teclado"
+            badgeText="BUSCAR"
+            accentColor="0x00E5FFFF" />
+
+        <!-- Botão Limpar Busca -->
+        <FocusableCard
+            id="btnClearQuery"
+            translation="[1376, 18]"
+            cardWidth="220"
+            cardHeight="72"
+            titleText="Limpar"
+            subtitleText=""
+            badgeText="X" />
+
+        <!-- Abas de Filtro por Tipo (Y = 128) -->
+        <Group translation="[72, 128]">
+            <FocusableCard id="tabAll" translation="[0, 0]" cardWidth="340" cardHeight="68" titleText="Todos" badgeText="TODOS" />
+            <FocusableCard id="tabLive" translation="[360, 0]" cardWidth="340" cardHeight="68" titleText="TV ao Vivo" badgeText="CANAIS" />
+            <FocusableCard id="tabMovies" translation="[720, 0]" cardWidth="340" cardHeight="68" titleText="Filmes" badgeText="FILMES" />
+            <FocusableCard id="tabSeries" translation="[1080, 0]" cardWidth="340" cardHeight="68" titleText="Séries" badgeText="SÉRIES" />
+        </Group>
+
+        <!-- Contador de Resultados e Página -->
+        <Label
+            id="resultsStatusLabel"
+            translation="[72, 214]"
+            width="1776"
+            height="32"
+            font="font:SmallBoldSystemFont"
+            color="0x00E5FFFF"
+            text="Pressione OK na barra superior para pesquisar por nome ou grupo" />
+
+        <!-- Grade 2x3 de Resultados de Pesquisa (Y = 258) -->
+        <Group translation="[72, 258]">
+            <FocusableCard id="resSlot0" translation="[0, 0]" cardWidth="872" cardHeight="160" />
+            <FocusableCard id="resSlot1" translation="[904, 0]" cardWidth="872" cardHeight="160" />
+            <FocusableCard id="resSlot2" translation="[0, 180]" cardWidth="872" cardHeight="160" />
+            <FocusableCard id="resSlot3" translation="[904, 180]" cardWidth="872" cardHeight="160" />
+            <FocusableCard id="resSlot4" translation="[0, 360]" cardWidth="872" cardHeight="160" />
+            <FocusableCard id="resSlot5" translation="[904, 360]" cardWidth="872" cardHeight="160" />
+        </Group>
+
+        <!-- Modal de Teclado On-Screen Roku Dinâmico com Botões Confirmar e Cancelar -->
+        <Group id="keyboardOverlay" visible="false">
+            <Rectangle width="1920" height="1080" color="0x000000E4" />
+            <Group id="kbSearchButtonsFocusCatcher" focusable="true" />
+            <Group translation="[240, 96]">
+                <Rectangle width="1440" height="868" color="0x00E5FFFF" />
+                <Rectangle translation="[3, 3]" width="1434" height="862" color="0x0E1B2BFF" />
+                <Label
+                    translation="[48, 28]"
+                    width="1344"
+                    height="40"
+                    font="font:MediumBoldSystemFont"
+                    color="0x00E5FFFF"
+                    text="Pesquisa Global no Catálogo" />
+                <Label
+                    translation="[48, 72]"
+                    width="1344"
+                    height="28"
+                    font="font:SmallestSystemFont"
+                    color="0x8DAEC4FF"
+                    text="Digite o termo e desça até 'Buscar Agora' (ou pressione [Play/Pause]). [Voltar] cancela mantendo a busca anterior." />
+                <Group id="searchKeyboardMount" translation="[130, 118]" />
+                <FocusableCard
+                    id="kbBtnSearch"
+                    translation="[250, 742]"
+                    cardWidth="440"
+                    cardHeight="88"
+                    titleText="✓ Buscar Agora"
+                    subtitleText="Filtrar resultados"
+                    badgeText="OK / PLAY"
+                    accentColor="0x00E676FF" />
+                <FocusableCard
+                    id="kbBtnCancelSearch"
+                    translation="[750, 742]"
+                    cardWidth="440"
+                    cardHeight="88"
+                    titleText="✕ Cancelar"
+                    subtitleText="Fechar teclado sem alterar"
+                    badgeText="VOLTAR"
+                    accentColor="0xEF5350FF" />
+            </Group>
+        </Group>
+    </children>
+</component>

@@ -1,0 +1,37 @@
+# JessFlix Roku - arquivos que não devem ir para o GitHub
+
+# Credenciais / segredos
+.env
+.env.*
+*.env
+secrets.*
+credentials.*
+credentials/
+secrets/
+
+# Arquivos locais de configuração
+*.local
+*.local.*
+config.local.*
+
+# Logs
+*.log
+logs/
+
+# Builds e pacotes gerados
+out/
+build/
+dist/
+*.zip
+
+# IDE / sistema
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Temporários
+*.tmp
+*.temp
+*.bak
+*~

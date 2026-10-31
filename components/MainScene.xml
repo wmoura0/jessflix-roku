@@ -1,0 +1,116 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- ==========================================================================
+     MainScene.xml — Cena Raiz SceneGraph do JessFlix Roku TV (1920x1080 FHD)
+     Orquestra todas as telas (Splash, Home, Catálogo por Seção, Gerenciador de
+     Fonte M3U/Xtream, Detalhes VOD/Séries, Player de Vídeo, Busca e Configurações)
+     e as Tasks assíncronas (StorageTask, M3uLoaderTask, XtreamApiTask, InputListenerTask).
+     ========================================================================== -->
+<component name="MainScene" extends="Scene">
+    <interface>
+        <field id="launchArgs" type="assocarray" onChange="onLaunchArgsChanged" />
+        <field id="exitApp" type="boolean" value="false" alwaysNotify="true" />
+    </interface>
+
+    <script type="text/brightscript" uri="pkg:/source/utils/AppTheme.brs" />
+    <script type="text/brightscript" uri="pkg:/source/utils/UrlSanitizer.brs" />
+    <script type="text/brightscript" uri="pkg:/source/utils/HttpDiagnostics.brs" />
+    <script type="text/brightscript" uri="pkg:/source/models/CatalogModels.brs" />
+    <script type="text/brightscript" uri="pkg:/components/MainScene.brs" />
+
+    <children>
+        <!-- Fundo sólido oficial JessFlix Fire TV (#070F18) -->
+        <Rectangle width="1920" height="1080" color="0x070F18FF" />
+
+        <!-- Tasks Assíncronas de Rede, Persistência e Provisionamento LAN -->
+        <StorageTask id="storageTask" />
+        <XtreamApiTask id="xtreamTask" />
+        <M3uLoaderTask id="m3uTask" />
+        <InputListenerTask id="inputTask" />
+
+        <!-- Tela 1: HomeScreen (Base permanente da pilha após Splash) -->
+        <HomeScreen id="homeScreen" visible="false" />
+
+        <!-- Tela 2: SectionPreviewScreen (Catálogo de TV ao vivo, Filmes, Séries, Favoritos, Minha Lista) -->
+        <SectionPreviewScreen id="sectionScreen" visible="false" />
+
+        <!-- Tela 3: LoginScreen (Gerenciador de Fonte M3U / Xtream acessado pelas Configurações) -->
+        <LoginScreen id="loginScreen" visible="false" />
+
+        <!-- Tela 4: DetailScreen (Detalhes de Filmes VOD e Séries com Temporadas/Episódios) -->
+        <DetailScreen id="detailScreen" visible="false" />
+
+        <!-- Tela 5: SearchScreen (Pesquisa Global com Abas) -->
+        <SearchScreen id="searchScreen" visible="false" />
+
+        <!-- Tela 6: SettingsScreen (Configurações, Fonte, Rede LAN, Cache e Diagnóstico) -->
+        <SettingsScreen id="settingsScreen" visible="false" />
+
+        <!-- Tela 7: VideoPlayerScreen (Player Nativo <Video> Full HD com OSD e Retomada) -->
+        <VideoPlayerScreen id="videoPlayerScreen" visible="false" />
+
+        <!-- Tela 0: SplashScreen (Exibida na abertura com monograma circular JF) -->
+        <SplashScreen id="splashScreen" visible="true" />
+
+        <!-- Painel Interativo de Diagnóstico e Recuperação em Tempo Real -->
+        <DiagnosticOverlay id="diagnosticOverlay" visible="false" />
+
+        <!-- Modal de Confirmação de Saída (Acionado ao pressionar Voltar na Home) -->
+        <Group id="exitModalGroup" visible="false">
+            <Group id="exitModalFocusCatcher" focusable="true" />
+            <Rectangle width="1920" height="1080" color="0x000000C4" />
+            <Group translation="[610, 340]">
+                <Rectangle width="700" height="360" color="0x00E5FFFF" />
+                <Rectangle translation="[3, 3]" width="694" height="354" color="0x111E2EFF" />
+
+                <Label
+                    translation="[40, 42]"
+                    width="620"
+                    height="44"
+                    horizAlign="center"
+                    font="font:MediumBoldSystemFont"
+                    color="0xF5F8FCFF"
+                    text="Sair do JessFlix" />
+
+                <Label
+                    translation="[40, 108]"
+                    width="620"
+                    height="72"
+                    horizAlign="center"
+                    wrap="true"
+                    font="font:SmallSystemFont"
+                    color="0x8DAEC4FF"
+                    text="Deseja realmente fechar o aplicativo e retornar à tela inicial da Roku TV?" />
+
+                <!-- Botão 0: Cancelar (Padrão em foco) -->
+                <Group id="btnExitCancel" translation="[90, 232]" focusable="true">
+                    <Rectangle id="exitCancelBorder" width="240" height="68" color="0x00E5FFFF" />
+                    <Rectangle id="exitCancelBg" translation="[4, 4]" width="232" height="60" color="0x1E2C42FF" />
+                    <Label
+                        id="exitCancelLabel"
+                        width="240"
+                        height="68"
+                        horizAlign="center"
+                        vertAlign="center"
+                        font="font:SmallBoldSystemFont"
+                        color="0xFFFFFFFF"
+                        text="Continuar no App" />
+                </Group>
+
+                <!-- Botão 1: Confirmar Saída -->
+                <Group id="btnExitConfirm" translation="[370, 232]" focusable="true">
+                    <Rectangle id="exitConfirmBorder" width="240" height="68" color="0x26394FFF" />
+                    <Rectangle id="exitConfirmBg" translation="[2, 2]" width="236" height="64" color="0x2B161EFF" />
+                    <Label
+                        id="exitConfirmLabel"
+                        width="240"
+                        height="68"
+                        horizAlign="center"
+                        vertAlign="center"
+                        font="font:SmallBoldSystemFont"
+                        color="0xEF5350FF"
+                        text="Sair" />
+                </Group>
+            </Group>
+        </Group>
+    </children>
+</component>
