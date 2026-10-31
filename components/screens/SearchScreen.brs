@@ -3,6 +3,7 @@
 ' do <Keyboard> e restauração determinística de foco folha (searchFocusCatcher).
 ' =============================================================================
 sub init()
+    m.queryGeneration = 0
     m.remoteSearch = true
     m.searchRequestId = 0
     m.totalResultsKnown = 0
@@ -149,6 +150,7 @@ sub onSearchableItemsChanged()
 end sub
 
 sub applySearchFilter()
+    m.queryGeneration = SafeToInt(m.queryGeneration, 0) + 1
     q = LCase(m.queryText.Trim())
     activeType = m.tabTypes[m.selectedFilterTab]
 
@@ -435,7 +437,7 @@ sub requestSearchPage()
     if m.top.visible = false then return
     m.searchRequestId = m.searchRequestId + 1
     m.top.searchRequest = {
-        requestId: m.searchRequestId, query: m.queryText,
+        requestId: m.searchRequestId, queryGeneration: m.queryGeneration, query: m.queryText,
         filterType: m.tabTypes[m.selectedFilterTab], page: m.resPage
     }
 end sub
@@ -450,6 +452,8 @@ sub onSearchResponse()
     m.applyingSearchPage = true
     renderSearchResultsPage()
     m.applyingSearchPage = false
+    if response.pendingNetwork = true then m.resultsStatusLabel.text = "Preparando busca completa... resultados disponíveis em atualização."
+    if response.searchFailed = true then m.resultsStatusLabel.text = "Busca parcial • confirme a busca novamente para tentar completar."
     if m.resIndex >= m.visibleResults.Count() then m.resIndex = 0
     updateVisualFocus()
 end sub
@@ -458,4 +462,8 @@ sub suspendSearch()
     destroySearchKeyboardNode()
     m.isKeyboardOpen = false
     m.keyboardOverlay.visible = false
+end sub
+
+sub onSearchStatusChanged()
+    if m.top.visible then m.resultsStatusLabel.text = SanitizeErrorMessage(m.top.statusMessage)
 end sub

@@ -129,6 +129,7 @@ sub updateHeaderCounters()
             m.headerBar.syncStatusText = "Atenção na conexão"
         else
             m.headerBar.syncStatusText = liveCount.ToStr() + " canais • " + vodCount.ToStr() + " filmes • " + seriesCount.ToStr() + " séries"
+            if info.catalogOnDemand = true then m.headerBar.syncStatusText = liveCount.ToStr() + " canais • filmes e séries sob demanda"
         end if
     else
         ' Modo none ou aguardando
@@ -255,6 +256,12 @@ sub populatePosterCardsRow(cardsArray as object, sourceArray as dynamic, maxSlot
 end sub
 
 sub rebuildDynamicRowsLayout()
+    m.moviesRowTitleLabel.text = "Filmes — Lançamentos"
+    m.seriesRowTitleLabel.text = "Séries — Lançamentos"
+    if m.model.onDemand = true then
+        if m.model.moviesComplete <> true then m.moviesRowTitleLabel.text = "Filmes — Lançamentos (categorias consultadas)"
+        if m.model.seriesComplete <> true then m.seriesRowTitleLabel.text = "Séries — Lançamentos (categorias consultadas)"
+    end if
     m.cwRowGroup.visible = false
     m.moviesRowGroup.visible = false
     m.seriesRowGroup.visible = false
@@ -351,6 +358,7 @@ sub rebuildDynamicRowsLayout()
         m.stateCard0.visible = false
         m.stateCard1.visible = false
         m.stateBannerHeader.text = "Nenhum conteúdo disponível nas categorias visíveis."
+        if m.model.onDemand = true then m.stateBannerHeader.text = "Selecione Filmes ou Séries para explorar suas categorias."
         if m.isLoadingCatalog then m.stateBannerHeader.text = "Sincronizando catálogo..."
     end if
 

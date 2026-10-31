@@ -20,6 +20,11 @@ ROOT = Path(__file__).resolve().parents[1]
 def functions(file, names):
     names = list(names)
     if "navigateToView" in names and "navCheckpoint" not in names: names.append("navCheckpoint")
+    if file == "components/MainScene.brs":
+        if any(n in names for n in ["onSearchPageRequest", "onSectionPageRequest", "onSectionCategorySelected"]) and "ensureDiskTypes" not in names: names.append("ensureDiskTypes")
+        if "onCatalogResponse" in names and "diskCategoryPending" not in names: names.append("diskCategoryPending")
+        if "onXtreamTaskResponse" in names and "seedDiskHome" not in names: names.append("seedDiskHome")
+        if any(n in names for n in ["seedDiskHome", "onSectionPageRequest", "onSearchPageRequest", "ensureDiskTypes"]) and "ensureDiskCategory" not in names: names.append("ensureDiskCategory")
     source = (ROOT / file).read_text()
     result = []
     for name in names:
@@ -174,7 +179,7 @@ sub authenticate()
     }
     onXtreamTaskResponse()
     check(m.currentAccount.isAuthenticated and m.isCatalogLoading, "authentication does not claim loaded catalog")
-    check(m.xtreamTask.requestType = "auth" and m.xtreamQueue.Count() = 6, "response while RUN cannot dispatch next request")
+    check(m.xtreamTask.requestType = "auth" and m.xtreamQueue.Count() = 4, "response while RUN cannot dispatch next request")
     check(m.storageWrites = 0, "startup authentication does not rewrite Registry credentials")
     m.xtreamTask.state = "DONE"
     onXtreamTaskStateChanged()
@@ -182,8 +187,8 @@ sub authenticate()
 end sub
 
 sub deliverCatalog(failLast as boolean, doneFirst as boolean)
-    expectedTypes = ["live_categories", "vod_categories", "series_categories", "live_streams", "vod_streams", "series_list"]
-    for i = 0 to 5
+    expectedTypes = ["live_categories", "vod_categories", "series_categories", "live_streams"]
+    for i = 0 to 3
         reqType = expectedTypes[i]
         check(m.xtreamTask.requestType = reqType, "sequential dispatch " + reqType)
         m.xtreamTask.state = "RUN"
@@ -200,7 +205,7 @@ sub deliverCatalog(failLast as boolean, doneFirst as boolean)
         else
             resp.items = [{streamId: 1, title: "Test stream", containerExtension: "mp4"}]
         end if
-        if failLast and i = 5 then
+        if failLast and i = 2 then
             resp.isSuccess = false
             resp.message = "Failure https://example.test/player_api.php?username=syntheticUser&password=syntheticPassword&token=syntheticToken"
         end if
@@ -213,12 +218,12 @@ sub deliverCatalog(failLast as boolean, doneFirst as boolean)
         end if
     end for
     check(not m.isCatalogLoading and not m.homeScreen.accountInfo.isLoading, "final loading=false reaches Home snapshot")
-    check(m.homeScreen.accountInfo.liveCount = 1 and m.homeScreen.accountInfo.vodCount = 1, "valid Xtream items reach Home")
-    check(m.homeScreen.homeModel.recentMovies.Count() = 1 and m.homeScreen.accountInfo.liveCount = 1, "Home rails receive real catalog items")
+    check(m.homeScreen.accountInfo.liveCount = 1 and m.homeScreen.accountInfo.vodCount = 0, "valid Xtream items reach Home")
+    check(m.homeScreen.homeModel.recentMovies.Count() = 0 and m.vodStreams.Count() = 0, "bootstrap does not materialize VOD")
     if failLast then
         check(m.catalogErrorMessage <> "" and m.seriesList.Count() = 0, "last request failure preserved without erasing successful catalog")
     else
-        check(m.homeScreen.homeModel.recentSeries.Count() = 1 and m.catalogErrorMessage = "", "series success delivered")
+        check(m.homeScreen.homeModel.recentSeries.Count() = 0 and m.catalogErrorMessage = "", "series success delivered")
         check(m.homeScreen.accountInfo.bootstrapState = "READY", "automatic sync reaches READY")
     end if
 end sub
@@ -242,7 +247,7 @@ sub main()
     for scenario = 0 to 1
         bootstrapAccount()
         authenticate()
-        for i = 0 to 5
+        for i = 0 to 3
             m.xtreamTask.state = "RUN"
             resp = {
                 requestToken: m.activeXtreamToken, requestType: m.xtreamTask.requestType,
@@ -392,7 +397,7 @@ sub main()
         username: "syntheticUser", password: "syntheticPassword", categoryId: "all",
         targetId: 0, forceRefresh: true, timeoutMs: 10000
     }
-    for each reqType in ["live_categories", "vod_categories", "series_categories", "live_streams", "vod_streams", "series_list"]
+    for each reqType in ["live_categories", "vod_categories", "series_categories", "live_streams"]
         m.top.requestType = reqType
         m.testBody = "{}"
         executeXtreamRequest()
@@ -409,7 +414,7 @@ sub main()
     for i = 1 to 5000
         raw.Push({stream_id: i, series_id: i, name: "Fixture " + i.ToStr(), category_id: "1"})
     end for
-    for each kind in ["live_streams", "vod_streams", "series_list"]
+    for each kind in ["live_streams"]
         m.top.requestType = kind
         m.testBody = FormatJson(raw)
         executeXtreamRequest()

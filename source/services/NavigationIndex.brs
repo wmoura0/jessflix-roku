@@ -1,10 +1,5 @@
 ' Runs in CatalogIndexTask. Render-thread handlers receive only counts and bounded pages.
-function CategoryIsHidden(preferences as object, kind as string, categoryId as string) as boolean
-    if preferences = invalid then return false
-    group = preferences[kind]
-    if group = invalid then return false
-    return (group[categoryId] = true)
-end function
+
 
 function BuildNavigationIndex(request as object) as object
     timer = PerfStart()
@@ -49,12 +44,19 @@ function BuildNavigationIndex(request as object) as object
     store.searchCache = []
     store.recentMovies = CatalogRecentItems(store.groups.movies.items)
     store.recentSeries = CatalogRecentItems(store.groups.series.items)
+    store.diskEnabled = request.diskEnabled = true
+    store.disk = request.diskCatalogs
+    store.diskAdultMaps = {movies: CatalogCategoryMap(request.vodCategories), series: CatalogCategoryMap(request.seriesCategories)}
+    if store.diskEnabled then DiskDecorateStore(store)
     RefreshPersonalIndex(store, request.favorites, request.progress)
     PerfEnd("PERF_INDEX_BUILD", timer)
     return store
 end function
 
 sub RefreshPersonalIndex(store as object, favorites as dynamic, progress as dynamic)
+    store.personalProgress = progress
+    store.favoriteReferenceCount = 0
+    if type(favorites) = "roArray" then store.favoriteReferenceCount = favorites.Count()
     store.favorites = []
     store.favoritesByType = {all: [], Canais: [], Filmes: [], "Séries": []}
     store.favoriteIds = {}
@@ -110,7 +112,7 @@ sub RefreshPersonalIndex(store as object, favorites as dynamic, progress as dyna
 end sub
 
 function NavigationSummary(store as object) as object
-    return {
+    summary = {
         counts: {live: store.groups.live.items.Count(), movies: store.groups.movies.items.Count(), series: store.groups.series.items.Count()},
         rawCounts: {live: store.groups.live.rawCount, movies: store.groups.movies.rawCount, series: store.groups.series.rawCount},
         categories: {live: store.groups.live.categories, movies: store.groups.movies.categories, series: store.groups.series.categories},
@@ -119,9 +121,14 @@ function NavigationSummary(store as object) as object
         continueWatching: CatalogPage(store.progress, 0, 4),
         favoritesCount: store.favorites.Count(), historyCount: store.progress.Count()
     }
+    if store.diskEnabled then DiskDecorateSummary(store, summary)
+    return summary
 end function
 
 function NavigationPage(store as object, request as object) as object
+    if store.diskEnabled = true then
+        if request.kind = "movies" or request.kind = "series" or request.kind = "favorites" then return DiskNavigationPage(store, request)
+    end if
     timer = PerfStart()
     store.metrics.pageReads = store.metrics.pageReads + 1
     kind = SafeToString(request.kind, "live")
@@ -153,6 +160,7 @@ function NavigationPage(store as object, request as object) as object
 end function
 
 function NavigationSearchPage(store as object, request as object) as object
+    if store.diskEnabled = true then return DiskSearchPage(store, request)
     query = LCase(SafeToString(request.query, "").Trim())
     kind = SafeToString(request.filterType, "all")
     key = query + Chr(9) + kind

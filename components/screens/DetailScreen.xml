@@ -13,6 +13,7 @@
         <field id="detailsLoading" type="boolean" value="false" />
         <function name="restoreFocus" />
         <function name="suspendDetails" />
+        <function name="releaseDetails" />
         <field id="statusMessage" type="string" onChange="onDetailStatusChanged" />
         <field id="itemData" type="assocarray" onChange="onItemDataChanged" />
         <field id="detailedInfo" type="assocarray" onChange="onDetailedInfoChanged" />

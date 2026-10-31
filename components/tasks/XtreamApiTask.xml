@@ -8,6 +8,7 @@
      ========================================================================== -->
 <component name="XtreamApiTask" extends="Task">
     <interface>
+        <field id="catalogGeneration" type="integer" value="0" />
         <field id="requestToken" type="integer" value="0" />
         <field id="requestType" type="string" value="auth" />
         <field id="serverUrl" type="string" value="" />
@@ -28,5 +29,7 @@
     <script type="text/brightscript" uri="pkg:/source/services/CatalogPolicy.brs" />
     <script type="text/brightscript" uri="pkg:/source/services/EpgService.brs" />
     <script type="text/brightscript" uri="pkg:/source/services/RegistryService.brs" />
+    <script type="text/brightscript" uri="pkg:/source/services/PlaybackDiagnostics.brs" />
+    <script type="text/brightscript" uri="pkg:/source/services/DiskCatalog.brs" />
     <script type="text/brightscript" uri="pkg:/components/tasks/XtreamApiTask.brs" />
 </component>

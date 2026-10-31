@@ -4,6 +4,8 @@
 ' - Lista vertical de oito canais por página; Minha Lista separada por tipo
 ' =============================================================================
 sub init()
+    m.categoryExplicit = false
+    m.allowGlobal = false
     m.paged = false
     m.pageRequestId = 0
     m.totalItems = 0
@@ -593,6 +595,8 @@ end sub
 
 sub applyCategoryFilter(catObj as object)
     if catObj = invalid then return
+    m.categoryExplicit = true
+    m.allowGlobal = SafeToString(catObj.id, "") = "all"
     timer = PerfStart()
     m.activeFilterCatObj = catObj
     recomputeFilteredItems(true)
@@ -943,6 +947,7 @@ sub applyPagedSectionData(data as object)
     timer = PerfStart()
     same = (m.currentSectionKey = data.section and m.sectionScope = data.scopeKey)
     oldCategory = SafeToString(m.activeFilterCatObj.id, "all")
+    if m.categoryExplicit <> true and data.defaultCategoryId <> invalid then oldCategory = data.defaultCategoryId
     m.paged = true
     m.currentSectionKey = data.section
     m.sectionScope = data.scopeKey
@@ -959,6 +964,8 @@ sub applyPagedSectionData(data as object)
     if m.allCategories.Count() = 0 then m.allCategories = buildDefaultRealCategories(m.currentSectionKey)
     m.activeFilterCatObj = m.allCategories[0]
     if not same then
+        m.categoryExplicit = false
+        m.allowGlobal = false
         m.liveFocusedItem = invalid
         m.top.focusedLiveId = ""
         suspendPreview()
@@ -968,6 +975,14 @@ sub applyPagedSectionData(data as object)
         m.gridRow = 0
         m.gridCol = 0
         m.focusZone = "sidebar"
+        if data.defaultCategoryId <> invalid then
+            for i = 0 to m.allCategories.Count() - 1
+                if m.allCategories[i].id = data.defaultCategoryId then
+                    m.catIndex = i
+                    m.activeFilterCatObj = m.allCategories[i]
+                end if
+            end for
+        end if
         m.filteredItems = []
         m.visibleItems = []
     else
@@ -991,10 +1006,11 @@ sub requestCurrentPage()
     if m.paged <> true then return
     m.pageRequestId = m.pageRequestId + 1
     m.top.pageRequest = {
-        requestId: m.pageRequestId, kind: m.currentSectionKey,
+        requestId: m.pageRequestId, allowGlobal: m.allowGlobal = true, kind: m.currentSectionKey,
         categoryId: SafeToString(m.activeFilterCatObj.id, "all"),
         page: m.itemPage, pageSize: m.gridColsCount * m.gridRowsCount
     }
+    m.allowGlobal = false
 end sub
 
 sub onPageResponse()
@@ -1014,5 +1030,16 @@ sub onPageResponse()
     m.applyingPage = true
     renderGrid()
     m.applyingPage = false
+    if data.requiresSelection = true then m.itemsHeaderLabel.text = "Selecione Todas e pressione OK para carregar o catálogo completo."
+    if data.isLoading = true then showCategoryLoading()
+    if data.categoryError = true then showCategoryError()
     updateVisualFocus()
+end sub
+
+sub showCategoryLoading()
+    if m.top.visible then m.itemsHeaderLabel.text = "Carregando categoria..."
+end sub
+
+sub showCategoryError()
+    if m.top.visible then m.itemsHeaderLabel.text = "Falha ao carregar categoria • OK na categoria para tentar novamente"
 end sub

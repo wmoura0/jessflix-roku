@@ -641,3 +641,14 @@ end sub
 sub onDetailStatusChanged()
     if m.top.visible and m.plotLabel <> invalid then m.plotLabel.text = SanitizeErrorMessage(m.top.statusMessage)
 end sub
+
+sub releaseDetails()
+    m.playbackMetadata = invalid
+    m.seasonsData = []
+    m.episodesMap = {}
+    m.currentEpisodes = []
+    m.visibleEpisodes = []
+    m.top.detailedInfo = invalid
+    m.top.itemData = invalid
+    m.coverPoster.uri = ""
+end sub

@@ -83,6 +83,10 @@ sub executeXtreamRequest()
         url = url + "&action=get_short_epg&stream_id=" + targetId.ToStr() + "&limit=4"
     end if
 
+    if reqType = "vod_streams" or reqType = "series_list" then
+        executeDiskCatalog(url, scopeKey, reqType, catId, token, timeoutMs, forceRefresh)
+        return
+    end if
     httpResult = PerformHttpGetWithRedirects(url, timeoutMs)
 
     if not httpResult.isOk then
@@ -209,7 +213,7 @@ sub executeXtreamRequest()
     end if
 
     ' 3. Tratamento de Listagens de Streams (Canais, Filmes, Séries)
-    if reqType = "live_streams" or reqType = "vod_streams" or reqType = "series_list" then
+    if reqType = "live_streams" then
         totalRawCount = json.Count()
         items = ParseCompleteXtreamCatalog(json, reqType)
         json = invalid
@@ -237,6 +241,7 @@ sub executeXtreamRequest()
     ' 4. Detalhes de Filme (VOD Info)
     if reqType = "vod_info" then
         vodInfo = ParseXtreamVodInfo(json, targetId, "")
+        json = invalid
         resPayload = {
             requestToken: token,
             requestType: reqType,
@@ -253,6 +258,7 @@ sub executeXtreamRequest()
     ' 5. Detalhes de Série (Series Info + Temporadas + Episódios)
     if reqType = "series_info" then
         seriesInfo = ParseXtreamSeriesInfo(json, targetId, "")
+        json = invalid
         if seriesInfo <> invalid and catId <> "all" then seriesInfo.resumeLocation = SeriesResumeLocation(seriesInfo, catId)
         resPayload = {
             requestToken: token,
@@ -402,3 +408,84 @@ function PerformHttpGetWithRedirects(initialUrl as string, timeoutMs as integer)
         errorMessage: "Erro de rede ao conectar com " + sanitized
     }
 end function
+
+sub executeDiskCatalog(url as string, scope as string, reqType as string, category as string, token as integer, timeoutMs as integer, force as boolean)
+    kind = "movies"
+    if reqType = "series_list" then kind = "series"
+    if type(m.pendingDiskPrefix) = "roString" or type(m.pendingDiskPrefix) = "String" then
+        if m.pendingDiskPrefix <> "" then
+            fs = CreateObject("roFileSystem")
+            leftovers = fs.Find("tmp:/", Mid(m.pendingDiskPrefix, 6) + "_")
+            if leftovers <> invalid then
+                for each file in leftovers
+                    fs.Delete("tmp:/" + file)
+                end for
+            end if
+            print "[JESSFLIX_LOG][TASK_PAYLOAD_RELEASED] interrupted_files=true"
+        end if
+    end if
+    m.pendingDiskPrefix = ""
+    if m.diskScope <> scope or m.diskGeneration <> SafeToInt(m.top.catalogGeneration, 0) then
+        if type(m.diskCache) = "roArray" then
+            for each old in m.diskCache
+                DiskDelete(old)
+            end for
+        end if
+        fs = CreateObject("roFileSystem")
+        leftovers = fs.Find("tmp:/", "jf_153_")
+        if leftovers <> invalid then
+            for each file in leftovers
+                if Left(file, 5) = "tmp:/" then
+                    fs.Delete(file)
+                else
+                    fs.Delete("tmp:/" + file)
+                end if
+            end for
+        end if
+        m.diskScope = scope
+        m.diskGeneration = SafeToInt(m.top.catalogGeneration, 0)
+        m.diskCache = []
+    end if
+    validCache = []
+    for each entry in m.diskCache
+        if CreateObject("roFileSystem").Exists(entry.prefix + "_manifest.json") then validCache.Push(entry)
+    end for
+    m.diskCache = validCache
+    response = {requestToken: token, requestType: reqType, categoryId: category, isSuccess: false, httpCode: 0, message: "Não foi possível preparar a categoria em armazenamento temporário. Tente novamente."}
+    if not force then
+        for i = 0 to m.diskCache.Count() - 1
+            entry = m.diskCache[i]
+            if entry.kind = kind and entry.categoryId = category then
+                m.diskCache.Delete(i)
+                m.diskCache.Push(entry)
+                print "[JESSFLIX_LOG][CATEGORY_CACHE_HIT] kind=" + kind
+                response.isSuccess = true
+                response.cacheHit = true
+                response.diskManifest = entry
+                response.diskCatalogs = m.diskCache
+                m.top.response = response
+                return
+            end if
+        end for
+    end if
+    print "[JESSFLIX_LOG][CATEGORY_LOAD_START] kind=" + kind
+    prefix = "tmp:/jf_153_" + BuildM3uScopeKey("https://cache.invalid/" + scope + kind + category) + "_" + token.ToStr()
+    m.pendingDiskPrefix = prefix
+    rawPath = prefix + "_download.json"
+    downloaded = DiskCatalogDownload(url, rawPath, timeoutMs)
+    response.httpCode = downloaded.httpCode
+    if downloaded.isOk then
+        manifest = DiskBuildFile(rawPath, prefix, kind, category, [m.top.username, m.top.password])
+        if manifest <> invalid then
+            m.diskCache = DiskCachePut(m.diskCache, manifest)
+            response.isSuccess = true
+            response.diskManifest = manifest
+            response.diskCatalogs = m.diskCache
+            print "[JESSFLIX_LOG][CATEGORY_LOAD_COMPLETE] kind=" + kind + " count=" + manifest.totalAvailable.ToStr() + " residentCount=0"
+        end if
+    end if
+    CreateObject("roFileSystem").Delete(rawPath)
+    m.pendingDiskPrefix = ""
+    print "[JESSFLIX_LOG][TASK_PAYLOAD_RELEASED] disk_descriptor_only=true"
+    m.top.response = response
+end sub

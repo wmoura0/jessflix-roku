@@ -176,3 +176,10 @@ function CatalogResolvePersonalItems(favorites as object, live as object, vod as
     end for
     return CatalogVisiblePersonalItems(result, liveCats, vodCats, seriesCats)
 end function
+
+function CategoryIsHidden(preferences as object, kind as string, categoryId as string) as boolean
+    if preferences = invalid then return false
+    group = preferences[kind]
+    if group = invalid then return false
+    return (group[categoryId] = true)
+end function

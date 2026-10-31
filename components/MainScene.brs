@@ -41,6 +41,8 @@ sub init()
     m.catalogWatchdog.observeField("fire", "onCatalogDeadline")
     m.catalogTask.observeField("response", "onCatalogResponse")
     m.catalogTask.observeField("state", "onCatalogStateChanged")
+    m.diskCatalogs = []
+    m.diskFailures = {}
     m.catalogQueue = []
     m.catalogBusy = false
     m.catalogRevision = 0
@@ -455,6 +457,10 @@ sub onStorageTaskResponse()
         publishCategoryManager()
         if resp.isSuccess <> true then m.categoryManager.statusMessage = "Falha ao salvar preferências no Registry."
     else if op = "clear_temp_cache" then
+        m.diskCatalogs = []
+        m.diskFailures = {}
+        markCatalogDirty()
+        processCatalogQueue()
         removed = SafeToInt(resp.removedCount, 0)
         m.settingsScreen.accountSummary = buildSettingsStateSnapshot()
         m.settingsScreen.statusMessage = "Cache temporário limpo (" + removed.ToStr() + " arquivo(s) removido(s)). Lista, credenciais e favoritos preservados!"
@@ -570,6 +576,7 @@ function buildHomeAccountSnapshot() as object
         displayPlName = m.pendingM3uName
     end if
     return {
+        catalogOnDemand: m.activeSourceMode = "xtream" and type(m.diskCatalogs) = "roArray",
         bootstrapState: m.bootstrapState,
         activeSourceMode: m.activeSourceMode,
         isDemoMode: false,
@@ -613,7 +620,7 @@ sub updateBootstrapState()
                 m.bootstrapState = "SYNCING_CATALOG"
             end if
         end if
-    else if count > 0 then
+    else if count > 0 or (type(m.diskCatalogs) = "roArray" and (CatalogCategoryCount(m.vodCategories) > 0 or CatalogCategoryCount(m.seriesCategories) > 0)) then
         m.bootstrapState = "READY"
         if failed then m.bootstrapState = "PARTIAL_READY"
         print "[JESSFLIX_LOG][CATALOG_READY] state=" + m.bootstrapState + " liveCategories=" + CatalogCategoryCount(m.liveCategories).ToStr() + " liveItems=" + m.liveStreams.Count().ToStr() + " vodCategories=" + CatalogCategoryCount(m.vodCategories).ToStr() + " vodItems=" + m.vodStreams.Count().ToStr() + " seriesCategories=" + CatalogCategoryCount(m.seriesCategories).ToStr() + " seriesItems=" + m.seriesList.Count().ToStr()
@@ -628,9 +635,16 @@ sub refreshHomeDynamicData()
     updateBootstrapState()
     m.homeScreen.accountInfo = buildHomeAccountSnapshot()
     if m.appliedHomeRevision <> m.homeRevision then
+        moviesComplete = false
+        seriesComplete = false
+        if type(m.catalogViews.totalAvailable) = "roAssociativeArray" then
+            moviesComplete = SafeToInt(m.catalogViews.totalAvailable.movies, -1) >= 0
+            seriesComplete = SafeToInt(m.catalogViews.totalAvailable.series, -1) >= 0
+        end if
         m.homeScreen.homeModel = {
+            moviesComplete: moviesComplete, seriesComplete: seriesComplete,
             recentMovies: m.catalogViews.recentMovies, recentSeries: m.catalogViews.recentSeries,
-            continueWatching: m.catalogViews.continueWatching
+            continueWatching: m.catalogViews.continueWatching, onDemand: m.activeSourceMode = "xtream"
         }
         m.appliedHomeRevision = m.homeRevision
         print "[JESSFLIX_LOG][HOME_PUBLISHED] revision=" + m.homeRevision.ToStr()
@@ -675,7 +689,13 @@ sub navigateToView(viewName as string, pushCurrent = true as boolean)
     navCheckpoint("NAV_BEGIN", viewName)
     print "[JESSFLIX_LOG][NAV_TRANSITION] from=" + m.activeView + " to=" + viewName + " epoch=" + m.navigationEpoch.ToStr()
     if m.activeView = "section" and m.sectionScreen <> invalid then m.sectionScreen.callFunc("suspendPreview")
-    if m.activeView = "detail" and m.detailScreen <> invalid then m.detailScreen.callFunc("suspendDetails")
+    if m.activeView = "detail" and m.detailScreen <> invalid then
+        m.detailScreen.callFunc("suspendDetails")
+        if viewName <> "player" then
+            m.currentSeriesInfo = invalid
+            m.detailScreen.callFunc("releaseDetails")
+        end if
+    end if
     if m.activeView = "search" and m.searchScreen <> invalid then m.searchScreen.callFunc("suspendSearch")
     if pushCurrent and m.activeView <> "splash" and m.activeView <> viewName then
         if m.navStack.Count() >= 16 then m.navStack.Shift()
@@ -891,11 +911,24 @@ function buildSectionPayload(secKey as string, secTitle as string) as object
         total = SafeToInt(m.catalogViews.counts[secKey], 0)
         rawCount = SafeToInt(m.catalogViews.rawCounts[secKey], 0)
     end if
+    defaultCategory = "all"
+    if m.activeSourceMode = "xtream" and (secKey = "movies" or secKey = "series") then
+        for each category in categories
+            id = SafeToString(category.id, "all")
+            if id <> "all" and id <> "favorites" then
+                defaultCategory = id
+                exit for
+            end if
+        end for
+    end if
+    subtitle = total.ToStr() + " disponíveis • " + rawCount.ToStr() + " recebidos da fonte"
+    if m.activeSourceMode = "xtream" and (secKey = "movies" or secKey = "series") then subtitle = "Catálogo sob demanda • selecione uma categoria"
     return {
+        defaultCategoryId: defaultCategory,
         scopeKey: m.scopeKey, section: secKey, title: secTitle, categories: categories,
         items: [], paged: true, totalCount: total,
         isLoading: m.isCatalogLoading, errorMessage: m.catalogErrorMessage,
-        subtitle: total.ToStr() + " disponíveis • " + rawCount.ToStr() + " recebidos da fonte"
+        subtitle: subtitle
     }
 end function
 
@@ -1375,6 +1408,9 @@ sub queueXtreamRequest(reqType as string, catId = "all" as string, targetId = 0 
         forceRefresh: forceRefresh,
         navEpoch: m.navigationEpoch
     }
+    if reqType = "auth" then print "[JESSFLIX_LOG][NETWORK_BOOTSTRAP]"
+    if reqType = "vod_info" or reqType = "series_info" then print "[JESSFLIX_LOG][DETAIL_LOAD]"
+    if reqType = "short_epg" then print "[JESSFLIX_LOG][EPG_LOAD]"
     m.xtreamQueue.Push(op)
     if reqType = "auth" then m.xtreamPipelineActive = true
     processNextXtreamQueueItem()
@@ -1424,6 +1460,7 @@ sub processNextXtreamQueueItem()
         m.bootstrapState = "SYNCING_CATALOG"
     end if
     m.xtreamTask.requestToken = token
+    m.xtreamTask.catalogGeneration = SafeToInt(m.catalogGeneration, 0)
     m.xtreamTask.requestType = op.reqType
     credentials = m.currentAccount
     if op.credentials <> invalid then credentials = op.credentials
@@ -1492,12 +1529,12 @@ sub onXtreamTaskResponse()
     m.isXtreamTaskBusy = false
     activeOp = m.activeXtreamOp
     m.activeXtreamOp = invalid
+    m.xtreamTask.response = invalid
     if activeOp.obsolete = true then
         processNextXtreamQueueItem()
         return
     end if
 
-    m.xtreamTask.response = invalid
     reqType = SafeToString(resp.requestType, "auth")
     if resp.isSuccess = true and (Instr(1, reqType, "_categories") > 0 or reqType = "live_streams" or reqType = "vod_streams" or reqType = "series_list") then markCatalogDirty()
     print "[JESSFLIX_LOG][XTREAM_RESPONSE_ACCEPTED] requestId=" + respToken.ToStr() + " type=" + reqType + " success=" + (resp.isSuccess = true).ToStr()
@@ -1505,6 +1542,7 @@ sub onXtreamTaskResponse()
     if reqType = "auth" or Instr(1, reqType, "_categories") > 0 or reqType = "live_streams" or reqType = "vod_streams" or reqType = "series_list" then
         m.syncOutcomes[reqType] = (resp.isSuccess = true)
     end if
+    if m.syncOutcomes.DoesExist("live_categories") and m.syncOutcomes.DoesExist("vod_categories") and m.syncOutcomes.DoesExist("series_categories") and m.syncOutcomes.DoesExist("live_streams") then m.isCatalogLoading = false
     httpCode = SafeToInt(resp.httpCode, 200)
     m.lastHttpStatus = "HTTP " + httpCode.ToStr() + " (" + reqType + ")"
     m.loginScreen.isBusy = false
@@ -1521,6 +1559,22 @@ sub onXtreamTaskResponse()
     end if
 
     if resp.isSuccess <> true then
+        if reqType = "vod_streams" or reqType = "series_list" then
+            if m.diskFailures = invalid then m.diskFailures = {}
+            m.diskFailures[reqType + ":" + activeOp.catId] = true
+            print "[JESSFLIX_LOG][CATEGORY_LOAD_FAILED] HTTP_STATUS=" + httpCode.ToStr() + " type=" + reqType
+            if m.activeView = "section" then
+                pageContext = m.sectionScreen.pageRequest
+                if pageContext <> invalid then
+                    expectedType = "vod_streams"
+                    if pageContext.kind = "series" then expectedType = "series_list"
+                    if (pageContext.kind = "favorites") or (expectedType = reqType and pageContext.categoryId = activeOp.catId) then m.sectionScreen.callFunc("showCategoryError")
+                end if
+            end if
+            if m.activeView = "search" then m.searchScreen.statusMessage = "Não foi possível completar a busca. Tente novamente."
+            processNextXtreamQueueItem()
+            return
+        end if
         if (reqType = "vod_info" or reqType = "series_info") and m.activeView = "detail" and activeOp.navEpoch = m.navigationEpoch and activeOp.targetId = m.activeDetailId then
             m.detailScreen.detailsLoading = false
             m.detailScreen.statusMessage = "Não foi possível obter os detalhes. A reprodução exige ID e contêiner válidos da API."
@@ -1568,6 +1622,20 @@ sub onXtreamTaskResponse()
         return
     end if
 
+    if resp.diskManifest <> invalid then
+        if resp.cacheHit = true then
+            m.diskCatalogs = resp.diskCatalogs
+            processNextXtreamQueueItem()
+            return
+        end if
+        if m.diskFailures <> invalid then m.diskFailures.Delete(reqType + ":" + activeOp.catId)
+        m.diskCatalogs = resp.diskCatalogs
+        markCatalogDirty()
+        processCatalogQueue()
+        refreshHomeDynamicData()
+        processNextXtreamQueueItem()
+        return
+    end if
     if reqType = "auth" then
         acc = resp.account
         if acc <> invalid and acc.isAuthorized = true then
@@ -1594,6 +1662,7 @@ sub onXtreamTaskResponse()
                 m.hiddenCategories = {live: {}, movies: {}, series: {}}
                 m.homeRevision = m.homeRevision + 1
                 markCatalogDirty()
+                m.diskCatalogs = []
                 m.liveStreams = []
                 m.vodStreams = []
                 m.seriesList = []
@@ -1605,11 +1674,16 @@ sub onXtreamTaskResponse()
                 m.xtreamCategoryCache = {}
                 m.xtreamCategoryCacheOrder = []
             end if
+            m.diskCatalogs = []
+            m.diskFailures = {}
+            m.catalogGeneration = SafeToInt(m.catalogGeneration, 0) + 1
+            markCatalogDirty()
             m.scopeKey = newScope
             acc.scopeKey = m.scopeKey
             acc.password = pwd
             acc.isAuthenticated = true
             m.currentAccount = acc
+            m.syncOutcomes = {auth: true}
             m.activeSourceMode = "xtream"
             m.isCatalogLoading = true
             m.catalogErrorMessage = ""
@@ -1637,14 +1711,14 @@ sub onXtreamTaskResponse()
                 navigateToView("home", false)
             end if
 
-            ' Enfileira as 6 requisições iniciais de forma independente.
+            ' Enfileira as 4 requisições iniciais de forma independente.
             ' Uma falha em canais NÃO impede que filmes e séries executem.
             queueXtreamRequest("live_categories", "all", 0, true)
             queueXtreamRequest("vod_categories", "all", 0, true)
             queueXtreamRequest("series_categories", "all", 0, true)
             queueXtreamRequest("live_streams", "all", 0, true)
-            queueXtreamRequest("vod_streams", "all", 0, true)
-            queueXtreamRequest("series_list", "all", 0, true)
+            print "[JESSFLIX_LOG][CATALOG_BOOTSTRAP_MODE] categories_and_live_only"
+            print "[JESSFLIX_LOG][MEMORY_ARCH_MODE] disk_pages_v153"
         end if
     else if reqType = "live_categories" then
         m.liveCategories = []
@@ -1692,6 +1766,7 @@ sub onXtreamTaskResponse()
             print "[JESSFLIX_LOG][CATEGORY_SYNC_COMPLETE] type=vod_categories count=" + CatalogCategoryCount(m.vodCategories).ToStr()
             vodCatCount = m.vodCategories.Count()
         end if
+        seedDiskHome("movies", m.vodCategories)
         print "[JESSFLIX_LOG][VOD_CATEGORIES_SUCCESS] HTTP " + httpCode.ToStr() + " - " + vodCatCount.ToStr() + " categorias VOD interpretadas"
         processCatalogQueue()
         refreshHomeDynamicData()
@@ -1730,6 +1805,7 @@ sub onXtreamTaskResponse()
             print "[JESSFLIX_LOG][CATEGORY_SYNC_COMPLETE] type=series_categories count=" + CatalogCategoryCount(m.seriesCategories).ToStr()
             serCatCount = m.seriesCategories.Count()
         end if
+        seedDiskHome("series", m.seriesCategories)
         print "[JESSFLIX_LOG][SERIES_CATEGORIES_SUCCESS] HTTP " + httpCode.ToStr() + " - " + serCatCount.ToStr() + " categorias de séries interpretadas"
         processCatalogQueue()
         refreshHomeDynamicData()
@@ -1813,6 +1889,23 @@ end sub
 sub onSectionCategorySelected()
     sel = m.sectionScreen.categorySelected
     if sel = invalid then return
+    if sel.section = "favorites" then ensureDiskTypes(sel.categoryId, true)
+    if m.activeSourceMode = "xtream" and (sel.section = "movies" or sel.section = "series") then
+        reqType = "vod_streams"
+        if sel.section = "series" then reqType = "series_list"
+        if m.diskFailures <> invalid then m.diskFailures.Delete(reqType + ":" + sel.categoryId)
+        cached = false
+        if type(m.diskCatalogs) = "roArray" then
+            for each entry in m.diskCatalogs
+                if entry.kind = sel.section and entry.categoryId = sel.categoryId then cached = true
+            end for
+        end if
+        if cached then
+            queueXtreamRequest(reqType, sel.categoryId, 0, false)
+        else
+            ensureDiskCategory(sel.section, sel.categoryId)
+        end if
+    end if
 
     secKey = SafeToString(sel.section, m.currentSectionKey)
     catId = SafeToString(sel.categoryId, "all")
@@ -2208,7 +2301,7 @@ sub processCatalogQueue()
         operation = {
             mode: "build", live: m.liveStreams, movies: m.vodStreams, series: m.seriesList,
             liveCategories: m.liveCategories, vodCategories: m.vodCategories, seriesCategories: m.seriesCategories,
-            hidden: m.hiddenCategories
+            hidden: m.hiddenCategories, diskEnabled: m.activeSourceMode = "xtream" and type(m.diskCatalogs) = "roArray", diskCatalogs: m.diskCatalogs
         }
     else
         if m.catalogQueue.Count() = 0 then return
@@ -2222,7 +2315,7 @@ sub processCatalogQueue()
     operation.requestId = m.catalogRequestCounter
     operation.revision = m.catalogRevision
     operation.scopeKey = m.scopeKey
-    m.catalogActiveOperation = {requestId: operation.requestId, clientRequestId: operation.clientRequestId, mode: operation.mode}
+    m.catalogActiveOperation = {requestId: operation.requestId, clientRequestId: operation.clientRequestId, mode: operation.mode, kind: operation.kind, categoryId: operation.categoryId}
     m.catalogBusy = true
     if m.catalogWatchdog <> invalid then
         m.catalogClock = PerfStart()
@@ -2269,8 +2362,24 @@ sub onCatalogResponse()
         data = response.page
         data.requestId = operation.clientRequestId
         if response.mode = "page" and m.activeView = "section" then
+            pageKind = SafeToString(operation.kind, "")
+            pageCategory = SafeToString(operation.categoryId, "all")
+            errorType = "vod_streams"
+            if pageKind = "series" then errorType = "series_list"
+            if m.diskFailures <> invalid then data.categoryError = m.diskFailures[errorType + ":" + SafeToString(operation.categoryId, "all")] = true
+            data.isLoading = (m.isCatalogLoading = true) or diskCategoryPending(SafeToString(operation.kind, ""), SafeToString(operation.categoryId, "all"))
+            if (pageKind = "movies" or pageKind = "series") and pageCategory = "all" and not data.isLoading then
+                globalReady = false
+                if type(m.diskCatalogs) = "roArray" then
+                    for each entry in m.diskCatalogs
+                        if entry.kind = pageKind and entry.categoryId = "all" then globalReady = true
+                    end for
+                end if
+                data.requiresSelection = not globalReady
+            end if
             m.sectionScreen.pageResponse = data
         else if response.mode = "search" and m.activeView = "search" then
+            if m.diskFailures <> invalid then data.searchFailed = m.diskFailures["vod_streams:all"] = true or m.diskFailures["series_list:all"] = true
             m.searchScreen.searchResponse = data
         end if
     else
@@ -2300,6 +2409,11 @@ sub onSectionPageRequest()
     if m.activeView <> "section" then return
     request = m.sectionScreen.pageRequest
     if request = invalid then return
+    if request.kind = "movies" or request.kind = "series" then
+        if request.categoryId <> "all" or request.allowGlobal = true then ensureDiskCategory(request.kind, request.categoryId)
+    else if request.kind = "favorites" then
+        ensureDiskTypes(request.categoryId)
+    end if
     queueCatalogQuery({mode: "page", kind: request.kind, categoryId: request.categoryId, page: request.page, pageSize: request.pageSize, clientRequestId: request.requestId})
 end sub
 
@@ -2307,6 +2421,11 @@ sub onSearchPageRequest()
     if m.activeView <> "search" then return
     request = m.searchScreen.searchRequest
     if request = invalid then return
+    if request.query <> "" then
+        retry = m.lastDiskSearchGeneration <> request.queryGeneration
+        m.lastDiskSearchGeneration = request.queryGeneration
+        ensureDiskTypes(request.filterType, retry)
+    end if
     queueCatalogQuery({mode: "search", query: request.query, filterType: request.filterType, page: request.page, clientRequestId: request.requestId})
 end sub
 
@@ -2418,4 +2537,84 @@ sub navCheckpoint(stage as string, destination as string)
     print "[JESSFLIX_LOG][ACTIVE_TIMERS] owners: global_clock, section_epg_if_live, playback_if_active; commands logged at callback"
     print "[JESSFLIX_LOG][CACHE_COUNTS] catalogRevision=" + m.catalogRevision.ToStr() + " dirty=" + m.catalogDirty.ToStr()
     print "[JESSFLIX_LOG][PENDING_TASKS] xtream=" + m.xtreamQueue.Count().ToStr() + " catalog=" + m.catalogQueue.Count().ToStr() + " catalogBusy=" + m.catalogBusy.ToStr()
+end sub
+
+sub seedDiskHome(kind as string, categories as object)
+    if type(m.diskCatalogs) <> "roArray" then return
+    for each category in CatalogVisibleCategories(categories)
+        id = SafeToString(category.id, "all")
+        if id <> "all" and id <> "favorites" then
+            preferences = m.hiddenCategories[kind]
+            if preferences = invalid then preferences = {}
+            if preferences[id] <> true then
+                ensureDiskCategory(kind, id)
+                exit for
+            end if
+        end if
+    end for
+end sub
+
+sub ensureDiskCategory(kind as string, category as string)
+    if m.activeSourceMode <> "xtream" or type(m.diskCatalogs) <> "roArray" then return
+    if m.currentAccount.isAuthenticated <> true then return
+    categories = m.vodCategories
+    if kind = "series" then categories = m.seriesCategories
+    if CatalogCategoryCount(categories) = 0 then return
+    for each entry in m.diskCatalogs
+        if entry.kind = kind and (entry.categoryId = category or entry.categoryId = "all") then
+            print "[JESSFLIX_LOG][CATEGORY_CACHE_HIT] kind=" + kind
+            return
+        end if
+    end for
+    reqType = "vod_streams"
+    if kind = "series" then reqType = "series_list"
+    if m.diskFailures <> invalid then
+        if m.diskFailures[reqType + ":" + category] = true then return
+    end if
+    pending = []
+    for each operation in m.xtreamQueue
+        if operation.reqType <> reqType or operation.catId = "all" then pending.Push(operation)
+    end for
+    m.xtreamQueue = pending
+    if m.activeView = "section" then m.sectionScreen.callFunc("showCategoryLoading")
+    queueXtreamRequest(reqType, category, 0, false)
+end sub
+
+function diskCategoryPending(kind as string, category as string) as boolean
+    if kind = "favorites" then
+        if category = "Canais" then return false
+        if category = "Filmes" then return diskCategoryPending("movies", "all")
+        if category = "Séries" then return diskCategoryPending("series", "all")
+        return diskCategoryPending("movies", "all") or diskCategoryPending("series", "all")
+    end if
+    if m.activeSourceMode <> "xtream" or (kind <> "movies" and kind <> "series") then return false
+    if type(m.diskCatalogs) <> "roArray" then return false
+    reqType = "vod_streams"
+    if kind = "series" then reqType = "series_list"
+    if m.diskFailures <> invalid then
+        if m.diskFailures[reqType + ":" + category] = true then return false
+    end if
+    for each entry in m.diskCatalogs
+        if entry.kind = kind and (entry.categoryId = category or entry.categoryId = "all") then return false
+    end for
+    if category = "all" then
+        if m.activeXtreamOp <> invalid then
+            if m.activeXtreamOp.reqType = reqType and m.activeXtreamOp.catId = "all" then return true
+        end if
+        for each operation in m.xtreamQueue
+            if operation.reqType = reqType and operation.catId = "all" then return true
+        end for
+        return false
+    end if
+    return true
+end function
+
+sub ensureDiskTypes(filter as string, retry = false as boolean)
+    if filter = "live" or filter = "Canais" then return
+    if retry and m.diskFailures <> invalid then
+        m.diskFailures.Delete("vod_streams:all")
+        m.diskFailures.Delete("series_list:all")
+    end if
+    if filter <> "series" and filter <> "Séries" then ensureDiskCategory("movies", "all")
+    if filter <> "movie" and filter <> "Filmes" then ensureDiskCategory("series", "all")
 end sub

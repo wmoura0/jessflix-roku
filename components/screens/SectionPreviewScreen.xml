@@ -12,6 +12,8 @@
         <field id="pageRequest" type="assocarray" alwaysNotify="true" />
         <field id="pageResponse" type="assocarray" onChange="onPageResponse" />
         <function name="restoreFocus" />
+        <function name="showCategoryLoading" />
+        <function name="showCategoryError" />
         <function name="suspendPreview" />
         <field id="liveFocusRequest" type="assocarray" alwaysNotify="true" />
         <field id="focusedLiveId" type="string" value="" />
