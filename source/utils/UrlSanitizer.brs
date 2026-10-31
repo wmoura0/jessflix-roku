@@ -204,6 +204,10 @@ function PercentEncodeComponent(rawVal as dynamic) as string
 
     ba = CreateObject("roByteArray")
     ba.FromAsciiString(strVal)
+    return PercentEncodeBytes(ba)
+end function
+
+function PercentEncodeBytes(ba as object) as string
     hexChars = "0123456789ABCDEF"
     encoded = ""
 
@@ -224,4 +228,19 @@ function PercentEncodeComponent(rawVal as dynamic) as string
     end for
 
     return encoded
+end function
+
+function SanitizePlaybackMessage(message as string, request as dynamic) as string
+    clean = SanitizeErrorMessage(message)
+    if request <> invalid and request.redactValues <> invalid then
+        for each secret in request.redactValues
+            if secret <> "" then
+                clean = clean.Replace(secret, "***")
+                clean = clean.Replace(PercentEncodeComponent(secret), "***")
+            end if
+        end for
+    end if
+    clean = CreateObject("roRegex", "https?://[^\s""<>]+", "i").ReplaceAll(clean, "[URL omitida]")
+    clean = CreateObject("roRegex", "(token|password|username|secret)[ :=]+[^\s,;]+", "i").ReplaceAll(clean, "[dado protegido]")
+    return clean
 end function

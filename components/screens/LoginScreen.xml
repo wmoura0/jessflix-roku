@@ -25,6 +25,7 @@
     <script type="text/brightscript" uri="pkg:/source/utils/AppTheme.brs" />
     <script type="text/brightscript" uri="pkg:/source/utils/UrlSanitizer.brs" />
     <script type="text/brightscript" uri="pkg:/source/models/CatalogModels.brs" />
+    <script type="text/brightscript" uri="pkg:/source/utils/PerfDiagnostics.brs" />
     <script type="text/brightscript" uri="pkg:/components/screens/LoginScreen.brs" />
 
     <children>

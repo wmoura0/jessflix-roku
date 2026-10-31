@@ -62,6 +62,7 @@ sub onTopFocusChanged()
 end sub
 
 sub onCoverLoadStatusChanged()
+    if not m.top.visible then return
     if m.coverPoster.loadStatus = "failed" then
         m.coverPoster.uri = "pkg:/images/jessflix_monogram.png"
     end if
@@ -70,6 +71,9 @@ end sub
 sub onItemDataChanged()
     item = m.top.itemData
     if item = invalid then return
+    m.playbackMetadata = invalid
+    m.top.resumeEpisodeId = SafeToString(item.resumeEpisodeId, "")
+    m.loadedItemId = SafeToString(item.id, "")
 
     itemType = NormalizeMediaTypeKey(SafeToString(item.itemType, SafeToString(item.contentType, "movie")))
     m.isSeries = (itemType = "series")
@@ -105,9 +109,7 @@ sub onItemDataChanged()
 
     itemId = SafeToString(item.id, "0")
     m.savedPositionSecs = GetPositionFromProgressList(m.top.continueWatchingItems, itemType, itemId)
-    if m.savedPositionSecs = 0 and item.positionSecs <> invalid then
-        m.savedPositionSecs = SafeToInt(item.positionSecs, 0)
-    end if
+
 
     refreshPlayButtonState()
     refreshFavoriteButtonState()
@@ -163,8 +165,15 @@ sub setupDefaultDemoSeries()
 end sub
 
 sub onDetailedInfoChanged()
+    if not m.top.visible then return
     info = m.top.detailedInfo
     if info = invalid then return
+    item = m.top.itemData
+    if item = invalid then return
+    expectedId = SafeToInt(item.seriesId, SafeToInt(item.streamId, SafeToInt(item.id, 0)))
+    if info.requestTargetId <> invalid and SafeToInt(info.requestTargetId, 0) <> expectedId then return
+    m.playbackMetadata = info
+    m.top.detailsLoading = false
 
     if info.plot <> invalid and info.plot <> "" then
         m.plotLabel.text = info.plot
@@ -183,6 +192,12 @@ sub onDetailedInfoChanged()
         m.seasonOffset = 0
         m.epPage = 0
         m.epIndex = 0
+        if info.resumeLocation <> invalid then
+            m.seasonIndex = info.resumeLocation.seasonIndex
+            m.seasonOffset = Int(m.seasonIndex / 4) * 4
+            m.epPage = Int(info.resumeLocation.episodeIndex / 6)
+            m.epIndex = info.resumeLocation.episodeIndex mod 6
+        end if
         populateSeasonsAndEpisodesUI()
         updateVisualFocus()
     else if not m.isSeries then
@@ -271,18 +286,18 @@ sub renderEpisodesPage()
 end sub
 
 sub onPersistenceDataChanged()
+    if m.top.visible = false then return
     item = m.top.itemData
     if item = invalid then return
     itemType = NormalizeMediaTypeKey(SafeToString(item.itemType, SafeToString(item.contentType, "movie")))
     itemId = SafeToString(item.id, "0")
     posFromList = GetPositionFromProgressList(m.top.continueWatchingItems, itemType, itemId)
-    if posFromList > 0 then
-        m.savedPositionSecs = posFromList
-    end if
+    m.savedPositionSecs = posFromList
     refreshPlayButtonState()
     refreshFavoriteButtonState()
     if m.isSeries and m.currentEpisodes.Count() > 0 then
         renderEpisodesPage()
+        updateVisualFocus()
     end if
 end sub
 
@@ -296,7 +311,9 @@ sub refreshPlayButtonState()
         if m.isSeries then
             firstBadge = "T1:E1"
             if m.currentEpisodes <> invalid and m.currentEpisodes.Count() > 0 then
-                firstBadge = SafeToString(m.currentEpisodes[0].badge, "T1:E1")
+                index = SafeToInt(m.epPage, 0) * 6 + SafeToInt(m.epIndex, 0)
+                if index >= m.currentEpisodes.Count() then index = 0
+                firstBadge = SafeToString(m.currentEpisodes[index].badge, "EP")
             end if
             m.btnPlayPrimary.titleText = "▶ Assistir " + firstBadge
             m.btnPlayPrimary.subtitleText = "Iniciar episódio da temporada selecionada"
@@ -328,6 +345,13 @@ sub refreshFavoriteButtonState()
 end sub
 
 sub updateVisualFocus()
+    if m.isSeries and m.currentEpisodes <> invalid then
+        index = m.epPage * 6 + m.epIndex
+        if index < m.currentEpisodes.Count() then
+            m.savedPositionSecs = GetPositionFromProgressList(m.top.continueWatchingItems, "series", m.currentEpisodes[index].id)
+            refreshPlayButtonState()
+        end if
+    end if
     m.btnPlayPrimary.isFocused = (m.focusZone = "actions" and m.actionIndex = 0)
     m.btnPlayRestart.isFocused = (m.focusZone = "actions" and m.actionIndex = 1)
     m.btnToggleFav.isFocused = (m.focusZone = "actions" and m.actionIndex = 2)
@@ -344,6 +368,10 @@ sub updateVisualFocus()
 end sub
 
 sub triggerPlayback(startFromZero as boolean, customEpisode = invalid as dynamic)
+    if m.top.detailsLoading = true then
+        m.plotLabel.text = "Carregando metadados reais de reprodução. Aguarde um instante."
+        return
+    end if
     item = m.top.itemData
     if item = invalid then return
 
@@ -356,16 +384,32 @@ sub triggerPlayback(startFromZero as boolean, customEpisode = invalid as dynamic
     targetStreamInt = SafeToInt(item.streamId, 0)
     targetStreamUrl = SafeToString(item.streamUrl, "")
     targetStreamFormat = SafeToString(item.streamFormat, "")
-    ext = SafeToString(item.containerExtension, "mp4")
+    ext = SafeToString(item.containerExtension, "")
+    directSource = SafeToString(item.directSource, "")
+    if not m.isSeries and m.playbackMetadata <> invalid then
+        actualExt = SafeToString(m.playbackMetadata.containerExtension, "")
+        if actualExt <> "" then ext = actualExt
+        actualDirect = SafeToString(m.playbackMetadata.directSource, "")
+        if actualDirect <> "" then directSource = actualDirect
+        actualId = SafeToInt(m.playbackMetadata.streamId, 0)
+        if actualId > 0 then targetStreamInt = actualId
+    end if
 
     selectedEpisode = customEpisode
     nextEpisodeObj = invalid
 
     if selectedEpisode = invalid and m.isSeries and m.currentEpisodes.Count() > 0 then
-        selectedEpisode = m.currentEpisodes[0]
+        selectedIndex = m.epPage * 6 + m.epIndex
+        if selectedIndex >= m.currentEpisodes.Count() then selectedIndex = 0
+        selectedEpisode = m.currentEpisodes[selectedIndex]
     end if
 
+    if m.isSeries and selectedEpisode = invalid then
+        m.plotLabel.text = "Aguarde os metadados dos episódios antes de reproduzir."
+        return
+    end if
     if selectedEpisode <> invalid then
+        directSource = SafeToString(selectedEpisode.directSource, "")
         epBadge = SafeToString(selectedEpisode.badge, "EP")
         playTitle = SafeToString(item.title, "Série") + " — " + epBadge
         playSubtitle = SafeToString(selectedEpisode.title, "")
@@ -397,6 +441,8 @@ sub triggerPlayback(startFromZero as boolean, customEpisode = invalid as dynamic
         title: playTitle,
         subtitle: playSubtitle,
         iconUrl: SafeToString(item.iconUrl, ""),
+        categoryId: SafeToString(item.categoryId, ""),
+        directSource: directSource,
         containerExtension: ext,
         streamFormat: targetStreamFormat,
         streamUrl: targetStreamUrl,
@@ -409,6 +455,7 @@ end sub
 
 function onKeyEvent(key as string, press as boolean) as boolean
     if not press then return false
+    LogNavKey("detail", key)
 
     if key = "back" then
         m.top.navigateBack = true
@@ -567,3 +614,30 @@ function onKeyEvent(key as string, press as boolean) as boolean
 
     return false
 end function
+
+sub restoreFocus()
+    if not m.top.visible then return
+    if m.detailFocusCatcher = invalid then return
+    if m.isSeries and m.playbackMetadata <> invalid and m.top.resumeEpisodeId <> "" then
+        location = SeriesResumeLocation(m.playbackMetadata, m.top.resumeEpisodeId)
+        if location <> invalid then
+            m.seasonIndex = location.seasonIndex
+            m.seasonOffset = Int(m.seasonIndex / 4) * 4
+            m.epPage = Int(location.episodeIndex / 6)
+            m.epIndex = location.episodeIndex mod 6
+            populateSeasonsAndEpisodesUI()
+        end if
+    end if
+    onPersistenceDataChanged()
+    updateVisualFocus()
+    m.detailFocusCatcher.setFocus(true)
+    print "[JESSFLIX_LOG][FOCUS_RESTORE] view=detail"
+end sub
+
+sub suspendDetails()
+    ' No network callbacks may mutate hidden details; MainScene also validates target/epoch.
+end sub
+
+sub onDetailStatusChanged()
+    if m.top.visible and m.plotLabel <> invalid then m.plotLabel.text = SanitizeErrorMessage(m.top.statusMessage)
+end sub

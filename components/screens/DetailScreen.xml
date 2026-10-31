@@ -9,6 +9,11 @@
      ========================================================================== -->
 <component name="DetailScreen" extends="Group">
     <interface>
+        <field id="resumeEpisodeId" type="string" value="" />
+        <field id="detailsLoading" type="boolean" value="false" />
+        <function name="restoreFocus" />
+        <function name="suspendDetails" />
+        <field id="statusMessage" type="string" onChange="onDetailStatusChanged" />
         <field id="itemData" type="assocarray" onChange="onItemDataChanged" />
         <field id="detailedInfo" type="assocarray" onChange="onDetailedInfoChanged" />
         <field id="scopeKey" type="string" value="demo_scope" />
@@ -22,6 +27,7 @@
     <script type="text/brightscript" uri="pkg:/source/utils/AppTheme.brs" />
     <script type="text/brightscript" uri="pkg:/source/utils/UrlSanitizer.brs" />
     <script type="text/brightscript" uri="pkg:/source/models/CatalogModels.brs" />
+    <script type="text/brightscript" uri="pkg:/source/utils/PerfDiagnostics.brs" />
     <script type="text/brightscript" uri="pkg:/components/screens/DetailScreen.brs" />
 
     <children>

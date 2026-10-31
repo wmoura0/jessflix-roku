@@ -12,6 +12,10 @@
      ========================================================================== -->
 <component name="VideoPlayerScreen" extends="Group">
     <interface>
+        <field id="closedSessionId" type="integer" value="0" />
+        <field id="diagnosticRequest" type="assocarray" alwaysNotify="true" />
+        <field id="probeResult" type="assocarray" onChange="onProbeResultChanged" />
+        <field id="nextEpisodeRequest" type="assocarray" alwaysNotify="true" />
         <function name="stopPlayback" />
         <function name="restorePlayerFocus" />
         <field id="previewMode" type="boolean" value="false" onChange="onPreviewModeChanged" />
@@ -25,6 +29,7 @@
     <script type="text/brightscript" uri="pkg:/source/utils/AppTheme.brs" />
     <script type="text/brightscript" uri="pkg:/source/utils/UrlSanitizer.brs" />
     <script type="text/brightscript" uri="pkg:/source/models/CatalogModels.brs" />
+    <script type="text/brightscript" uri="pkg:/source/utils/PerfDiagnostics.brs" />
     <script type="text/brightscript" uri="pkg:/components/screens/VideoPlayerScreen.brs" />
 
     <children>

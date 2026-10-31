@@ -17,6 +17,7 @@
     <script type="text/brightscript" uri="pkg:/source/utils/AppTheme.brs" />
     <script type="text/brightscript" uri="pkg:/source/utils/UrlSanitizer.brs" />
     <script type="text/brightscript" uri="pkg:/source/models/CatalogModels.brs" />
+    <script type="text/brightscript" uri="pkg:/source/utils/PerfDiagnostics.brs" />
     <script type="text/brightscript" uri="pkg:/components/screens/SettingsScreen.brs" />
 
     <children>
@@ -116,6 +117,7 @@
                 subtitleText="Encerrar o JessFlix e voltar à Roku TV"
                 badgeText="SAIR"
                 accentColor="0xEF5350FF" />
+            <FocusableCard id="optManageCategories" focusable="true" translation="[0,756]" cardWidth="552" cardHeight="84" titleText="7. Gerenciar Categorias" subtitleText="Ocultar TV, Filmes e Séries" badgeText="FILTROS" />
         </Group>
 
         <!-- Coluna Direita: Painel de Diagnóstico e Status (X=656, Y=136, W=1192, H=740) -->

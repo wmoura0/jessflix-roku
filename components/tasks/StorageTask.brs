@@ -38,6 +38,7 @@ sub executeStorageOperation()
         m.top.response = {
             requestToken: SafeToInt(req.requestToken, 0),
             op: "bootstrap",
+            hiddenCategories: LoadCategoryVisibility(scopeKey),
             isSuccess: true,
             activeSourceMode: sourceCfg.activeSourceMode,
             activeM3uUrl: sourceCfg.activeM3uUrl,
@@ -57,6 +58,7 @@ sub executeStorageOperation()
         m.top.response = {
             requestToken: SafeToInt(req.requestToken, 0),
             op: "load_scope",
+            hiddenCategories: LoadCategoryVisibility(scopeKey),
             isSuccess: true,
             scopeKey: scopeKey,
             favorites: favs,
@@ -77,6 +79,7 @@ sub executeStorageOperation()
         m.top.response = {
             requestToken: SafeToInt(req.requestToken, 0),
             op: "activate_m3u_scope",
+            hiddenCategories: LoadCategoryVisibility(scopeKey),
             isSuccess: true,
             scopeKey: scopeKey,
             activeM3uUrl: m3uUrl,
@@ -103,6 +106,7 @@ sub executeStorageOperation()
         m.top.response = {
             requestToken: SafeToInt(req.requestToken, 0),
             op: "save_credentials",
+            hiddenCategories: LoadCategoryVisibility(scopeKey),
             isSuccess: true,
             scopeKey: scopeKey,
             favorites: favs,
@@ -127,6 +131,7 @@ sub executeStorageOperation()
         m.top.response = {
             requestToken: SafeToInt(req.requestToken, 0),
             op: "clear_credentials",
+            hiddenCategories: LoadCategoryVisibility(sourceCfg.scopeKey),
             isSuccess: true,
             activeSourceMode: sourceCfg.activeSourceMode,
             activeM3uUrl: sourceCfg.activeM3uUrl,
@@ -159,16 +164,24 @@ sub executeStorageOperation()
     else if op = "save_progress" then
         posSecs = SafeToInt(req.positionSecs, 0)
         durSecs = SafeToInt(req.durationSecs, 0)
+        saved = false
         if req.item <> invalid and durSecs > 0 and posSecs >= 10 then
-            SavePlaybackProgressItem(scopeKey, req.item, posSecs, durSecs)
+            saved = SavePlaybackProgressItem(scopeKey, req.item, posSecs, durSecs)
         end if
         cw = LoadContinueWatchingList(scopeKey)
         m.top.response = {
             requestToken: SafeToInt(req.requestToken, 0),
             op: "save_progress",
-            isSuccess: true,
+            isSuccess: saved,
             scopeKey: scopeKey,
             continueWatching: cw
+        }
+        return
+    else if op = "save_category_visibility" then
+        saved = SaveCategoryVisibility(scopeKey, req.preferences)
+        m.top.response = {
+            requestToken: SafeToInt(req.requestToken, 0), op: op, scopeKey: scopeKey,
+            isSuccess: saved, hiddenCategories: LoadCategoryVisibility(scopeKey)
         }
         return
     else if op = "clear_temp_cache" then

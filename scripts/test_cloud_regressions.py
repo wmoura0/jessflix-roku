@@ -41,7 +41,41 @@ sub check(ok as boolean, label as string)
 end sub
 """
 
+def brs_common():
+    # Native UTF-8 -> roByteArray remains a device boundary. The byte encoder
+    # itself is production code and can run with ASCII fixture bytes off-device.
+    urls = functions("source/utils/UrlSanitizer.brs", [
+        "SanitizeUrl", "SanitizeErrorMessage", "NormalizeServerUrl", "NormalizeM3uUrl",
+        "BuildAccountScopeKey", "BuildM3uScopeKey", "PercentEncodeBytes", "SanitizePlaybackMessage",
+    ])
+    return urls + """
+function PercentEncodeComponent(value as dynamic) as string
+    text = SafeToString(value, "")
+    bytes = []
+    for i = 1 to Len(text)
+        bytes.Push(Asc(Mid(text, i, 1)))
+    end for
+    return PercentEncodeBytes(bytes)
+end function
+""" + "\n".join((ROOT / path).read_text() for path in [
+        "source/utils/AppTheme.brs", "source/utils/PerfDiagnostics.brs", "source/models/CatalogModels.brs",
+        "source/services/CatalogPolicy.brs", "source/services/NavigationIndex.brs",
+    ])
+
+
 SCENE_STUBS = """
+' Execute the real worker projection synchronously at this test's Task boundary.
+' Production dispatch is asynchronous; separate v1.5.1 tests cover its state protocol.
+sub processCatalogQueue()
+    if m.catalogDirty = true then
+        m.testIndex = BuildNavigationIndex({revision: m.catalogRevision, scopeKey: m.scopeKey, live: m.liveStreams, movies: m.vodStreams, series: m.seriesList, liveCategories: m.liveCategories, vodCategories: m.vodCategories, seriesCategories: m.seriesCategories, hidden: {}, favorites: m.favoritesList, progress: m.continueWatchingList})
+        m.catalogViews = NavigationSummary(m.testIndex)
+        m.catalogDirty = false
+        m.homeRevision = m.homeRevision + 1
+    end if
+end sub
+sub queuePersonalProjection()
+end sub
 sub refreshOpenSectionIfVisible()
 end sub
 sub syncInMemoryPersistenceToScreens()
@@ -57,6 +91,12 @@ end sub
 SCENE_SETUP = """
 sub resetScene()
     m.catalogViews = invalid
+    m.catalogRevision = 0
+    m.catalogDirty = false
+    m.homeRevision = 0
+    m.appliedHomeRevision = -1
+    m.navigationEpoch = 0
+    m.hiddenCategories = {}
     m.currentAccount = {isAuthenticated: false, isAuthorized: false, serverUrl: "", username: "", password: ""}
     m.xtreamTask = {state: "STOP", response: invalid, control: "STOP"}
     m.m3uTask = {control: "STOP"}
@@ -172,11 +212,11 @@ sub deliverCatalog(failLast as boolean, doneFirst as boolean)
     end for
     check(not m.isCatalogLoading and not m.homeScreen.accountInfo.isLoading, "final loading=false reaches Home snapshot")
     check(m.homeScreen.accountInfo.liveCount = 1 and m.homeScreen.accountInfo.vodCount = 1, "valid Xtream items reach Home")
-    check(m.homeScreen.liveHighlights.Count() = 1 and m.homeScreen.recentMovies.Count() = 1, "Home rails receive real catalog items")
+    check(m.homeScreen.homeModel.recentMovies.Count() = 1 and m.homeScreen.accountInfo.liveCount = 1, "Home rails receive real catalog items")
     if failLast then
         check(m.catalogErrorMessage <> "" and m.seriesList.Count() = 0, "last request failure preserved without erasing successful catalog")
     else
-        check(m.homeScreen.recentSeries.Count() = 1 and m.catalogErrorMessage = "", "series success delivered")
+        check(m.homeScreen.homeModel.recentSeries.Count() = 1 and m.catalogErrorMessage = "", "series success delivered")
         check(m.homeScreen.accountInfo.bootstrapState = "READY", "automatic sync reaches READY")
     end if
 end sub
@@ -405,9 +445,12 @@ end sub
 sub main()
     m.top = {exitApp: false}
     m.activeView = "settings"
+    m.navigationEpoch = 0
+    m.navTransitionBusy = false
     m.navStack = []
     m.homeScreen = {}
-    m.sectionScreen = {}
+    m.sectionScreen = {callFunc: sub(name as string)
+    end sub}
     m.loginScreen = {}
     m.detailScreen = {}
     m.searchScreen = {}
@@ -470,24 +513,14 @@ def main():
         assert settings.find(f".//*[@id='{node_id}']").get("focusable") == "true"
     assert settings.find("./interface/function[@name='restoreFocus']") is not None
     print("PASS: all seven settings targets explicitly focusable; restoreFocus exported")
-    # brs 0.45 lacks roByteArray.FromAsciiString. Encoding itself is outside
-    # these regressions; use only ASCII fixture inputs at that boundary.
-    urls = functions("source/utils/UrlSanitizer.brs", [
-        "SanitizeUrl", "SanitizeErrorMessage", "NormalizeServerUrl", "NormalizeM3uUrl",
-        "BuildAccountScopeKey", "BuildM3uScopeKey",
-    ])
-    common = urls + """
-function PercentEncodeComponent(value as dynamic) as string
-    return value
-end function
-""" + (ROOT / "source/models/CatalogModels.brs").read_text() + (ROOT / "source/services/CatalogPolicy.brs").read_text()
+    common = brs_common()
     scene = functions("components/MainScene.brs", [
         "onStorageTaskResponse", "tryCompleteStartupTransition", "processNextStorageQueueItem",
         "buildCategoryLookupMap", "buildHomeAccountSnapshot", "refreshHomeDynamicData", "updateBootstrapState", "ensureCatalogViews",
         "nextXtreamToken", "nextM3uToken", "startM3uLoad", "startXtreamAuthValidation",
         "queueXtreamRequest", "processNextXtreamQueueItem", "onXtreamTaskStateChanged",
         "triggerXtreamRequest", "onXtreamTaskResponse", "retryActiveCatalogLoad", "hasUsableCatalogOrSource",
-        "clearAllActiveSessionState",
+        "clearAllActiveSessionState", "markCatalogDirty",
     ])
     focus = functions("components/screens/SettingsScreen.brs", [
         "restoreFocus", "focusSelectedOption", "updateVisualFocus", "executeSelectedOption", "onKeyEvent",
@@ -524,7 +557,7 @@ end sub
         run(args.brs, "home", ASSERT + common + home + HOME_TEST, directory)
         modal = functions("components/MainScene.brs", [
             "showExitModal", "hideExitModal", "updateExitModalFocus", "onKeyEvent",
-            "navigateToView", "hideAllScreens",
+            "navigateToView", "hideAllScreens", "navigationNode",
         ])
         focus_node = FOCUS_TEST[FOCUS_TEST.index("function focusNode"):FOCUS_TEST.index("sub refreshDiagnosticPanel")]
         run(args.brs, "modal", ASSERT + modal + focus_node + MODAL_TEST, directory)

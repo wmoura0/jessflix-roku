@@ -15,6 +15,7 @@
     <script type="text/brightscript" uri="pkg:/source/utils/UrlSanitizer.brs" />
     <script type="text/brightscript" uri="pkg:/source/utils/HttpDiagnostics.brs" />
     <script type="text/brightscript" uri="pkg:/source/models/CatalogModels.brs" />
+    <script type="text/brightscript" uri="pkg:/source/utils/PerfDiagnostics.brs" />
     <script type="text/brightscript" uri="pkg:/source/services/CatalogPolicy.brs" />
     <script type="text/brightscript" uri="pkg:/components/MainScene.brs" />
 
@@ -24,10 +25,13 @@
 
         <!-- Tasks Assíncronas de Rede, Persistência e Provisionamento LAN -->
         <StorageTask id="storageTask" />
+        <CatalogIndexTask id="catalogTask" />
+        <PlaybackProbeTask id="playbackProbe" />
         <XtreamApiTask id="xtreamTask" />
         <M3uLoaderTask id="m3uTask" />
         <InputListenerTask id="inputTask" />
         <Timer id="xtreamWatchdog" duration="120" repeat="false" />
+        <Timer id="catalogWatchdog" duration="120" repeat="false" />
 
         <!-- Tela 1: HomeScreen (Base permanente da pilha após Splash) -->
         <HomeScreen id="homeScreen" visible="false" />
@@ -46,6 +50,7 @@
 
         <!-- Tela 6: SettingsScreen (Configurações, Fonte, Rede LAN, Cache e Diagnóstico) -->
         <SettingsScreen id="settingsScreen" visible="false" />
+        <CategoryManagerScreen id="categoryManager" visible="false" />
 
         <!-- Tela 7: VideoPlayerScreen (Player Nativo <Video> Full HD com OSD e Retomada) -->
         <VideoPlayerScreen id="videoPlayerScreen" visible="false" />

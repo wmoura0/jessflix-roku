@@ -236,6 +236,7 @@ function ParseXtreamAccountFromJson(serverUrl as string, username as string, jso
     return {
         serverUrl: normSrv,
         username: username.Trim(),
+        allowedOutputFormats: userInfo.allowed_output_formats,
         isAuthorized: isAuth,
         isAuthenticated: isAuth,
         status: statusStr,
@@ -297,7 +298,7 @@ function ParseXtreamVodStream(json as object) as object
     icon = SafeToString(json.stream_icon, "")
     rating = SafeToString(json.rating, "")
     catId = SafeToString(json.category_id, "0")
-    ext = LCase(SafeToString(json.container_extension, "mp4"))
+    ext = LCase(SafeToString(json.container_extension, ""))
     addedTs = SafeToInt(json.added, 0)
 
     subText = "Filme VOD (" + UCase(ext) + ")"
@@ -315,6 +316,7 @@ function ParseXtreamVodStream(json as object) as object
         rating: rating,
         categoryId: catId,
         containerExtension: ext,
+        directSource: SafeToString(json.direct_source, ""),
         addedTimestamp: addedTs,
         badge: "FILME",
         itemType: "movie",
@@ -383,7 +385,10 @@ function ParseXtreamVodInfo(json as object, fallbackStreamId as integer, fallbac
     durationSecs = SafeToInt(info.duration_secs, 0)
     rating = SafeToString(info.rating, "")
     cover = SafeToString(info.movie_image, SafeToString(info.cover_big, ""))
-    ext = LCase(SafeToString(movieData.container_extension, SafeToString(info.container_extension, "mp4")))
+    ext = LCase(SafeToString(movieData.container_extension, ""))
+    if ext = "" then ext = LCase(SafeToString(info.container_extension, ""))
+    directSource = SafeToString(movieData.direct_source, "")
+    if directSource = "" then directSource = SafeToString(info.direct_source, "")
 
     backdrop = ""
     if info.backdrop_path <> invalid then
@@ -395,6 +400,7 @@ function ParseXtreamVodInfo(json as object, fallbackStreamId as integer, fallbac
     end if
 
     return {
+        directSource: directSource,
         streamId: streamId,
         name: name,
         plot: plot,
@@ -503,6 +509,15 @@ function ParseXtreamSeriesInfo(json as object, fallbackSeriesId as integer, fall
         })
     end for
 
+    episodeLocations = {}
+    for seasonIndex = 0 to seasonsList.Count() - 1
+        season = seasonsList[seasonIndex]
+        episodes = episodesBySeason[season.seasonNumber.ToStr()]
+        for index = 0 to episodes.Count() - 1
+            episodeLocations[episodes[index].id] = {seasonIndex: seasonIndex, episodeIndex: index}
+        end for
+    end for
+
     return {
         seriesId: fallbackSeriesId,
         name: name,
@@ -512,7 +527,8 @@ function ParseXtreamSeriesInfo(json as object, fallbackSeriesId as integer, fall
         releaseDate: releaseDate,
         cover: cover,
         seasons: seasonsList,
-        episodesBySeason: episodesBySeason
+        episodesBySeason: episodesBySeason,
+        episodeLocations: episodeLocations
     }
 end function
 
@@ -523,15 +539,17 @@ function ParseXtreamSeriesEpisode(epJson as object, fallbackSeason as integer, f
         info = epJson.info
     end if
 
-    epId = SafeToInt(epJson.id, SafeToInt(epJson.stream_id, SafeToInt(info.id, 0)))
+    epId = SafeToInt(epJson.id, SafeToInt(epJson.episode_id, SafeToInt(epJson.stream_id, SafeToInt(info.id, 0))))
     epNum = SafeToInt(epJson.episode_num, SafeToInt(info.episode_num, fallbackEpNum))
     seasonNum = SafeToInt(epJson.season, SafeToInt(info.season, fallbackSeason))
     rawTitle = SafeToString(epJson.title, SafeToString(info.title, "Episódio " + epNum.ToStr()))
-    ext = LCase(SafeToString(epJson.container_extension, SafeToString(info.container_extension, "mp4")))
+    ext = LCase(SafeToString(epJson.container_extension, ""))
+    if ext = "" then ext = LCase(SafeToString(info.container_extension, ""))
     plot = SafeToString(info.plot, SafeToString(epJson.plot, ""))
     duration = SafeToString(info.duration, "")
     durationSecs = SafeToInt(info.duration_secs, 0)
     directSrc = SafeToString(epJson.direct_source, "")
+    if directSrc = "" then directSrc = SafeToString(info.direct_source, "")
 
     return {
         id: epId.ToStr(),
@@ -552,6 +570,20 @@ end function
 function FindNextSeriesEpisode(seriesInfo as object, currentSeason as integer, currentEpId as dynamic) as object
     if seriesInfo = invalid or seriesInfo.episodesBySeason = invalid then return invalid
     targetIdStr = SafeToString(currentEpId, "")
+    if seriesInfo.episodeLocations <> invalid then
+        location = seriesInfo.episodeLocations[targetIdStr]
+        if location <> invalid then
+            season = seriesInfo.seasons[location.seasonIndex]
+            episodes = seriesInfo.episodesBySeason[season.seasonNumber.ToStr()]
+            if location.episodeIndex + 1 < episodes.Count() then return episodes[location.episodeIndex + 1]
+            if location.seasonIndex + 1 < seriesInfo.seasons.Count() then
+                nextSeason = seriesInfo.seasons[location.seasonIndex + 1]
+                nextEpisodes = seriesInfo.episodesBySeason[nextSeason.seasonNumber.ToStr()]
+                if nextEpisodes.Count() > 0 then return nextEpisodes[0]
+            end if
+            return invalid
+        end if
+    end if
     if targetIdStr = "" then return invalid
 
     sKey = currentSeason.ToStr()
@@ -660,121 +692,78 @@ function BuildM3uPlaybackCandidates(streamUrl as string, declaredFormat as strin
     return candidates
 end function
 
-function BuildRokuLiveStreamCandidates(serverUrl as string, username as string, password as string, streamId as integer, directSource = "" as string) as object
-    cleanServer = NormalizeServerUrl(serverUrl)
-    encUser = PercentEncodeComponent(SafeToString(username, ""))
-    encPass = PercentEncodeComponent(SafeToString(password, ""))
-
-    candidates = []
-
-    ' 1. Rota primária Roku TV: HLS (.m3u8)
-    candidates.Push({
-        url: cleanServer + "/live/" + encUser + "/" + encPass + "/" + streamId.ToStr() + ".m3u8",
-        streamFormat: "hls",
-        isLive: true
-    })
-
-    ' 2. Rota secundária: Direct Source se for HTTP/HTTPS válido
-    if directSource <> "" and (Left(LCase(directSource), 7) = "http://" or Left(LCase(directSource), 8) = "https://") then
-        fmt = "hls"
-        if Instr(1, LCase(directSource), ".ts") > 0 and Instr(1, LCase(directSource), ".m3u8") = 0 then fmt = "ts"
-        candidates.Push({
-            url: directSource.Trim(),
-            streamFormat: fmt,
-            isLive: true
-        })
+function BuildRokuLiveStreamCandidates(serverUrl as string, username as string, password as string, streamId as integer, directSource = "" as string, allowedFormats = invalid as dynamic) as object
+    result = []
+    if directSource <> "" then
+        fmt = PlaybackContainerFormat(PlaybackUrlContainer(directSource))
+        if fmt = "" then fmt = "hls"
+        if Left(LCase(directSource), 7) = "http://" or Left(LCase(directSource), 8) = "https://" then result.Push({url: directSource, streamFormat: fmt, isLive: true})
     end if
-
-    ' 3. Rota terciária: MPEG-TS (.ts)
-    candidates.Push({
-        url: cleanServer + "/live/" + encUser + "/" + encPass + "/" + streamId.ToStr() + ".ts",
-        streamFormat: "ts",
-        isLive: true
-    })
-
-    return candidates
+    formats = ["m3u8"] ' Existing working live contract; alternatives require provider metadata.
+    if type(allowedFormats) = "roArray" and allowedFormats.Count() > 0 then formats = allowedFormats
+    if streamId <= 0 then return result
+    for each ext in formats
+        if ext = "m3u8" or ext = "ts" then
+            url = NormalizeServerUrl(serverUrl) + "/live/" + PercentEncodeComponent(username) + "/" + PercentEncodeComponent(password) + "/" + streamId.ToStr() + "." + ext
+            result.Push({url: url, streamFormat: PlaybackContainerFormat(ext), isLive: true})
+        end if
+    end for
+    return result
 end function
 
-' Constrói candidatos de reprodução para Filmes (VOD) respeitando os formatos nativos da Roku (mp4, mkv, hls)
-function BuildRokuVodStreamCandidates(serverUrl as string, username as string, password as string, streamId as integer, containerExt = "mp4" as string) as object
-    cleanServer = NormalizeServerUrl(serverUrl)
-    encUser = PercentEncodeComponent(SafeToString(username, ""))
-    encPass = PercentEncodeComponent(SafeToString(password, ""))
-
-    regexAlpha = CreateObject("roRegex", "[^a-zA-Z0-9]", "")
-    cleanExt = LCase(regexAlpha.ReplaceAll(SafeToString(containerExt, "mp4"), ""))
-    if cleanExt = "" then cleanExt = "mp4"
-
-    rokuFormat = "mp4"
-    if cleanExt = "mkv" then
-        rokuFormat = "mkv"
-    else if cleanExt = "m3u8" or cleanExt = "hls" then
-        rokuFormat = "hls"
-    end if
-
-    candidates = []
-    ' 1. Rota oficial /movie/user/pass/id.ext
-    candidates.Push({
-        url: cleanServer + "/movie/" + encUser + "/" + encPass + "/" + streamId.ToStr() + "." + cleanExt,
-        streamFormat: rokuFormat,
-        isLive: false
-    })
-
-    ' 2. Contingência MP4 se a extensão original for diferente de mp4
-    if cleanExt <> "mp4" then
-        candidates.Push({
-            url: cleanServer + "/movie/" + encUser + "/" + encPass + "/" + streamId.ToStr() + ".mp4",
-            streamFormat: "mp4",
-            isLive: false
-        })
-    end if
-
-    return candidates
+function PlaybackContainerFormat(container as string) as string
+    ext = LCase(container.Trim())
+    if ext = "ts" then return "ts"
+    if ext = "m3u8" or ext = "hls" then return "hls"
+    if ext = "mkv" then return "mkv"
+    if ext = "mp4" or ext = "m4v" or ext = "mov" then return "mp4"
+    return ""
 end function
 
-' Constrói candidatos de reprodução para Episódios de Séries
-function BuildRokuSeriesStreamCandidates(serverUrl as string, username as string, password as string, episodeId as integer, containerExt = "mp4" as string, directSource = "" as string) as object
-    cleanServer = NormalizeServerUrl(serverUrl)
-    encUser = PercentEncodeComponent(SafeToString(username, ""))
-    encPass = PercentEncodeComponent(SafeToString(password, ""))
+function PlaybackUrlContainer(url as string) as string
+    path = LCase(url)
+    query = Instr(1, path, "?")
+    if query > 0 then path = Left(path, query - 1)
+    for each ext in ["m3u8", "mp4", "mkv", "ts", "m4v", "mov"]
+        if Right(path, Len(ext) + 1) = "." + ext then return ext
+    end for
+    return ""
+end function
 
-    regexAlpha = CreateObject("roRegex", "[^a-zA-Z0-9]", "")
-    cleanExt = LCase(regexAlpha.ReplaceAll(SafeToString(containerExt, "mp4"), ""))
-    if cleanExt = "" then cleanExt = "mp4"
+function PlaybackUserAgent(itemType = "movie" as string) as string
+    if itemType = "live" then return "VLC/3.0.20 LibVLC/3.0.20"
+    return "Mozilla/5.0 (Windows NT 10.0; Win64; x64) PlayerTV/1.0"
+end function
 
-    rokuFormat = "mp4"
-    if cleanExt = "mkv" then
-        rokuFormat = "mkv"
-    else if cleanExt = "m3u8" or cleanExt = "hls" then
-        rokuFormat = "hls"
+function BuildExactXtreamCandidates(kind as string, serverUrl as string, username as string, password as string, streamId as integer, container as string, directSource as string) as object
+    result = []
+    ext = LCase(container.Trim())
+    if ext = "" then ext = PlaybackUrlContainer(directSource)
+    fmt = PlaybackContainerFormat(ext)
+    if fmt = "" then return result
+    if Left(LCase(directSource), 7) = "http://" or Left(LCase(directSource), 8) = "https://" then
+        directFormat = PlaybackContainerFormat(PlaybackUrlContainer(directSource))
+        if directFormat = "" then directFormat = fmt
+        result.Push({url: directSource.Trim(), streamFormat: directFormat, isLive: false})
     end if
-
-    candidates = []
-    ' 1. Rota oficial /series/user/pass/id.ext
-    candidates.Push({
-        url: cleanServer + "/series/" + encUser + "/" + encPass + "/" + episodeId.ToStr() + "." + cleanExt,
-        streamFormat: rokuFormat,
-        isLive: false
-    })
-
-    ' 2. Contingência MP4 se a extensão original for diferente
-    if cleanExt <> "mp4" then
-        candidates.Push({
-            url: cleanServer + "/series/" + encUser + "/" + encPass + "/" + episodeId.ToStr() + ".mp4",
-            streamFormat: "mp4",
-            isLive: false
-        })
+    if streamId > 0 and NormalizeServerUrl(serverUrl) <> "" and username <> "" and password <> "" then
+        if not CreateObject("roRegex", "^[a-z0-9]+$", "").IsMatch(ext) then return result
+        url = NormalizeServerUrl(serverUrl) + "/" + kind + "/" + PercentEncodeComponent(username) + "/" + PercentEncodeComponent(password) + "/" + streamId.ToStr() + "." + ext
+        if result.Count() = 0 then
+            result.Push({url: url, streamFormat: fmt, isLive: false})
+        else if result[0].url <> url then
+            result.Push({url: url, streamFormat: fmt, isLive: false})
+        end if
     end if
+    return result
+end function
 
-    if directSource <> "" and (Left(LCase(directSource), 7) = "http://" or Left(LCase(directSource), 8) = "https://") then
-        candidates.Push({
-            url: directSource.Trim(),
-            streamFormat: rokuFormat,
-            isLive: false
-        })
-    end if
+function BuildRokuVodStreamCandidates(serverUrl as string, username as string, password as string, streamId as integer, containerExt = "" as string, directSource = "" as string) as object
+    return BuildExactXtreamCandidates("movie", serverUrl, username, password, streamId, containerExt, directSource)
+end function
 
-    return candidates
+function BuildRokuSeriesStreamCandidates(serverUrl as string, username as string, password as string, episodeId as integer, containerExt = "" as string, directSource = "" as string) as object
+    return BuildExactXtreamCandidates("series", serverUrl, username, password, episodeId, containerExt, directSource)
 end function
 
 ' =============================================================================
@@ -792,7 +781,7 @@ end function
 
 ' Verifica se pode oferecer retomada (assistiu >= 10s e ainda não concluiu)
 function CanResumePlayback(positionSecs as integer, durationSecs as integer) as boolean
-    if positionSecs < 10 then return false
+    if positionSecs < 10 or durationSecs <= 0 then return false
     if IsPlaybackCompleted(positionSecs, durationSecs) then return false
     return true
 end function
@@ -927,9 +916,7 @@ function UpsertItemInProgressList(currentProgress as dynamic, mediaItem as objec
             sameEntry = false
             exType = NormalizeMediaTypeKey(SafeToString(existing.itemType, SafeToString(existing.contentType, "")))
             if exType = normType then
-                if normType = "series" and seriesId <> "" and SafeToString(existing.seriesId, "") = seriesId then
-                    sameEntry = true
-                else if SafeToString(existing.id, "") = itemId then
+                if SafeToString(existing.id, "") = itemId then
                     sameEntry = true
                 end if
             end if
@@ -960,9 +947,18 @@ function UpsertItemInProgressList(currentProgress as dynamic, mediaItem as objec
         else
             subFormatted = "Em " + FormatDurationSeconds(positionSecs)
         end if
+        episodeMetadata = invalid
+        if mediaItem.episode <> invalid then
+            ep = mediaItem.episode
+            episodeMetadata = {id: ep.id, seasonNumber: ep.seasonNumber, episodeNum: ep.episodeNum, containerExtension: ep.containerExtension}
+        end if
+        savedUrl = SafeToString(mediaItem.streamUrl, "")
+        if mediaItem.sourceMode = "xtream" then savedUrl = ""
         newEntry = {
             id: itemId,
             seriesId: seriesId,
+            categoryId: SafeToString(mediaItem.categoryId, ""),
+            episode: episodeMetadata,
             itemType: normType,
             contentType: normType,
             title: SafeToString(mediaItem.title, "Sem título"),
@@ -970,7 +966,7 @@ function UpsertItemInProgressList(currentProgress as dynamic, mediaItem as objec
             iconUrl: SafeToString(mediaItem.iconUrl, ""),
             containerExtension: SafeToString(mediaItem.containerExtension, "mp4"),
             streamFormat: SafeToString(mediaItem.streamFormat, ""),
-            streamUrl: SafeToString(mediaItem.streamUrl, ""),
+            streamUrl: savedUrl,
             positionSecs: positionSecs,
             durationSecs: durationSecs,
             progressRatio: ratio,
@@ -989,4 +985,16 @@ function UpsertItemInProgressList(currentProgress as dynamic, mediaItem as objec
     end for
 
     return updatedList
+end function
+
+function SeriesResumeLocation(info as object, episodeId as string) as dynamic
+    if info.episodeLocations <> invalid then return info.episodeLocations[episodeId]
+    for seasonIndex = 0 to info.seasons.Count() - 1
+        season = info.seasons[seasonIndex]
+        episodes = info.episodesBySeason[season.seasonNumber.ToStr()]
+        for index = 0 to episodes.Count() - 1
+            if SafeToString(episodes[index].id, "") = episodeId then return {seasonIndex: seasonIndex, episodeIndex: index}
+        end for
+    end for
+    return invalid
 end function

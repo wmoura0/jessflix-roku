@@ -7,21 +7,23 @@
      ========================================================================== -->
 <component name="HomeScreen" extends="Group">
     <interface>
+        <field id="homeModel" type="assocarray" onChange="onHomeModelChanged" />
         <function name="restoreFocus" />
         <field id="selectedAction" type="assocarray" alwaysNotify="true" />
         <field id="favoriteAction" type="assocarray" alwaysNotify="true" />
-        <field id="accountInfo" type="assocarray" onChange="onHomeDataChanged" />
-        <field id="continueWatchingItems" type="array" onChange="onHomeDataChanged" />
-        <field id="favoriteItems" type="array" onChange="onHomeDataChanged" />
-        <field id="recentMovies" type="array" onChange="onHomeDataChanged" />
-        <field id="recentSeries" type="array" onChange="onHomeDataChanged" />
-        <field id="liveHighlights" type="array" onChange="onHomeDataChanged" />
-        <field id="recentItems" type="array" onChange="onHomeDataChanged" />
+        <field id="accountInfo" type="assocarray" onChange="updateHeaderCounters" />
+        <field id="continueWatchingItems" type="array" />
+        <field id="favoriteItems" type="array" />
+        <field id="recentMovies" type="array" />
+        <field id="recentSeries" type="array" />
+        <field id="liveHighlights" type="array" />
+        <field id="recentItems" type="array" />
     </interface>
 
     <script type="text/brightscript" uri="pkg:/source/utils/AppTheme.brs" />
     <script type="text/brightscript" uri="pkg:/source/utils/UrlSanitizer.brs" />
     <script type="text/brightscript" uri="pkg:/source/models/CatalogModels.brs" />
+    <script type="text/brightscript" uri="pkg:/source/utils/PerfDiagnostics.brs" />
     <script type="text/brightscript" uri="pkg:/components/screens/HomeScreen.brs" />
 
     <children>
@@ -108,34 +110,10 @@
                             text="Navegue pelas categorias abaixo ou use o menu superior para acessar todo o seu catálogo com reprodução instantânea." />
 
                         <!-- Botão de Ação Primária do Hero (Assistir / Abrir) -->
-                        <Group id="heroActionBtn" translation="[0, 226]">
-                            <Poster id="heroBtnPill" uri="pkg:/images/pill_dark.png" translation="[-4, -4]" width="270" height="58" visible="false" />
-                            <Rectangle id="heroBtnBg" width="262" height="50" color="0x00E5FFFF" />
-                            <Label
-                                id="heroBtnLabel"
-                                width="262"
-                                height="50"
-                                horizAlign="center"
-                                vertAlign="center"
-                                font="font:SmallBoldSystemFont"
-                                color="0x080A0FFF"
-                                text="▶ Assistir Agora" />
-                        </Group>
+
 
                         <!-- Botão Secundário do Hero (Minha Lista / Detalhes) -->
-                        <Group id="heroSecondaryBtn" translation="[280, 226]">
-                            <Poster id="heroSecPill" uri="pkg:/images/pill_dark.png" translation="[-4, -4]" width="230" height="58" visible="false" />
-                            <Rectangle id="heroSecBg" width="222" height="50" color="0x3EA6FFFF" />
-                            <Label
-                                id="heroSecLabel"
-                                width="222"
-                                height="50"
-                                horizAlign="center"
-                                vertAlign="center"
-                                font="font:SmallBoldSystemFont"
-                                color="0x080A0FFF"
-                                text="★ Minha Lista" />
-                        </Group>
+
                     </Group>
                 </Group>
 
@@ -164,22 +142,7 @@
                 </Group>
 
                 <!-- TRILHO DINÂMICO 2: MEUS FAVORITOS -->
-                <Group id="favRowGroup" translation="[72, 330]" visible="false">
-                    <Label
-                        id="favRowTitleLabel"
-                        translation="[0, 0]"
-                        width="1100"
-                        height="32"
-                        font="font:SmallBoldSystemFont"
-                        color="0xF5F8FCFF"
-                        text="Minha Lista &amp; Favoritos" />
-                    <PosterItemCard id="favCard0" translation="[0, 42]" cardWidth="276" cardHeight="390" visible="false" />
-                    <PosterItemCard id="favCard1" translation="[300, 42]" cardWidth="276" cardHeight="390" visible="false" />
-                    <PosterItemCard id="favCard2" translation="[600, 42]" cardWidth="276" cardHeight="390" visible="false" />
-                    <PosterItemCard id="favCard3" translation="[900, 42]" cardWidth="276" cardHeight="390" visible="false" />
-                    <PosterItemCard id="favCard4" translation="[1200, 42]" cardWidth="276" cardHeight="390" visible="false" />
-                    <PosterItemCard id="favCard5" translation="[1500, 42]" cardWidth="276" cardHeight="390" visible="false" />
-                </Group>
+
 
                 <!-- TRILHO DINÂMICO 3: FILMES RECENTES (Pôsteres 2:3) -->
                 <Group id="moviesRowGroup" translation="[72, 330]" visible="false">
@@ -218,22 +181,7 @@
                 </Group>
 
                 <!-- TRILHO DINÂMICO 5: CANAIS AO VIVO EM DESTAQUE -->
-                <Group id="liveRowGroup" translation="[72, 330]" visible="false">
-                    <Label
-                        id="liveRowTitleLabel"
-                        translation="[0, 0]"
-                        width="1200"
-                        height="32"
-                        font="font:SmallBoldSystemFont"
-                        color="0xF5F8FCFF"
-                        text="Canais ao Vivo em Destaque" />
-                    <PosterItemCard id="liveCard0" translation="[0, 42]" cardWidth="276" cardHeight="240" visible="false" />
-                    <PosterItemCard id="liveCard1" translation="[300, 42]" cardWidth="276" cardHeight="240" visible="false" />
-                    <PosterItemCard id="liveCard2" translation="[600, 42]" cardWidth="276" cardHeight="240" visible="false" />
-                    <PosterItemCard id="liveCard3" translation="[900, 42]" cardWidth="276" cardHeight="240" visible="false" />
-                    <PosterItemCard id="liveCard4" translation="[1200, 42]" cardWidth="276" cardHeight="240" visible="false" />
-                    <PosterItemCard id="liveCard5" translation="[1500, 42]" cardWidth="276" cardHeight="240" visible="false" />
-                </Group>
+
 
                 <!-- PAINEL ELEGANTE DE STATUS / RECONEXÃO (Apenas quando não há itens carregados) -->
                 <Group id="stateBannerGroup" translation="[72, 330]" visible="false">

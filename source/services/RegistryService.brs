@@ -183,6 +183,27 @@ function LoadFavoritesList(scopeKey as string) as object
     return []
 end function
 
+function LoadCategoryVisibility(scopeKey as string) as object
+    defaults = {live: {}, movies: {}, series: {}}
+    section = GetRegistrySection("jessflix_categories_v1")
+    if section = invalid then return defaults
+    text = section.Read(BuildFavoritesRegistryKey(scopeKey))
+    if text = "" then return defaults
+    parsed = ParseJson(text)
+    if type(parsed) <> "roAssociativeArray" then return defaults
+    for each kind in ["live", "movies", "series"]
+        if type(parsed[kind]) = "roAssociativeArray" then defaults[kind] = parsed[kind]
+    end for
+    return defaults
+end function
+
+function SaveCategoryVisibility(scopeKey as string, preferences as object) as boolean
+    section = GetRegistrySection("jessflix_categories_v1")
+    if section = invalid then return false
+    if not section.Write(BuildFavoritesRegistryKey(scopeKey), FormatJson(preferences)) then return false
+    return section.Flush()
+end function
+
 function SaveFavoritesList(scopeKey as string, favList as object) as boolean
     if favList = invalid or type(favList) <> "roArray" then return false
     sec = GetRegistrySection("jessflix_favs_v1")
@@ -268,20 +289,21 @@ function GetSavedPlaybackPosition(scopeKey as string, itemType as string, stream
 end function
 
 ' Salva ou atualiza o progresso de um filme ou episódio no índice Continue Watching
-sub SavePlaybackProgressItem(scopeKey as string, mediaItem as object, positionSecs as integer, durationSecs as integer)
-    if mediaItem = invalid or durationSecs <= 0 then return
+function SavePlaybackProgressItem(scopeKey as string, mediaItem as object, positionSecs as integer, durationSecs as integer) as boolean
+    if mediaItem = invalid or durationSecs <= 0 then return false
     currentList = LoadContinueWatchingList(scopeKey)
     updatedList = UpsertItemInProgressList(currentList, mediaItem, positionSecs, durationSecs)
 
     sec = GetRegistrySection("jessflix_progress_v1")
-    if sec = invalid then return
+    if sec = invalid then return false
     regKey = BuildProgressMapKey(scopeKey)
     jsonStr = FormatJson(updatedList)
     if jsonStr <> invalid then
-        sec.Write(regKey, jsonStr)
-        sec.Flush()
+        if not sec.Write(regKey, jsonStr) then return false
+        return sec.Flush()
     end if
-end sub
+    return false
+end function
 
 ' =============================================================================
 ' 4. GERENCIAMENTO DE LISTAS M3U SALVAS

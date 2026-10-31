@@ -4,16 +4,28 @@ import argparse
 import tempfile
 from pathlib import Path
 import xml.etree.ElementTree as ET
-from test_cloud_regressions import ASSERT, ROOT, SCENE_SETUP, functions, run
+from test_cloud_regressions import ASSERT, ROOT, SCENE_SETUP, functions, run, brs_common
 
-COMMON = (
-    (ROOT / "source/utils/UrlSanitizer.brs").read_text()
-    + (ROOT / "source/models/CatalogModels.brs").read_text()
-    + (ROOT / "source/services/CatalogPolicy.brs").read_text()
-    + (ROOT / "source/services/EpgService.brs").read_text()
-)
+COMMON = brs_common() + (ROOT / "source/services/EpgService.brs").read_text()
+
 
 LIBRARY = """
+sub syncViews()
+    m.testIndex = BuildNavigationIndex({revision: 1, scopeKey: m.scopeKey, live: m.liveStreams, movies: m.vodStreams, series: m.seriesList, liveCategories: m.liveCategories, vodCategories: m.vodCategories, seriesCategories: m.seriesCategories, hidden: {}, favorites: m.favoritesList, progress: m.continueWatchingList})
+    m.catalogViews = NavigationSummary(m.testIndex)
+    m.homeRevision = m.homeRevision + 1
+    m.catalogDirty = false
+end sub
+sub processCatalogQueue()
+    syncViews()
+end sub
+function indexedItems() as object
+    result = []
+    for each entry in m.testIndex.search
+        result.Push(entry.item)
+    end for
+    return result
+end function
 sub main()
     resetScene()
     m.storageBootstrapped = true
@@ -24,20 +36,23 @@ sub main()
     m.liveStreams = [{id: "1", title: "Live", itemType: "live", categoryId: "1"}]
     m.vodStreams = [{id: "1", title: "Older", itemType: "movie", categoryId: "1", addedTimestamp: 1}, {id: "2", title: "Newer", itemType: "movie", categoryId: "1", addedTimestamp: 9}, {id: "3", title: "Hidden", itemType: "movie", categoryId: "2"}]
     m.seriesList = [{id: "1", title: "Series", itemType: "series", categoryId: "1"}]
-    index = buildUnifiedSearchIndex()
+    syncViews()
+    index = indexedItems()
     check(index.Count() = 4, "global search retains same ID in distinct media types and filters adult")
     refreshHomeDynamicData()
-    check(m.homeScreen.recentMovies[0].id = "2", "Home recent ordering uses inclusion metadata")
+    check(m.homeScreen.homeModel.recentMovies[0].id = "2", "Home recent ordering uses inclusion metadata")
     fav = ToggleItemInFavoritesList(m.scopeKey, [], m.vodStreams[0])
     m.favoritesList = fav.favorites
+    syncViews()
     refreshHomeDynamicData()
-    check(m.homeScreen.favoriteItems.Count() = 0 and m.homeScreen.recentMovies[0].id = "2", "favoriting does not inject favorites into Home")
+    check(m.homeScreen.homeModel.continueWatching.Count() = 0 and m.homeScreen.homeModel.recentMovies[0].id = "2", "favoriting does not inject favorites into Home")
     library = buildSectionPayload("playlists", "Minha Lista")
-    check(library.section = "favorites" and library.items.Count() = 1 and library.items[0].id = "1", "Minha Lista contains only favorites")
+    check(library.section = "favorites" and NavigationPage(m.testIndex, {kind: "favorites", categoryId: "all", page: 0, pageSize: 4}).items.Count() = 1, "Minha Lista contains only favorites")
     check(library.categories.Count() = 4, "personal library exposes all plus channel/movie/series filters")
     fav = ToggleItemInFavoritesList(m.scopeKey, m.favoritesList, m.vodStreams[0])
     m.favoritesList = fav.favorites
-    check(buildSectionPayload("playlists", "Minha Lista").items.Count() = 0, "removing favorite removes library item")
+    syncViews()
+    check(NavigationPage(m.testIndex, {kind: "favorites", categoryId: "all", page: 0, pageSize: 4}).items.Count() = 0, "removing favorite removes library item")
     movie = m.vodStreams[0]
     movie.streamUrl = "https://example.test/movie/syntheticUser/syntheticPassword/1.mp4"
     movie.directSource = movie.streamUrl
@@ -52,10 +67,11 @@ sub main()
         m.vodStreams.Push({id: i.ToStr(), title: "Item" + i.ToStr(), itemType: "movie", categoryId: "1"})
         m.seriesList.Push({id: i.ToStr(), title: "Item" + i.ToStr(), itemType: "series", categoryId: "1"})
     end for
+    syncViews()
     refreshHomeDynamicData()
-    index = buildUnifiedSearchIndex()
+    index = indexedItems()
     check(index.Count() = 15000 and m.homeScreen.accountInfo.liveCount = 5000 and m.homeScreen.accountInfo.vodCount = 5000 and m.homeScreen.accountInfo.seriesCount = 5000, "scene retains 15000 logical items across three media types")
-    check(m.homeScreen.recentMovies.Count() = 6 and m.homeScreen.recentSeries.Count() = 6 and m.homeScreen.liveHighlights.Count() = 6, "Home projects six metadata items per rail from full 15000-item catalog")
+    check(m.homeScreen.homeModel.recentMovies.Count() = 6 and m.homeScreen.homeModel.recentSeries.Count() = 6 and m.homeScreen.homeModel.continueWatching.Count() = 0, "Home projects bounded movie/series rails and no live highlights from full catalog")
     check(CatalogSearch(index, "Item4999").Count() = 3, "search beyond 200 finds all three media types in full aggregate catalog")
     print "LIBRARY REGRESSIONS COMPLETE"
 end sub
@@ -142,20 +158,20 @@ sub main()
         end function
     }
     m.currentSectionKey = "live"
-    m.liveDebounce = {}
+    m.epgDebounce = {}
     m.epgRefresh = {}
     for i = 1 to 100
         scheduleLiveSelection({id: i.ToStr(), streamId: i, itemType: "live"})
     end for
-    check(m.top.liveFocusRequest = invalid and m.liveDebounce.control = "start", "100 rapid D-pad selections restart timer without starting streams")
-    onLiveDebounceFired()
+    check(m.top.liveFocusRequest = invalid and m.epgDebounce.control = "start", "100 rapid D-pad selections restart timer without starting streams")
+    onEpgDebounceFired()
     check(m.top.liveFocusRequest.item.id = "100", "debounce emits only stable final selection")
     m.top.visible = false
     m.top.liveFocusRequest = invalid
-    onLiveDebounceFired()
+    onEpgDebounceFired()
     check(m.top.liveFocusRequest = invalid, "hidden live view cannot start preview")
     suspendPreview()
-    check(m.liveDebounce.control = "stop" and m.epgRefresh.control = "stop", "leaving live TV stops selection and EPG timers")
+    check(m.epgDebounce.control = "stop" and m.epgRefresh.control = "stop", "leaving live TV stops selection and EPG timers")
     print "DEBOUNCE REGRESSIONS COMPLETE"
 end sub
 """
@@ -163,6 +179,7 @@ end sub
 PREVIEW = """
 sub main()
     m.top = {previewMode: true, playbackRequest: {id: "1", title: "Channel", itemType: "live", initialPositionSecs: 0}}
+    m.currentRequest = m.top.playbackRequest
     m.rokuVideo = {
         state: "playing", control: "play", focusCalls: 0,
         setFocus: sub(value as boolean)
@@ -250,6 +267,7 @@ function fakeRegistry(values as object) as object
     return {
         values: values, writes: 0,
         Read: function(key as string) as dynamic
+            if not m.values.DoesExist(key) then return ""
             return m.values[key]
         end function,
         Write: function(key as string, value as string) as boolean
@@ -298,6 +316,8 @@ end sub
 """
 
 STORAGE_QUEUE = """
+sub queuePersonalProjection()
+end sub
 sub syncInMemoryPersistenceToScreens()
 end sub
 sub refreshHomeDynamicData()
@@ -334,6 +354,7 @@ end sub
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--brs", required=True)
+    parser.add_argument("--quick", action="store_true")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="jessflix-experience-") as temp:
         directory = Path(temp)
@@ -342,7 +363,10 @@ def main():
             "buildHomeAccountSnapshot", "updateBootstrapState", "ensureCatalogViews",
         ])
         reset = SCENE_SETUP[:SCENE_SETUP.index("sub bootstrapAccount")]
-        run(args.brs, "library", ASSERT + COMMON + scene + reset + LIBRARY, directory)
+        library = LIBRARY
+        if args.quick:
+            library = library.replace("15000", "1536").replace("5000", "512").replace("4999", "511")
+        run(args.brs, "library", ASSERT + COMMON + scene + reset + library, directory)
         grid = functions("components/screens/SectionPreviewScreen.brs", [
             "onSectionDataChanged", "recomputeFilteredItems", "syncGridModeDimensions",
             "isPosterModeSection", "clampGridFocusAfterChange", "renderGrid",
@@ -350,7 +374,7 @@ def main():
         run(args.brs, "grid", ASSERT + COMMON + grid + GRID, directory)
         run(args.brs, "epg", ASSERT + COMMON + EPG, directory)
         debounce = functions("components/screens/SectionPreviewScreen.brs", [
-            "scheduleLiveSelection", "onLiveDebounceFired", "suspendPreview",
+            "scheduleLiveSelection", "onEpgDebounceFired", "suspendPreview",
         ])
         run(args.brs, "debounce", ASSERT + COMMON + debounce + DEBOUNCE, directory)
         preview = functions("components/screens/VideoPlayerScreen.brs", [
@@ -363,7 +387,7 @@ def main():
         run(args.brs, "requests", ASSERT + COMMON + requests + REQUESTS, directory)
         registry = functions("source/services/RegistryService.brs", [
             "LoadXtreamCredentials", "LoadActiveSourceConfig", "LoadFavoritesList",
-            "SaveFavoritesList", "BuildFavoritesRegistryKey",
+            "SaveFavoritesList", "BuildFavoritesRegistryKey", "LoadCategoryVisibility",
         ])
         registry += functions("components/tasks/StorageTask.brs", ["executeStorageOperation"])
         run(args.brs, "registry", ASSERT + COMMON + registry + REGISTRY, directory)

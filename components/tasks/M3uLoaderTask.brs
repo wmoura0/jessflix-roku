@@ -122,6 +122,7 @@ sub executeM3uFetch()
         isSuccess: true,
         httpCode: 200,
         scopeKey: m3uScope,
+        hiddenCategories: LoadCategoryVisibility(m3uScope),
         playlistName: pName,
         playlistUrl: sanitized,
         rawPlaylistUrl: cleanUrl,

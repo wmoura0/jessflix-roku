@@ -3,6 +3,10 @@
 ' do <Keyboard> e restauração determinística de foco folha (searchFocusCatcher).
 ' =============================================================================
 sub init()
+    m.remoteSearch = true
+    m.searchRequestId = 0
+    m.totalResultsKnown = 0
+    m.applyingSearchPage = false
     m.searchFocusCatcher = m.top.findNode("searchFocusCatcher")
     m.kbSearchButtonsFocusCatcher = m.top.findNode("kbSearchButtonsFocusCatcher")
     m.searchKeyboardMount = m.top.findNode("searchKeyboardMount")
@@ -63,6 +67,7 @@ sub onTopFocusChanged()
 end sub
 
 sub restoreSearchLeafFocus()
+    if m.top.visible = false then return
     if m.searchFocusCatcher <> invalid then
         m.searchFocusCatcher.setFocus(true)
     else
@@ -155,6 +160,12 @@ sub applySearchFilter()
         end if
     end for
 
+    if m.remoteSearch = true then
+        m.resPage = 0
+        m.resIndex = 0
+        requestSearchPage()
+        return
+    end if
     m.filteredItems = []
     for each item in m.allCatalogPool
         normType = NormalizeMediaTypeKey(SafeToString(item.itemType, SafeToString(item.contentType, "live")))
@@ -178,14 +189,19 @@ sub applySearchFilter()
 end sub
 
 sub renderSearchResultsPage()
+    if m.remoteSearch = true and not m.applyingSearchPage then
+        requestSearchPage()
+        return
+    end if
     totalRes = m.filteredItems.Count()
+    if m.remoteSearch = true then totalRes = m.totalResultsKnown
     totalPages = Int((totalRes + 5) / 6)
     if totalPages < 1 then totalPages = 1
     if m.resPage >= totalPages then m.resPage = totalPages - 1
     if m.resPage < 0 then m.resPage = 0
 
     q = m.queryText.Trim()
-    if m.allCatalogPool.Count() = 0 then
+    if m.remoteSearch <> true and m.allCatalogPool.Count() = 0 then
         m.searchInputCard.titleText = "Digite para buscar canais, filmes ou séries..."
         m.resultsStatusLabel.text = "Sua lista ainda não possui itens carregados. Configure ou atualize a fonte em Configurações."
     else if q = "" then
@@ -201,7 +217,8 @@ sub renderSearchResultsPage()
     for i = 0 to 5
         slot = m.resSlots[i]
         idx = startIdx + i
-        if idx < totalRes then
+        if m.remoteSearch = true then idx = i
+        if idx < m.filteredItems.Count() then
             it = m.filteredItems[idx]
             m.visibleResults.Push(it)
             slot.visible = true
@@ -239,6 +256,7 @@ end sub
 
 function onKeyEvent(key as string, press as boolean) as boolean
     if not press then return false
+    LogNavKey("search", key)
 
     if m.isKeyboardOpen then
         if key = "play" then
@@ -346,7 +364,9 @@ function onKeyEvent(key as string, press as boolean) as boolean
         end if
     else if m.focusZone = "results" then
         visCount = m.visibleResults.Count()
-        totalPages = Int((m.filteredItems.Count() + 5) / 6)
+        resultCount = m.filteredItems.Count()
+        if m.remoteSearch = true then resultCount = m.totalResultsKnown
+        totalPages = Int((resultCount + 5) / 6)
         if totalPages < 1 then totalPages = 1
 
         if key = "left" and (m.resIndex mod 2) = 1 then
@@ -410,3 +430,32 @@ function onKeyEvent(key as string, press as boolean) as boolean
 
     return false
 end function
+
+sub requestSearchPage()
+    if m.top.visible = false then return
+    m.searchRequestId = m.searchRequestId + 1
+    m.top.searchRequest = {
+        requestId: m.searchRequestId, query: m.queryText,
+        filterType: m.tabTypes[m.selectedFilterTab], page: m.resPage
+    }
+end sub
+
+sub onSearchResponse()
+    response = m.top.searchResponse
+    if response = invalid or m.top.visible = false then return
+    if response.requestId <> m.searchRequestId then return
+    m.filteredItems = response.items
+    m.totalResultsKnown = response.totalCount
+    m.resPage = response.page
+    m.applyingSearchPage = true
+    renderSearchResultsPage()
+    m.applyingSearchPage = false
+    if m.resIndex >= m.visibleResults.Count() then m.resIndex = 0
+    updateVisualFocus()
+end sub
+
+sub suspendSearch()
+    destroySearchKeyboardNode()
+    m.isKeyboardOpen = false
+    m.keyboardOverlay.visible = false
+end sub

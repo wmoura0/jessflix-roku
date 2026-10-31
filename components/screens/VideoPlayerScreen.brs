@@ -30,6 +30,15 @@ sub init()
     m.progressSaveTimer.observeField("fire", "onPeriodicSaveTimerFired")
     m.openWatchdogTimer.observeField("fire", "onOpenWatchdogFired")
 
+    m.currentRequest = invalid
+    m.lastSavedPosition = -1
+    m.lastSavedDuration = -1
+    agent = CreateObject("roHttpAgent")
+    if agent <> invalid then
+        agent.SetCertificatesFile("common:/certs/ca-bundle.crt")
+        agent.InitClientCertificates()
+        m.rokuVideo.setHttpAgent(agent)
+    end if
     m.candidates = []
     m.candidateIndex = 0
     m.currentPositionSecs = 0
@@ -57,10 +66,14 @@ function normalizeRokuStreamFormat(rawFmt as string, streamUrl as string, isLive
 end function
 
 sub onPlaybackRequestChanged()
-    req = m.top.playbackRequest
-    if req = invalid then return
-
-    stopAndCleanVideo()
+    nextRequest = m.top.playbackRequest
+    if nextRequest = invalid then return
+    stopAndCleanVideo() ' Save using the previous request, never the newly assigned field.
+    m.resumeApplied = false
+    m.currentRequest = nextRequest
+    req = m.currentRequest
+    m.lastSavedPosition = -1
+    m.lastSavedDuration = -1
     m.currentPositionSecs = 0
     m.currentDurationSecs = 0
 
@@ -92,7 +105,7 @@ end sub
 
 sub showMissingUrlError()
     if m.top.previewMode then
-        m.top.previewStatus = {id: SafeToString(m.top.playbackRequest.id, ""), state: "error"}
+        m.top.previewStatus = {id: SafeToString(m.currentRequest.id, ""), state: "error"}
         return
     end if
     m.rokuVideo.control = "stop"
@@ -150,7 +163,7 @@ sub startCandidateStream(index as integer)
     end if
 
     cand = m.candidates[index]
-    req = m.top.playbackRequest
+    req = m.currentRequest
 
     content = CreateObject("roSGNode", "ContentNode")
     content.url = cand.url
@@ -159,7 +172,9 @@ sub startCandidateStream(index as integer)
     content.live = (cand.isLive = true)
 
     ' Define User-Agent compatível para servidores de streaming M3U/IPTV
-    content.HttpHeaders = ["User-Agent: VLC/3.0.20 LibVLC/3.0.20"]
+    content.HttpHeaders = ["User-Agent: " + PlaybackUserAgent(SafeToString(req.itemType, "movie"))]
+    content.HttpCertificatesFile = "common:/certs/ca-bundle.crt"
+    content.HttpSendClientCertificates = true
 
     initialPos = SafeToInt(req.initialPositionSecs, 0)
     if not content.live and initialPos >= 10 then
@@ -171,6 +186,8 @@ sub startCandidateStream(index as integer)
 
     m.hasStartedPlaying = false
     m.rokuVideo.content = content
+    print "[JESSFLIX_LOG][PLAYBACK_REQUEST] session=" + SafeToInt(req.sessionId, 0).ToStr() + " PLAYBACK_TYPE=" + SafeToString(req.itemType, "") + " CONTAINER=" + content.streamFormat + " STREAM_ID=" + SafeToString(req.id, "")
+    if m.top.previewMode then print "[JESSFLIX_LOG][PREVIEW_REQUEST] streamId=" + SafeToString(req.id, "")
     m.rokuVideo.control = "play"
     if not m.top.previewMode then m.rokuVideo.setFocus(true)
 
@@ -182,16 +199,18 @@ sub onVideoStateChanged()
     if m.top.visible = false then return
     state = m.rokuVideo.state
     if m.top.previewMode then
-        req = m.top.playbackRequest
+        req = m.currentRequest
         if req <> invalid then m.top.previewStatus = {id: SafeToString(req.id, ""), state: state}
         m.osdOverlay.visible = false
         m.errorOverlay.visible = false
         if state = "playing" then
+            print "[JESSFLIX_LOG][PREVIEW_STARTED]"
             m.hasStartedPlaying = true
             m.openWatchdogTimer.control = "stop"
         else if state = "error" or state = "finished" then
             m.openWatchdogTimer.control = "stop"
             m.rokuVideo.control = "stop"
+            if state = "error" then handlePlaybackError()
         end if
         return
     end if
@@ -199,8 +218,17 @@ sub onVideoStateChanged()
         m.osdOverlay.visible = true
         m.osdSubtitleLabel.text = "Carregando buffer de vídeo..."
     else if state = "playing" then
+        print "[JESSFLIX_LOG][PLAYBACK_STARTED] session=" + SafeToInt(m.currentRequest.sessionId, 0).ToStr()
         m.hasStartedPlaying = true
         m.openWatchdogTimer.control = "stop"
+        if m.resumeApplied <> true then
+            position = SafeToInt(m.currentRequest.initialPositionSecs, 0)
+            if position >= 10 and NormalizeMediaTypeKey(SafeToString(m.currentRequest.itemType, "live")) <> "live" then
+                m.rokuVideo.seek = position
+                print "[JESSFLIX_LOG][PLAYBACK_RESUME] position=" + position.ToStr()
+            end if
+            m.resumeApplied = true
+        end if
         m.osdSubtitleLabel.text = "Reproduzindo • [Setas/Play] Controles • [Voltar] Sair"
         m.osdHideTimer.control = "start"
     else if state = "paused" then
@@ -213,20 +241,9 @@ sub onVideoStateChanged()
         end if
         saveCurrentPlaybackProgress()
 
-        req = m.top.playbackRequest
+        req = m.currentRequest
         if req <> invalid and req.nextEpisode <> invalid then
-            nextEp = req.nextEpisode
-            m.osdOverlay.visible = true
-            m.osdTitleLabel.text = "Próximo Episódio: " + SafeToString(nextEp.badge, "") + " — " + SafeToString(nextEp.title, "")
-            req.title = SafeToString(req.title, "Série") + " (" + SafeToString(nextEp.badge, "") + ")"
-            req.id = SafeToString(nextEp.id, "0")
-            req.initialPositionSecs = 0
-            req.nextEpisode = invalid
-            m.currentPositionSecs = 0
-            m.currentDurationSecs = 0
-            m.candidates = normalizeCandidatesList(nextEp.candidates, nextEp.streamUrl, SafeToString(nextEp.streamFormat, SafeToString(nextEp.containerExtension, "mp4")), false)
-            m.candidateIndex = 0
-            startCandidateStream(0)
+            m.top.nextEpisodeRequest = {previousSessionId: req.sessionId, episode: req.nextEpisode, request: req}
         else
             closePlayerSafely()
         end if
@@ -237,14 +254,19 @@ sub onVideoStateChanged()
 end sub
 
 sub handlePlaybackError()
+    if m.currentRequest = invalid then return
+    errCode = m.rokuVideo.errorCode
+    errMsg = SanitizePlaybackMessage(SafeToString(m.rokuVideo.errorMsg, "Falha de decodificação ou conexão."), m.currentRequest)
+    print "[JESSFLIX_LOG][PLAYBACK_ERROR] PLAYBACK_ERROR_CODE=" + errCode.ToStr() + " PLAYBACK_ERROR_MESSAGE=" + errMsg
     if m.top.previewMode then
         m.rokuVideo.control = "stop"
         m.errorOverlay.visible = false
-        m.top.previewStatus = {id: SafeToString(m.top.playbackRequest.id, ""), state: "error"}
+        m.top.previewStatus = {id: SafeToString(m.currentRequest.id, ""), state: "error"}
         return
     end if
-    errCode = m.rokuVideo.errorCode
-    errMsg = SanitizeErrorMessage(SafeToString(m.rokuVideo.errorMsg, "Falha de decodificação ou conexão."))
+    if m.candidateIndex >= 0 and m.candidateIndex < m.candidates.Count() then
+        m.top.diagnosticRequest = {sessionId: m.currentRequest.sessionId, url: m.candidates[m.candidateIndex].url}
+    end if
 
     if m.candidateIndex + 1 < m.candidates.Count() then
         m.candidateIndex = m.candidateIndex + 1
@@ -281,6 +303,7 @@ sub onOpenWatchdogFired()
 end sub
 
 sub onVideoPositionChanged()
+    if m.top.visible = false then return
     posSecs = int(m.rokuVideo.position)
     if posSecs > 0 then
         m.currentPositionSecs = posSecs
@@ -289,6 +312,7 @@ sub onVideoPositionChanged()
 end sub
 
 sub onVideoDurationChanged()
+    if m.top.visible = false then return
     durSecs = int(m.rokuVideo.duration)
     if durSecs > 0 then
         m.currentDurationSecs = durSecs
@@ -297,7 +321,7 @@ sub onVideoDurationChanged()
 end sub
 
 sub updateTimeLabel()
-    req = m.top.playbackRequest
+    req = m.currentRequest
     normT = "movie"
     if req <> invalid then normT = NormalizeMediaTypeKey(SafeToString(req.itemType, "movie"))
     if normT = "live" then
@@ -321,13 +345,18 @@ sub onPeriodicSaveTimerFired()
 end sub
 
 sub saveCurrentPlaybackProgress()
-    req = m.top.playbackRequest
+    req = m.currentRequest
     if req = invalid then return
     itemType = NormalizeMediaTypeKey(SafeToString(req.itemType, SafeToString(req.contentType, "movie")))
     if itemType = "live" then return
 
     if m.currentDurationSecs > 0 and m.currentPositionSecs >= 10 then
+        if m.lastSavedPosition = m.currentPositionSecs and m.lastSavedDuration = m.currentDurationSecs then return
+        m.lastSavedPosition = m.currentPositionSecs
+        m.lastSavedDuration = m.currentDurationSecs
+        print "[JESSFLIX_LOG][PLAYBACK_PROGRESS_SAVE] session=" + SafeToInt(req.sessionId, 0).ToStr() + " position=" + m.currentPositionSecs.ToStr() + " duration=" + m.currentDurationSecs.ToStr()
         m.top.progressReport = {
+            sessionId: req.sessionId,
             scopeKey: m.top.scopeKey,
             item: req,
             positionSecs: m.currentPositionSecs,
@@ -341,12 +370,14 @@ sub stopAndCleanVideo()
     m.progressSaveTimer.control = "stop"
     m.osdHideTimer.control = "stop"
     saveCurrentPlaybackProgress()
+    if m.top.previewMode then print "[JESSFLIX_LOG][PREVIEW_STOPPED]"
     m.rokuVideo.control = "stop"
     m.rokuVideo.content = invalid
 end sub
 
 sub closePlayerSafely()
     stopAndCleanVideo()
+    if m.currentRequest <> invalid then m.top.closedSessionId = SafeToInt(m.currentRequest.sessionId, 0)
     m.top.playerClosed = true
 end sub
 
@@ -357,6 +388,7 @@ end sub
 
 function onKeyEvent(key as string, press as boolean) as boolean
     if not press then return false
+    LogNavKey("player", key)
 
     if m.errorOverlay.visible then
         if key = "left" then
@@ -422,5 +454,15 @@ sub restorePlayerFocus()
         m.errorFocusCatcher.setFocus(true)
     else
         m.rokuVideo.setFocus(true)
+    end if
+end sub
+
+sub onProbeResultChanged()
+    result = m.top.probeResult
+    if result = invalid or m.currentRequest = invalid then return
+    if SafeToInt(result.sessionId, -1) <> SafeToInt(m.currentRequest.sessionId, 0) then return
+    if not m.top.visible then return
+    if m.errorOverlay.visible then
+        m.errorMessageLabel.text = m.errorMessageLabel.text + Chr(10) + "Diagnóstico HEAD: HTTP " + result.httpStatus.ToStr() + " • " + result.contentType + " • redirecionamentos " + result.redirectCount.ToStr()
     end if
 end sub

@@ -14,12 +14,6 @@ sub init()
     m.heroTitleLabel = m.top.findNode("heroTitleLabel")
     m.heroMetaLabel = m.top.findNode("heroMetaLabel")
     m.heroPlotLabel = m.top.findNode("heroPlotLabel")
-    m.heroBtnPill = m.top.findNode("heroBtnPill")
-    m.heroBtnBg = m.top.findNode("heroBtnBg")
-    m.heroBtnLabel = m.top.findNode("heroBtnLabel")
-    m.heroSecPill = m.top.findNode("heroSecPill")
-    m.heroSecBg = m.top.findNode("heroSecBg")
-    m.heroSecLabel = m.top.findNode("heroSecLabel")
 
     m.cwRowGroup = m.top.findNode("cwRowGroup")
     m.cwCountLabel = m.top.findNode("cwCountLabel")
@@ -30,16 +24,6 @@ sub init()
         m.top.findNode("cwCard3")
     ]
 
-    m.favRowGroup = m.top.findNode("favRowGroup")
-    m.favRowTitleLabel = m.top.findNode("favRowTitleLabel")
-    m.favCards = [
-        m.top.findNode("favCard0"),
-        m.top.findNode("favCard1"),
-        m.top.findNode("favCard2"),
-        m.top.findNode("favCard3"),
-        m.top.findNode("favCard4"),
-        m.top.findNode("favCard5")
-    ]
 
     m.moviesRowGroup = m.top.findNode("moviesRowGroup")
     m.moviesRowTitleLabel = m.top.findNode("moviesRowTitleLabel")
@@ -63,22 +47,14 @@ sub init()
         m.top.findNode("serCard5")
     ]
 
-    m.liveRowGroup = m.top.findNode("liveRowGroup")
-    m.liveRowTitleLabel = m.top.findNode("liveRowTitleLabel")
-    m.liveCards = [
-        m.top.findNode("liveCard0"),
-        m.top.findNode("liveCard1"),
-        m.top.findNode("liveCard2"),
-        m.top.findNode("liveCard3"),
-        m.top.findNode("liveCard4"),
-        m.top.findNode("liveCard5")
-    ]
 
     m.stateBannerGroup = m.top.findNode("stateBannerGroup")
     m.stateBannerHeader = m.top.findNode("stateBannerHeader")
     m.stateCard0 = m.top.findNode("stateCard0")
     m.stateCard1 = m.top.findNode("stateCard1")
 
+    m.model = {recentMovies: [], recentSeries: [], continueWatching: []}
+    m.modelPending = false
     m.sourceMode = "none"
     m.isLoadingCatalog = false
     m.catalogError = ""
@@ -88,7 +64,7 @@ sub init()
 
     ' Linhas de foco:
     ' row 0 = HeaderBar (7 botões)
-    ' row 1 = Hero Buttons (0 = Assistir, 1 = Minha Lista)
+    ' row 1 reservado; navegação salta diretamente para os trilhos
     ' row >= 2 = Trilhos dinâmicos
     m.focusRow = 0
     m.focusCol = 0
@@ -202,12 +178,11 @@ sub updateHeroSpotlight()
     end if
 
     if spotlight = invalid then
-        if m.top.recentMovies <> invalid and m.top.recentMovies.Count() > 0 then
-            spotlight = m.top.recentMovies[0]
-        else if m.top.recentSeries <> invalid and m.top.recentSeries.Count() > 0 then
-            spotlight = m.top.recentSeries[0]
-        else if m.top.liveHighlights <> invalid and m.top.liveHighlights.Count() > 0 then
-            spotlight = m.top.liveHighlights[0]
+        if m.model.recentMovies <> invalid and m.model.recentMovies.Count() > 0 then
+            spotlight = m.model.recentMovies[0]
+        else if m.model.recentSeries <> invalid and m.model.recentSeries.Count() > 0 then
+            spotlight = m.model.recentSeries[0]
+
         end if
     end if
 
@@ -243,18 +218,13 @@ sub updateHeroSpotlight()
             m.heroBackdropPoster.visible = false
         end if
 
-        if badge = "AO VIVO" then
-            m.heroBtnLabel.text = "▶ Assistir Canal"
-        else
-            m.heroBtnLabel.text = "▶ Assistir Agora"
-        end if
+
     else
         m.heroBadgeLabel.text = "JESSFLIX"
         m.heroTitleLabel.text = "Sua TV & Catálogo de Streaming"
         m.heroMetaLabel.text = "Canais ao Vivo • Filmes • Séries"
         m.heroPlotLabel.text = "Conecte sua lista M3U ou credenciais Xtream Codes para assistir em alta resolução na sua Roku TV."
         m.heroBackdropPoster.visible = false
-        m.heroBtnLabel.text = "⚙ Configurar Fonte"
     end if
 end sub
 
@@ -286,17 +256,42 @@ end sub
 
 sub rebuildDynamicRowsLayout()
     m.cwRowGroup.visible = false
-    m.favRowGroup.visible = false
     m.moviesRowGroup.visible = false
     m.seriesRowGroup.visible = false
-    m.liveRowGroup.visible = false
     m.stateBannerGroup.visible = false
 
     m.dynamicRows = []
     curY = 320
 
+    history = m.model.continueWatching
+    if history <> invalid and history.Count() > 0 then
+        m.cwRowGroup.visible = true
+        m.cwRowGroup.translation = [72, curY]
+        m.cwCountLabel.text = "Filmes e episódios em andamento"
+        cards = []
+        items = []
+        for i = 0 to 3
+            card = m.cwCards[i]
+            card.visible = (i < history.Count())
+            if card.visible then
+                item = history[i]
+                card.titleText = SafeToString(item.title, "Continuar")
+                card.subtitleText = "Continuar em " + FormatDurationSeconds(SafeToInt(item.positionSecs, 0))
+                card.iconUri = SafeToString(item.iconUrl, "")
+                card.progressRatio = item.progressRatio
+                card.badgeText = "RETOMAR"
+                cards.Push(card)
+                items.Push(item)
+            else
+                card.iconUri = ""
+            end if
+        end for
+        m.dynamicRows.Push({rowKind: "media", topY: curY, height: 200, cards: cards, items: items})
+        curY = curY + 230
+    end if
+
     ' 3. Filmes Adicionados Recentemente
-    movSource = m.top.recentMovies
+    movSource = m.model.recentMovies
     movSlice = []
     if movSource <> invalid and type(movSource) = "roArray" then
         for each mIt in movSource
@@ -324,7 +319,7 @@ sub rebuildDynamicRowsLayout()
     end if
 
     ' 4. Séries em Destaque
-    serSource = m.top.recentSeries
+    serSource = m.model.recentSeries
     serSlice = []
     if serSource <> invalid and type(serSource) = "roArray" then
         for each sIt in serSource
@@ -351,125 +346,24 @@ sub rebuildDynamicRowsLayout()
         curY = curY + 470
     end if
 
-    ' 5. Canais ao Vivo em Destaque
-    liveSource = m.top.liveHighlights
-    liveSlice = []
-    if liveSource <> invalid and type(liveSource) = "roArray" then
-        for each lIt in liveSource
-            if liveSlice.Count() >= 6 then exit for
-            if type(lIt) = "roAssociativeArray" then liveSlice.Push(lIt)
-        end for
-    end if
-
-    if liveSlice.Count() > 0 then
-        m.liveRowGroup.visible = true
-        m.liveRowGroup.translation = [72, curY]
-        populatePosterCardsRow(m.liveCards, liveSlice, 6, "AO VIVO")
-        visLiveCards = []
-        for i = 0 to liveSlice.Count() - 1
-            visLiveCards.Push(m.liveCards[i])
-        end for
-        m.dynamicRows.Push({
-            rowKind: "media",
-            topY: curY,
-            height: 290,
-            cards: visLiveCards,
-            items: liveSlice
-        })
-        curY = curY + 320
-    end if
-
-    ' 6. Estado Vazio / Recuperação se nenhum item estiver carregado ainda
     if m.dynamicRows.Count() = 0 then
         m.stateBannerGroup.visible = true
-        m.stateBannerGroup.translation = [72, curY]
-
-        if m.isLoadingCatalog then
-            m.stateBannerHeader.text = "Sincronizando Catálogo em Segundo Plano..."
-            m.stateCard0.visible = true
-            m.stateCard0.cardWidth = 876
-            m.stateCard0.glyphText = "⟳"
-            m.stateCard0.titleText = "Sincronizando conteúdos..."
-            m.stateCard0.subtitleText = "Aguarde ou navegue pelas seções no topo (TV, Filmes, Séries, Ajustes)"
-            m.stateCard0.badgeText = "ONLINE"
-            m.stateCard0.accentColor = "0x00E5FFFF"
-
-            m.stateCard1.visible = true
-            m.stateCard1.cardWidth = 876
-            m.stateCard1.glyphText = "⚙"
-            m.stateCard1.titleText = "Abrir Configurações"
-            m.stateCard1.subtitleText = "Gerenciar lista de canais, servidor ou limpar cache"
-            m.stateCard1.badgeText = "AJUSTES"
-            m.stateCard1.accentColor = "0x3EA6FFFF"
-
-            m.dynamicRows.Push({
-                rowKind: "state_loading",
-                topY: curY,
-                height: 160,
-                cards: [m.stateCard0, m.stateCard1],
-                items: []
-            })
-        else if m.catalogError <> "" then
-            m.stateBannerHeader.text = "Atenção na Conexão com o Servidor"
-            m.stateCard0.visible = true
-            m.stateCard0.cardWidth = 876
-            m.stateCard0.glyphText = "↻"
-            m.stateCard0.titleText = "Tentar Conectar Novamente"
-            m.stateCard0.subtitleText = SanitizeErrorMessage(m.catalogError)
-            m.stateCard0.badgeText = "REPETIR"
-            m.stateCard0.accentColor = "0x00E5FFFF"
-
-            m.stateCard1.visible = true
-            m.stateCard1.cardWidth = 876
-            m.stateCard1.glyphText = "⚙"
-            m.stateCard1.titleText = "Revisar Fonte nas Configurações"
-            m.stateCard1.subtitleText = "Verifique o servidor, usuário e senha salvos"
-            m.stateCard1.badgeText = "AJUSTES"
-            m.stateCard1.accentColor = "0x3EA6FFFF"
-
-            m.dynamicRows.Push({
-                rowKind: "state_error",
-                topY: curY,
-                height: 160,
-                cards: [m.stateCard0, m.stateCard1],
-                items: []
-            })
-        else
-            m.stateBannerHeader.text = "Bem-vindo ao JessFlix"
-            m.stateCard0.visible = true
-            m.stateCard0.cardWidth = 876
-            m.stateCard0.glyphText = "⚙"
-            m.stateCard0.titleText = "Configurar Conta ou Lista"
-            m.stateCard0.subtitleText = "Utilizar a mesma conta do Fire TV ou transferir via Wi-Fi"
-            m.stateCard0.badgeText = "CONECTAR"
-            m.stateCard0.accentColor = "0x00E5FFFF"
-
-            m.stateCard1.visible = true
-            m.stateCard1.cardWidth = 876
-            m.stateCard1.glyphText = "i"
-            m.stateCard1.titleText = "Ver Guia de Rede Local (LAN)"
-            m.stateCard1.subtitleText = "Enviar dados do computador para esta TV instantaneamente"
-            m.stateCard1.badgeText = "REDE"
-            m.stateCard1.accentColor = "0x3EA6FFFF"
-
-            m.dynamicRows.Push({
-                rowKind: "state_unconfigured",
-                topY: curY,
-                height: 160,
-                cards: [m.stateCard0, m.stateCard1],
-                items: []
-            })
-        end if
+        m.stateCard0.visible = false
+        m.stateCard1.visible = false
+        m.stateBannerHeader.text = "Nenhum conteúdo disponível nas categorias visíveis."
+        if m.isLoadingCatalog then m.stateBannerHeader.text = "Sincronizando catálogo..."
     end if
+
 end sub
 
 function getTotalMaxFocusRow() as integer
+    if m.dynamicRows.Count() = 0 then return 0
     return 1 + m.dynamicRows.Count()
 end function
 
 function getMaxColForRow(rowIdx as integer) as integer
     if rowIdx = 0 then return 6 ' HeaderBar: 7 botões
-    if rowIdx = 1 then return 1 ' Hero Buttons: Assistir e Minha Lista
+    if rowIdx = 1 then return 0 ' Reserved row: no primary hero action'
     dynIdx = rowIdx - 2
     if dynIdx >= 0 and dynIdx < m.dynamicRows.Count() then
         rObj = m.dynamicRows[dynIdx]
@@ -483,7 +377,7 @@ end function
 sub clampCurrentFocus()
     maxRow = getTotalMaxFocusRow()
     if m.focusRow > maxRow then m.focusRow = maxRow
-    if m.focusRow < 0 then m.focusRow = 1
+    if m.focusRow < 0 or m.focusRow = 1 then m.focusRow = 0
 
     maxC = getMaxColForRow(m.focusRow)
     if m.focusCol > maxC then m.focusCol = maxC
@@ -524,35 +418,6 @@ sub refreshFocusVisuals()
         m.headerBar.focusedButtonIndex = -1
     end if
 
-    ' 1. Hero Buttons (row = 1)
-    if m.focusRow = 1 then
-        if m.focusCol = 0 then
-            m.heroBtnPill.visible = true
-            m.heroBtnBg.color = "0x00E5FFFF"
-            m.heroBtnLabel.color = "0x080A0FFF"
-
-            m.heroSecPill.visible = false
-            m.heroSecBg.color = "0x152233E0"
-            m.heroSecLabel.color = "0xF5F8FCFF"
-        else
-            m.heroBtnPill.visible = false
-            m.heroBtnBg.color = "0x0F2236E0"
-            m.heroBtnLabel.color = "0x00E5FFFF"
-
-            m.heroSecPill.visible = true
-            m.heroSecBg.color = "0x00E5FFFF"
-            m.heroSecLabel.color = "0x080A0FFF"
-        end if
-    else
-        m.heroBtnPill.visible = false
-        m.heroBtnBg.color = "0x00E5FFFF"
-        m.heroBtnLabel.color = "0x080A0FFF"
-
-        m.heroSecPill.visible = false
-        m.heroSecBg.color = "0x152233E0"
-        m.heroSecLabel.color = "0xF5F8FCFF"
-    end if
-
     ' 2. Trilhos Dinâmicos (row >= 2)
     for dIdx = 0 to m.dynamicRows.Count() - 1
         rObj = m.dynamicRows[dIdx]
@@ -570,7 +435,8 @@ sub handleSelectAction()
     if m.focusRow = 0 then
         ' 0: Início, 1: TV ao vivo, 2: Filmes, 3: Séries, 4: Buscar, 5: Minha Lista, 6: Ajustes
         if m.focusCol = 0 then
-            m.focusRow = 1
+            m.focusRow = 0
+            if m.dynamicRows.Count() > 0 then m.focusRow = 2
             m.focusCol = 0
             refreshFocusVisuals()
             return
@@ -586,20 +452,6 @@ sub handleSelectAction()
             action = { type: "open_section", section: "playlists", title: "Minha Lista" }
         else if m.focusCol = 6 then
             action = { type: "open_section", section: "settings", title: "Configurações" }
-        end if
-    else if m.focusRow = 1 then
-        if m.focusCol = 0 then
-            if m.heroFeaturedItem <> invalid then
-                action = {
-                    type: "open_item",
-                    title: SafeToString(m.heroFeaturedItem.title, ""),
-                    item: m.heroFeaturedItem
-                }
-            else
-                action = { type: "open_section", section: "login", title: "Configurar Fonte" }
-            end if
-        else
-            action = { type: "open_section", section: "playlists", title: "Minha Lista" }
         end if
     else if m.focusRow >= 2 then
         dynIdx = m.focusRow - 2
@@ -655,19 +507,18 @@ end sub
 
 function onKeyEvent(key as string, press as boolean) as boolean
     if not press then return false
+    LogNavKey("home", key)
 
     if key = "right" then
         maxCol = getMaxColForRow(m.focusRow)
         if m.focusCol < maxCol then
             m.focusCol = m.focusCol + 1
-            updateHeroSpotlight()
             refreshFocusVisuals()
         end if
         return true
     else if key = "left" then
         if m.focusCol > 0 then
             m.focusCol = m.focusCol - 1
-            updateHeroSpotlight()
             refreshFocusVisuals()
         end if
         return true
@@ -675,10 +526,10 @@ function onKeyEvent(key as string, press as boolean) as boolean
         maxRow = getTotalMaxFocusRow()
         if m.focusRow < maxRow then
             nextRow = m.focusRow + 1
+            if nextRow = 1 then nextRow = 2
             maxCol = getMaxColForRow(nextRow)
             if m.focusCol > maxCol then m.focusCol = maxCol
             m.focusRow = nextRow
-            updateHeroSpotlight()
             updateViewportScroll()
             refreshFocusVisuals()
             return true
@@ -687,10 +538,10 @@ function onKeyEvent(key as string, press as boolean) as boolean
     else if key = "up" then
         if m.focusRow > 0 then
             prevRow = m.focusRow - 1
+            if prevRow = 1 then prevRow = 0
             maxCol = getMaxColForRow(prevRow)
             if m.focusCol > maxCol then m.focusCol = maxCol
             m.focusRow = prevRow
-            updateHeroSpotlight()
             updateViewportScroll()
             refreshFocusVisuals()
             return true
@@ -708,6 +559,22 @@ function onKeyEvent(key as string, press as boolean) as boolean
 end function
 
 sub restoreFocus()
+    if not m.top.visible or m.homeFocusCatcher = invalid then return
+    if m.modelPending then onHomeModelChanged()
+    clampCurrentFocus()
     m.homeFocusCatcher.setFocus(true)
     refreshFocusVisuals()
+end sub
+
+sub onHomeModelChanged()
+    if m.top.homeModel = invalid then return
+    if not m.top.visible then
+        m.modelPending = true
+        return
+    end if
+    timer = PerfStart()
+    m.model = m.top.homeModel
+    m.modelPending = false
+    onHomeDataChanged()
+    PerfEnd("PERF_HOME_RENDER", timer)
 end sub

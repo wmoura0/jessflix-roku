@@ -253,6 +253,7 @@ sub executeXtreamRequest()
     ' 5. Detalhes de Série (Series Info + Temporadas + Episódios)
     if reqType = "series_info" then
         seriesInfo = ParseXtreamSeriesInfo(json, targetId, "")
+        if seriesInfo <> invalid and catId <> "all" then seriesInfo.resumeLocation = SeriesResumeLocation(seriesInfo, catId)
         resPayload = {
             requestToken: token,
             requestType: reqType,

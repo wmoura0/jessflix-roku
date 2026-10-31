@@ -11,7 +11,8 @@ sub init()
         m.top.findNode("optLanTransfer"),
         m.top.findNode("optClearTempCache"),
         m.top.findNode("optLogout"),
-        m.top.findNode("optExitApp")
+        m.top.findNode("optExitApp"),
+        m.top.findNode("optManageCategories")
     ]
 
     m.panelTitleLabel = m.top.findNode("panelTitleLabel")
@@ -133,7 +134,7 @@ sub refreshDiagnosticPanel()
     end if
 
     lines = [
-        "• Aplicativo: JessFlix Roku TV v1.5.0 (SceneGraph FHD 1920x1080)",
+        "• Aplicativo: JessFlix Roku TV v1.5.1 (SceneGraph FHD 1920x1080)",
         "• Dispositivo Roku: " + modelName + " (Roku OS " + osVer + ")  •  Rede LAN: " + localIp,
         "• Fonte Ativa: " + sourceLabel,
         "• Endereço Sanitizado: " + srvSanitized,
@@ -192,6 +193,8 @@ sub executeSelectedOption()
         end if
     else if m.focusIndex = 5 then
         m.top.settingsAction = { action: "exit_app" }
+    else if m.focusIndex = 6 then
+        m.top.settingsAction = { action: "manage_categories" }
     end if
 end sub
 
