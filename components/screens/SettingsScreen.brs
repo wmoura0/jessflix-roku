@@ -29,8 +29,20 @@ sub init()
 end sub
 
 sub onTopFocusChanged()
-    if m.top.hasFocus() and m.settingsFocusCatcher <> invalid then
-        m.settingsFocusCatcher.setFocus(true)
+    if m.top.hasFocus() then restoreFocus()
+end sub
+
+sub restoreFocus()
+    updateVisualFocus()
+    focusSelectedOption()
+end sub
+
+sub focusSelectedOption()
+    target = m.btnBack
+    if m.focusIndex >= 0 and m.focusIndex < m.options.Count() then target = m.options[m.focusIndex]
+    if target <> invalid then
+        target.setFocus(true)
+        print "[JESSFLIX_LOG][SETTINGS_FOCUS] index=" + m.focusIndex.ToStr() + " focused=" + target.hasFocus().ToStr()
     end if
 end sub
 
@@ -143,6 +155,7 @@ sub updateVisualFocus()
     for i = 0 to m.options.Count() - 1
         m.options[i].isFocused = (m.focusIndex = i)
     end for
+    if m.top.isInFocusChain() then focusSelectedOption()
 end sub
 
 sub executeSelectedOption()

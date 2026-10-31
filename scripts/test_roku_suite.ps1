@@ -227,6 +227,9 @@ foreach ($xmlFile in $XmlFiles) {
                 Assert-Condition $hasHandler "  Handler onChange='$onChange' para field '$fId' existe em $($xmlFile.Name)"
             }
         }
+        if ($extendsType -eq "Task") {
+            $fieldsList += @("state", "control", "functionName")
+        }
         $ComponentFieldsMap[$compName] = $fieldsList
     } catch {
         Assert-Condition $false "Falha de parse XML em $($xmlFile.Name)" $_.Exception.Message
@@ -264,7 +267,7 @@ foreach ($m in $obsMatches) {
     $callbackName = $m.Groups[3].Value
     $compType = $NodeToComp[$nodeVar]
     $fieldExists = $ComponentFieldsMap[$compType] -contains $fieldName
-    Assert-Condition $fieldExists "Contrato MainScene -> ${compType}.${fieldName} existe na interface XML"
+    Assert-Condition $fieldExists "Contrato MainScene -> ${compType}.${fieldName} existe na interface XML ou herdada"
     $cbExists = $MainSceneBrs -match "(?im)^\s*sub\s+$callbackName\s*\("
     Assert-Condition $cbExists "Callback MainScene.$callbackName() existe para ${compType}.${fieldName}"
 }
@@ -455,13 +458,13 @@ Assert-Condition ($SectionXmlCode -match 'id="categoryContent"') "SectionPreview
 Assert-Condition ($MainSceneCode -match 'sub cacheCategoryData\(' -and $MainSceneCode -match 'm\.xtreamCategoryCache\[cacheKey\]') "MainScene mantem cache controlado das categorias visitadas"
 
 # 5. Resposta antiga sem liberar a operacao atual (Stale token protection)
-Assert-Condition ($MainSceneCode -match 'respToken\s*<>\s*m\.activeXtreamToken\s+then[\s\S]*?return[\s\S]*?m\.isXtreamTaskBusy\s*=\s*false') "Token desatualizado e descartado antes de alterar m.isXtreamTaskBusy"
+Assert-Condition ($MainSceneCode -match 'respToken\s*<>\s*m\.activeXtreamToken[^\r\n]*then[\s\S]*?return[\s\S]*?m\.isXtreamTaskBusy\s*=\s*false') "Token desatualizado e descartado antes de alterar m.isXtreamTaskBusy"
 
 # 6, 7 & 8. Timeout, Erro HTTP e JSON invalido sem travar a fila
 Assert-Condition ($MainSceneCode -match 'if\s+resp\.isSuccess\s*<>\s*true\s+then[\s\S]*?processNextXtreamQueueItem\(\)') "Falhas de conexao, HTTP e parse JSON avancam a fila deterministica sem deadlock"
 
 # 9. Spinner encerrado mesmo com falha intermediaria
-Assert-Condition ($MainSceneCode -match 'if\s+m\.xtreamQueue\.Count\(\)\s*=\s*0\s+then\s+m\.isCatalogLoading\s*=\s*false') "Spinner de carregamento e encerrado confiavelmente ao esvaziar a fila"
+Assert-Condition ($MainSceneCode -match 'if\s+m\.xtreamQueue\.Count\(\)\s*=\s*0\s+then\s+if\s+m\.xtreamPipelineActive\s+then[\s\S]*?m\.isCatalogLoading\s*=\s*false[\s\S]*?refreshHomeDynamicData\(\)') "Spinner Xtream encerrado e estado final publicado na Home ao esvaziar a fila"
 
 # 10. Retry de uma categoria com erro
 Assert-Condition ($MainSceneCode -match 'sub retryCategoryLoad\(catId\s+as\s+string\)') "MainScene suporta retry direcionado para categoria com erro"

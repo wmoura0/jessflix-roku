@@ -94,6 +94,7 @@ sub init()
     m.xtreamQueue = []
     m.isXtreamTaskBusy = false
     m.activeXtreamOp = invalid
+    m.xtreamPipelineActive = false
     m.xtreamCategoryCache = {}
     m.xtreamCategoryCacheOrder = []
 
@@ -137,6 +138,7 @@ sub init()
     ' Observadores das Tasks Assíncronas
     m.storageTask.observeField("response", "onStorageTaskResponse")
     m.xtreamTask.observeField("response", "onXtreamTaskResponse")
+    m.xtreamTask.observeField("state", "onXtreamTaskStateChanged")
     m.m3uTask.observeField("response", "onM3uTaskResponse")
     m.inputTask.observeField("receivedPayload", "onExternalInputReceived")
 
@@ -296,12 +298,12 @@ sub onStorageTaskResponse()
                 m.diagnosticOverlay.credsStatus = "ENCONTRADAS"
             end if
             m.currentAccount = {
-                isAuthenticated: true,
-                isAuthorized: true,
+                isAuthenticated: false,
+                isAuthorized: false,
                 serverUrl: SafeToString(creds.serverUrl, ""),
                 username: SafeToString(creds.username, ""),
                 password: SafeToString(creds.password, ""),
-                status: "Ativo",
+                status: "Credenciais restauradas; aguardando autenticação",
                 expirationDateFormatted: "Ativo",
                 maxConnections: 1,
                 scopeKey: SafeToString(creds.scopeKey, m.scopeKey)
@@ -315,19 +317,19 @@ sub onStorageTaskResponse()
             end if
         end if
 
-        if restoredMode = "m3u" and restoredM3uUrl <> "" then
+        if creds <> invalid and creds.hasCredentials = true then
+            m.activeSourceMode = "xtream"
+            m.pendingServerUrl = m.currentAccount.serverUrl
+            m.pendingUsername = m.currentAccount.username
+            m.pendingPassword = m.currentAccount.password
+            m.scopeKey = SafeToString(m.currentAccount.scopeKey, m.scopeKey)
+        else if restoredMode = "m3u" and restoredM3uUrl <> "" then
             m.activeSourceMode = "m3u"
             m.activeM3uUrl = restoredM3uUrl
             m.activeM3uName = restoredM3uName
             m.scopeKey = BuildM3uScopeKey(restoredM3uUrl)
             m.loginScreen.m3uUrl = restoredM3uUrl
             m.loginScreen.m3uName = restoredM3uName
-        else if (restoredMode = "xtream" or creds.hasCredentials = true) and m.currentAccount.isAuthenticated = true then
-            m.activeSourceMode = "xtream"
-            m.pendingServerUrl = m.currentAccount.serverUrl
-            m.pendingUsername = m.currentAccount.username
-            m.pendingPassword = m.currentAccount.password
-            m.scopeKey = SafeToString(m.currentAccount.scopeKey, m.scopeKey)
         else
             m.activeSourceMode = "none"
         end if
@@ -395,7 +397,7 @@ sub tryCompleteStartupTransition()
         end if
         print "[JESSFLIX_LOG][HOME_SCREEN_READY] Home aberta diretamente com fonte M3U. Iniciando sincronização em segundo plano."
         startM3uLoad(m.activeM3uName, m.activeM3uUrl)
-    else if m.activeSourceMode = "xtream" and m.currentAccount.isAuthenticated = true and m.currentAccount.serverUrl <> "" then
+    else if m.activeSourceMode = "xtream" and m.currentAccount.serverUrl <> "" then
         m.isCatalogLoading = true
         m.catalogErrorMessage = ""
         m.loginScreen.hasActiveCatalog = true
@@ -513,6 +515,7 @@ sub refreshHomeDynamicData()
     m.homeScreen.recentMovies = moviesRow
     m.homeScreen.recentSeries = seriesRow
     m.homeScreen.liveHighlights = liveRow
+    print "[JESSFLIX_LOG][HOME_STATE_PUBLISHED] source=" + m.activeSourceMode + " loading=" + m.isCatalogLoading.ToStr() + " live=" + m.liveStreams.Count().ToStr() + " vod=" + m.vodStreams.Count().ToStr() + " series=" + m.seriesList.Count().ToStr()
 end sub
 
 function nextXtreamToken() as integer
@@ -591,7 +594,7 @@ sub navigateToView(viewName as string, pushCurrent = true as boolean)
     else if viewName = "settings" then
         m.settingsScreen.accountSummary = buildSettingsStateSnapshot()
         m.settingsScreen.visible = true
-        m.settingsScreen.setFocus(true)
+        m.settingsScreen.callFunc("restoreFocus")
     else if viewName = "player" then
         m.videoPlayerScreen.scopeKey = m.scopeKey
         m.videoPlayerScreen.visible = true
@@ -689,14 +692,14 @@ end sub
 sub retryActiveCatalogLoad()
     if m.activeSourceMode = "m3u" and m.activeM3uUrl <> "" then
         startM3uLoad(m.activeM3uName, m.activeM3uUrl)
-    else if m.pendingM3uUrl <> "" then
-        startM3uLoad(m.pendingM3uName, m.pendingM3uUrl)
-    else if m.activeSourceMode = "xtream" and m.currentAccount.isAuthenticated = true and m.currentAccount.serverUrl <> "" then
+    else if m.activeSourceMode = "xtream" and m.currentAccount.serverUrl <> "" then
         m.isCatalogLoading = true
         m.catalogErrorMessage = ""
         refreshHomeDynamicData()
         refreshOpenSectionIfVisible()
         triggerXtreamRequest("auth", "all", 0, true)
+    else if m.pendingM3uUrl <> "" then
+        startM3uLoad(m.pendingM3uName, m.pendingM3uUrl)
     else
         navigateToView("settings", true)
     end if
@@ -1102,6 +1105,9 @@ end sub
 sub startM3uLoad(playlistName as string, playlistUrl as string)
     normUrl = NormalizeM3uUrl(playlistUrl)
     if normUrl = "" then return
+    m.xtreamPipelineActive = false
+    m.xtreamQueue = []
+    if m.activeXtreamOp <> invalid then m.activeXtreamOp.obsolete = true
 
     cleanName = playlistName.Trim()
     if cleanName = "" then cleanName = "Minha Lista M3U"
@@ -1128,21 +1134,24 @@ sub startXtreamAuthValidation(serverUrl as string, username as string, password 
     m.pendingUsername = SafeToString(username, "")
     m.pendingPassword = SafeToString(password, "")
     m.rememberPending = remember
+    m.xtreamPipelineActive = true
 
     m.loginScreen.isBusy = true
     m.isCatalogLoading = true
     m.catalogErrorMessage = ""
     refreshHomeDynamicData()
 
-    token = nextXtreamToken()
-    m.xtreamTask.control = "STOP"
-    m.xtreamTask.requestToken = token
-    m.xtreamTask.requestType = "auth"
-    m.xtreamTask.serverUrl = m.pendingServerUrl
-    m.xtreamTask.username = m.pendingUsername
-    m.xtreamTask.password = m.pendingPassword
-    m.xtreamTask.forceRefresh = true
-    m.xtreamTask.control = "RUN"
+    ' Invalida trabalho antigo sem interromper uma Task antes de publicar sua resposta.
+    m.activeM3uToken = nextM3uToken()
+    m.m3uTask.control = "STOP"
+    m.xtreamQueue = []
+    if m.activeXtreamOp <> invalid then m.activeXtreamOp.obsolete = true
+    m.xtreamQueue.Push({
+        reqType: "auth", catId: "all", targetId: 0, forceRefresh: true,
+        credentials: { serverUrl: m.pendingServerUrl, username: m.pendingUsername, password: m.pendingPassword },
+        remember: remember
+    })
+    processNextXtreamQueueItem()
 end sub
 
 sub onLoginActionTriggered()
@@ -1174,6 +1183,11 @@ sub onLoginActionTriggered()
 end sub
 
 sub clearAllActiveSessionState()
+    m.xtreamPipelineActive = false
+    m.xtreamQueue = []
+    if m.activeXtreamOp <> invalid then m.activeXtreamOp.obsolete = true
+    m.activeM3uToken = nextM3uToken()
+    m.m3uTask.control = "STOP"
     m.activeSourceMode = "none"
     m.activeM3uUrl = ""
     m.activeM3uName = "Minha Lista M3U"
@@ -1235,16 +1249,32 @@ sub queueXtreamRequest(reqType as string, catId = "all" as string, targetId = 0 
         forceRefresh: forceRefresh
     }
     m.xtreamQueue.Push(op)
+    if reqType = "auth" then m.xtreamPipelineActive = true
     processNextXtreamQueueItem()
 end sub
 
 sub processNextXtreamQueueItem()
     if m.isXtreamTaskBusy then return
+    ' response é publicada antes de executeXtreamRequest retornar. RUN nesse
+    ' intervalo seria ignorado pelo Roku. O observer de state retoma após DONE.
+    if UCase(m.xtreamTask.state) = "RUN" then return
     if m.xtreamQueue.Count() = 0 then
-        if m.isCatalogLoading then
+        if m.xtreamPipelineActive then
+            m.xtreamPipelineActive = false
             m.isCatalogLoading = false
+            if m.activeSourceMode = "xtream" and m.liveStreams.Count() = 0 and m.vodStreams.Count() = 0 and m.seriesList.Count() = 0 and m.catalogErrorMessage = "" then
+                m.catalogErrorMessage = "Autenticação concluída, mas nenhum item de catálogo foi recebido."
+            end if
             refreshHomeDynamicData()
             refreshOpenSectionIfVisible()
+            if m.activeView = "settings" then
+                m.settingsScreen.accountSummary = buildSettingsStateSnapshot()
+                if m.catalogErrorMessage <> "" then
+                    m.settingsScreen.statusMessage = "Sincronização encerrada com falha: " + m.catalogErrorMessage
+                else
+                    m.settingsScreen.statusMessage = "Catálogo sincronizado (" + m.liveStreams.Count().ToStr() + " canais, " + m.vodStreams.Count().ToStr() + " filmes, " + m.seriesList.Count().ToStr() + " séries)."
+                end if
+            end if
         end if
         return
     end if
@@ -1258,13 +1288,20 @@ sub processNextXtreamQueueItem()
     token = nextXtreamToken()
     m.xtreamTask.requestToken = token
     m.xtreamTask.requestType = op.reqType
-    m.xtreamTask.serverUrl = m.currentAccount.serverUrl
-    m.xtreamTask.username = m.currentAccount.username
-    m.xtreamTask.password = m.currentAccount.password
+    credentials = m.currentAccount
+    if op.credentials <> invalid then credentials = op.credentials
+    m.xtreamTask.serverUrl = credentials.serverUrl
+    m.xtreamTask.username = credentials.username
+    m.xtreamTask.password = credentials.password
     m.xtreamTask.categoryId = op.catId
     m.xtreamTask.targetId = op.targetId
     m.xtreamTask.forceRefresh = op.forceRefresh
+    print "[JESSFLIX_LOG][XTREAM_REQUEST_DISPATCHED] requestId=" + token.ToStr() + " type=" + op.reqType
     m.xtreamTask.control = "RUN"
+end sub
+
+sub onXtreamTaskStateChanged()
+    processNextXtreamQueueItem()
 end sub
 
 sub triggerXtreamRequest(reqType as string, catId = "all" as string, targetId = 0 as integer, forceRefresh = false as boolean)
@@ -1278,8 +1315,8 @@ sub onXtreamTaskResponse()
     ' 1. Validação estrita de token ANTES de alterar qualquer estado ou semáforo
     respToken = 0
     if resp.requestToken <> invalid then respToken = SafeToInt(resp.requestToken, 0)
-    if respToken <> 0 and respToken <> m.activeXtreamToken then
-        print "[JESSFLIX_LOG][TOKEN_MISMATCH_IGNORED] Resposta obsoleta ignorada. Token=" + respToken.ToStr() + " vs Ativo=" + m.activeXtreamToken.ToStr()
+    if respToken = 0 or respToken <> m.activeXtreamToken or m.activeXtreamOp = invalid then
+        print "[JESSFLIX_LOG][REQUEST_MISMATCH_IGNORED] requestId=" + respToken.ToStr() + " activeRequestId=" + m.activeXtreamToken.ToStr()
         return
     end if
 
@@ -1287,8 +1324,13 @@ sub onXtreamTaskResponse()
     m.isXtreamTaskBusy = false
     activeOp = m.activeXtreamOp
     m.activeXtreamOp = invalid
+    if activeOp.obsolete = true then
+        processNextXtreamQueueItem()
+        return
+    end if
 
     reqType = SafeToString(resp.requestType, "auth")
+    print "[JESSFLIX_LOG][XTREAM_RESPONSE_ACCEPTED] requestId=" + respToken.ToStr() + " type=" + reqType + " success=" + (resp.isSuccess = true).ToStr()
     httpCode = SafeToInt(resp.httpCode, 200)
     m.lastHttpStatus = "HTTP " + httpCode.ToStr() + " (" + reqType + ")"
     m.loginScreen.isBusy = false
@@ -1305,14 +1347,14 @@ sub onXtreamTaskResponse()
     end if
 
     if resp.isSuccess <> true then
-        errMsg = SafeToString(resp.message, "Falha de comunicação com o servidor Xtream.")
+        errMsg = SanitizeErrorMessage(SafeToString(resp.message, "Falha de comunicação com o servidor Xtream."))
         print "[JESSFLIX_LOG][" + UCase(reqType) + "_ERROR] HTTP " + httpCode.ToStr() + " - " + errMsg
         if m.diagnosticOverlay <> invalid then
             if reqType = "auth" then m.diagnosticOverlay.authStatus = "FALHA"
             m.diagnosticOverlay.lastEventText = "Falha em " + reqType + ": " + errMsg
         end if
 
-        respCatId = SafeToString(resp.categoryId, "")
+        respCatId = SafeToString(resp.categoryId, activeOp.catId)
         if respCatId <> "" and respCatId <> "all" and m.activeView = "section" then
             m.sectionScreen.categoryContent = {
                 categoryId: respCatId,
@@ -1326,13 +1368,9 @@ sub onXtreamTaskResponse()
             ' Se auth falhou, atualiza mensagem de erro
             if reqType = "auth" then
                 m.catalogErrorMessage = errMsg
-            else if not hasUsableCatalogOrSource() or (m.liveStreams.Count() = 0 and m.vodStreams.Count() = 0 and m.seriesList.Count() = 0) then
+            else if reqType <> "vod_info" and reqType <> "series_info" and reqType <> "short_epg" then
                 m.catalogErrorMessage = errMsg
             end if
-        end if
-
-        if m.xtreamQueue.Count() = 0 then
-            m.isCatalogLoading = false
         end if
 
         refreshHomeDynamicData()
@@ -1365,7 +1403,7 @@ sub onXtreamTaskResponse()
             if usr = "" then usr = m.pendingUsername.Trim()
 
             pwd = m.currentAccount.password
-            if pwd = "" then pwd = m.pendingPassword.Trim()
+            if activeOp.credentials <> invalid then pwd = activeOp.credentials.password
 
             m.scopeKey = BuildAccountScopeKey(srvUrl, usr)
             acc.scopeKey = m.scopeKey
@@ -1378,17 +1416,20 @@ sub onXtreamTaskResponse()
 
             m.loginScreen.hasActiveCatalog = true
             m.loginScreen.statusIsError = false
-            m.loginScreen.statusMessage = "Autenticado com sucesso! Conta: " + usr + " • Sincronizando catálogo..."
+            m.loginScreen.statusMessage = "Autenticado com sucesso! Sincronizando catálogo..."
             refreshHomeDynamicData()
 
-            dispatchStorageAction({
-                op: "save_credentials",
-                scopeKey: m.scopeKey,
-                serverUrl: srvUrl,
-                username: usr,
-                password: pwd,
-                remember: m.rememberPending
-            })
+            ' A sincronização de uma conta restaurada não regrava credenciais.
+            if activeOp.credentials <> invalid then
+                dispatchStorageAction({
+                    op: "save_credentials",
+                    scopeKey: m.scopeKey,
+                    serverUrl: srvUrl,
+                    username: usr,
+                    password: pwd,
+                    remember: activeOp.remember
+                })
+            end if
 
             if m.activeView = "login" then
                 m.navStack = []
@@ -1520,30 +1561,18 @@ sub onXtreamTaskResponse()
         else
             m.seriesList = serItems
             print "[JESSFLIX_LOG][SERIES_LIST_SUCCESS] HTTP " + httpCode.ToStr() + " - " + m.seriesList.Count().ToStr() + " séries armazenadas"
-            m.isCatalogLoading = false
-            m.catalogErrorMessage = ""
-            print "[JESSFLIX_LOG][CATALOG_STATE_UPDATED] Catálogo sincronizado: " + m.liveStreams.Count().ToStr() + " canais, " + m.vodStreams.Count().ToStr() + " filmes, " + m.seriesList.Count().ToStr() + " séries"
-            print "[JESSFLIX_LOG][HOME_CATALOG_RECEIVED] Entregue para os trilhos da HomeScreen com sucesso"
             if m.diagnosticOverlay <> invalid then
                 m.diagnosticOverlay.seriesStatus = "OK"
                 m.diagnosticOverlay.countsSummary = "Live: " + m.liveStreams.Count().ToStr() + " | Filmes: " + m.vodStreams.Count().ToStr() + " | Séries: " + m.seriesList.Count().ToStr()
-                m.diagnosticOverlay.lastEventText = "Sincronização de catálogo concluída!"
+                m.diagnosticOverlay.lastEventText = "Resposta de séries recebida; atualizando Home."
             end if
             refreshHomeDynamicData()
             refreshOpenSectionIfVisible()
-            if m.activeView = "settings" then
-                m.settingsScreen.accountSummary = buildSettingsStateSnapshot()
-                m.settingsScreen.statusMessage = "Catálogo sincronizado (" + m.liveStreams.Count().ToStr() + " canais, " + m.vodStreams.Count().ToStr() + " filmes, " + m.seriesList.Count().ToStr() + " séries)!"
-            end if
         end if
     else if reqType = "vod_info" and resp.vodInfo <> invalid and m.activeView = "detail" then
         m.detailScreen.detailedInfo = resp.vodInfo
     else if reqType = "series_info" and resp.seriesInfo <> invalid and m.activeView = "detail" then
         m.detailScreen.detailedInfo = resp.seriesInfo
-    end if
-
-    if m.xtreamQueue.Count() = 0 then
-        m.isCatalogLoading = false
     end if
 
     processNextXtreamQueueItem()
@@ -1872,7 +1901,7 @@ sub onSettingsActionTriggered()
         if m.activeSourceMode = "m3u" and m.activeM3uUrl <> "" then
             m.settingsScreen.statusMessage = "Baixando e atualizando lista M3U '" + m.activeM3uName + "'..."
             startM3uLoad(m.activeM3uName, m.activeM3uUrl)
-        else if m.activeSourceMode = "xtream" and m.currentAccount.isAuthenticated = true and m.currentAccount.serverUrl <> "" then
+        else if m.activeSourceMode = "xtream" and m.currentAccount.serverUrl <> "" then
             dispatchStorageAction({ op: "clear_temp_cache" })
             m.isCatalogLoading = true
             m.catalogErrorMessage = ""

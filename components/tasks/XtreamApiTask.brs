@@ -86,7 +86,7 @@ sub executeXtreamRequest()
     httpResult = PerformHttpGetWithRedirects(url, timeoutMs)
 
     if not httpResult.isOk then
-        print "[JESSFLIX_LOG][" + UCase(reqType) + "_ERROR] HTTP " + httpResult.httpCode.ToStr() + " - " + httpResult.errorMessage
+        print "[JESSFLIX_LOG][" + UCase(reqType) + "_ERROR] HTTP " + httpResult.httpCode.ToStr() + " - " + SanitizeErrorMessage(httpResult.errorMessage)
         m.top.response = {
             requestToken: token,
             requestType: reqType,
@@ -130,7 +130,19 @@ sub executeXtreamRequest()
         return
     end if
 
-    print "[JESSFLIX_LOG][" + UCase(reqType) + "_SUCCESS] Dados recebidos com sucesso"
+    ' Um objeto JSON de erro com HTTP 200 não é uma lista de catálogo válida.
+    isCatalogRequest = (reqType = "live_categories" or reqType = "vod_categories" or reqType = "series_categories" or reqType = "live_streams" or reqType = "vod_streams" or reqType = "series_list")
+    if isCatalogRequest and type(json) <> "roArray" then
+        m.top.response = {
+            requestToken: token, requestType: reqType, categoryId: catId,
+            isSuccess: false, errorStatus: "incompatible_response",
+            httpCode: httpResult.httpCode,
+            message: "A API retornou JSON, mas não uma lista de catálogo."
+        }
+        return
+    end if
+
+    print "[JESSFLIX_LOG][XTREAM_PAYLOAD_PARSED] requestId=" + token.ToStr() + " type=" + reqType
 
     ' 1. Tratamento de Autenticação
     if reqType = "auth" then
@@ -152,7 +164,7 @@ sub executeXtreamRequest()
                 requestType: reqType,
                 isSuccess: false,
                 errorStatus: "invalid_credentials",
-                message: "Credenciais inválidas ou conta com status '" + account.status + "'."
+                message: "Credenciais inválidas ou conta não autorizada."
             }
             return
         end if

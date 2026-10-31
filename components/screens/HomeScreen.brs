@@ -128,6 +128,9 @@ sub updateHeaderCounters()
     liveCount = SafeToInt(info.liveCount, 0)
     vodCount = SafeToInt(info.vodCount, 0)
     seriesCount = SafeToInt(info.seriesCount, 0)
+    if m.sourceMode = "xtream" then
+        print "[JESSFLIX_LOG][HOME_ACCOUNT_STATE_RECEIVED] loading=" + m.isLoadingCatalog.ToStr() + " live=" + liveCount.ToStr() + " vod=" + vodCount.ToStr() + " series=" + seriesCount.ToStr()
+    end if
 
     if m.sourceMode = "m3u" then
         plName = SafeToString(info.playlistName, "Minha Lista")
