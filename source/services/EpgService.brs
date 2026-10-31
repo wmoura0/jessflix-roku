@@ -1,0 +1,104 @@
+' short_epg is optional. Missing/invalid times never produce invented schedules.
+function DecodeEpgText(value as dynamic) as string
+    text = SafeToString(value, "")
+    if text = "" then return ""
+    if Len(text) mod 4 <> 0 then return text
+    if not CreateObject("roRegex", "^[A-Za-z0-9+/]+={0,2}$", "").IsMatch(text) then return text
+    bytes = CreateObject("roByteArray")
+    bytes.FromBase64String(text)
+    if not EpgValidUtf8(bytes) then return text
+    decoded = bytes.ToAsciiString()
+    if decoded = "" then return text
+    for i = 0 to bytes.Count() - 1
+        if bytes[i] < 32 and bytes[i] <> 10 and bytes[i] <> 13 then return text
+    end for
+    return decoded
+end function
+
+' Some providers send plain words that also match the base64 alphabet ("News").
+' Reject binary/invalid UTF-8 rather than replacing a readable title with garbage.
+function EpgValidUtf8(bytes as object) as boolean
+    i = 0
+    while i < bytes.Count()
+        first = bytes[i]
+        extra = 0
+        if first >= 194 and first <= 223 then
+            extra = 1
+        else if first >= 224 and first <= 239 then
+            extra = 2
+        else if first >= 240 and first <= 244 then
+            extra = 3
+        else if first >= 128 then
+            return false
+        end if
+        if i + extra >= bytes.Count() then return false
+        for j = 1 to extra
+            if bytes[i + j] < 128 or bytes[i + j] > 191 then return false
+        end for
+        if extra > 0 then
+            second = bytes[i + 1]
+            if first = 224 and second < 160 then return false
+            if first = 237 and second >= 160 then return false
+            if first = 240 and second < 144 then return false
+            if first = 244 and second >= 144 then return false
+        end if
+        i = i + extra + 1
+    end while
+    return true
+end function
+
+function ParseShortEpg(json as object) as object
+    result = []
+    if type(json) <> "roAssociativeArray" then return result
+    if type(json.epg_listings) <> "roArray" then return result
+    for each entry in json.epg_listings
+        if type(entry) = "roAssociativeArray" then
+            result.Push({
+                title: DecodeEpgText(entry.title),
+                start: SafeToInt(entry.start_timestamp, 0),
+                finish: SafeToInt(entry.stop_timestamp, SafeToInt(entry.end_timestamp, 0))
+            })
+        end if
+    end for
+    return result
+end function
+
+function EpgWindow(startTime as integer, endTime as integer) as string
+    if startTime <= 0 or endTime <= startTime then return "Horário indisponível"
+    startDate = CreateObject("roDateTime")
+    endDate = CreateObject("roDateTime")
+    startDate.FromSeconds(startTime)
+    endDate.FromSeconds(endTime)
+    startDate.ToLocalTime()
+    endDate.ToLocalTime()
+    return EpgHourMinute(startDate) + " – " + EpgHourMinute(endDate)
+end function
+
+function EpgPresentation(entries as object, nowSeconds as integer) as object
+    current = invalid
+    upcoming = invalid
+    for each entry in entries
+        if entry.start > 0 and entry.finish > entry.start then
+            if entry.start <= nowSeconds and entry.finish > nowSeconds then current = entry
+            if entry.start > nowSeconds then
+                if upcoming = invalid then
+                    upcoming = entry
+                else if entry.start < upcoming.start then
+                    upcoming = entry
+                end if
+            end if
+        end if
+    end for
+    result = {currentTitle: "Programação não informada", nextTitle: "Próximo programa indisponível", timeText: "Horário indisponível", progress: -1.0}
+    if current <> invalid then
+        result.currentTitle = current.title
+        result.timeText = EpgWindow(current.start, current.finish)
+        result.progress = (nowSeconds - current.start) / (current.finish - current.start)
+    end if
+    if upcoming <> invalid then result.nextTitle = upcoming.title + " • " + EpgWindow(upcoming.start, upcoming.finish)
+    return result
+end function
+
+function EpgHourMinute(date as object) as string
+    return Right("0" + date.GetHours().ToStr(), 2) + ":" + Right("0" + date.GetMinutes().ToStr(), 2)
+end function

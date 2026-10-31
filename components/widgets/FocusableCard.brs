@@ -41,7 +41,7 @@ end sub
 
 function hasDisplayableIcon() as boolean
     if m.top.isHero then return false
-    if m.top.cardHeight < 104 or m.top.cardWidth < 380 then return false
+    if m.top.cardHeight < 76 or m.top.cardWidth < 380 then return false
     u = m.top.iconUri
     if u = invalid or u = "" then return false
     lu = LCase(u.Trim())
@@ -237,7 +237,7 @@ sub onFocusVisualChanged()
     if focused then
         m.glowRect.visible = true
         m.borderRect.color = "0x00E5FFFF"
-        m.surfaceRect.color = "0x172E49FF"
+        m.surfaceRect.color = "0x1A2633FF"
         m.accentStripe.color = "0x00E5FFFF"
         m.glyphBox.color = "0x00E5FF30"
         m.glyphLabel.color = "0x00E5FFFF"
@@ -250,13 +250,13 @@ sub onFocusVisualChanged()
         m.accentStripe.height = h - 8
     else
         m.glowRect.visible = false
-        m.borderRect.color = "0x26394FFF"
-        m.surfaceRect.color = "0x1E2C42FF"
+        m.borderRect.color = "0x171D27FF"
+        m.surfaceRect.color = "0x10151EFF"
         m.accentStripe.color = m.top.accentColor
         m.glyphBox.color = "0x3EA6FF22"
         m.glyphLabel.color = m.top.accentColor
         m.titleLabel.color = "0xF5F8FCFF"
-        m.subtitleLabel.color = "0x8DAEC4FF"
+        m.subtitleLabel.color = "0xA0A9B7FF"
         m.surfaceRect.translation = [2, 2]
         m.surfaceRect.width = w - 4
         m.surfaceRect.height = h - 4

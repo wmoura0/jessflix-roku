@@ -7,6 +7,7 @@
      ========================================================================== -->
 <component name="HomeScreen" extends="Group">
     <interface>
+        <function name="restoreFocus" />
         <field id="selectedAction" type="assocarray" alwaysNotify="true" />
         <field id="favoriteAction" type="assocarray" alwaysNotify="true" />
         <field id="accountInfo" type="assocarray" onChange="onHomeDataChanged" />
@@ -27,7 +28,7 @@
         <Group id="homeFocusCatcher" focusable="true" />
 
         <!-- Fundo contínuo escuro e elegante (#070F18) -->
-        <Rectangle width="1920" height="1080" color="0x070F18FF" />
+        <Rectangle width="1920" height="1080" color="0x080A0FFF" />
 
         <!-- Cabeçalho Superior Fixo Integrado -->
         <HeaderBar id="headerBar" translation="[0, 0]" />
@@ -93,7 +94,7 @@
                             width="760"
                             height="28"
                             font="font:SmallSystemFont"
-                            color="0x8DAEC4FF"
+                            color="0xA0A9B7FF"
                             text="Sua TV ao vivo, Filmes e Séries em um só lugar" />
 
                         <Label
@@ -117,7 +118,7 @@
                                 horizAlign="center"
                                 vertAlign="center"
                                 font="font:SmallBoldSystemFont"
-                                color="0x070F18FF"
+                                color="0x080A0FFF"
                                 text="▶ Assistir Agora" />
                         </Group>
 
@@ -132,7 +133,7 @@
                                 horizAlign="center"
                                 vertAlign="center"
                                 font="font:SmallBoldSystemFont"
-                                color="0x070F18FF"
+                                color="0x080A0FFF"
                                 text="★ Minha Lista" />
                         </Group>
                     </Group>
@@ -154,7 +155,7 @@
                         height="24"
                         horizAlign="right"
                         font="font:SmallestSystemFont"
-                        color="0x8DAEC4FF"
+                        color="0xA0A9B7FF"
                         text="" />
                     <FocusableCard id="cwCard0" translation="[0, 42]" cardWidth="426" cardHeight="150" visible="false" />
                     <FocusableCard id="cwCard1" translation="[450, 42]" cardWidth="426" cardHeight="150" visible="false" />
@@ -189,7 +190,7 @@
                         height="32"
                         font="font:SmallBoldSystemFont"
                         color="0xF5F8FCFF"
-                        text="Filmes Adicionados Recentemente" />
+                        text="Filmes — Lançamentos" />
                     <PosterItemCard id="movCard0" translation="[0, 42]" cardWidth="276" cardHeight="390" visible="false" />
                     <PosterItemCard id="movCard1" translation="[300, 42]" cardWidth="276" cardHeight="390" visible="false" />
                     <PosterItemCard id="movCard2" translation="[600, 42]" cardWidth="276" cardHeight="390" visible="false" />
@@ -207,7 +208,7 @@
                         height="32"
                         font="font:SmallBoldSystemFont"
                         color="0xF5F8FCFF"
-                        text="Séries em Destaque" />
+                        text="Séries — Lançamentos" />
                     <PosterItemCard id="serCard0" translation="[0, 42]" cardWidth="276" cardHeight="390" visible="false" />
                     <PosterItemCard id="serCard1" translation="[300, 42]" cardWidth="276" cardHeight="390" visible="false" />
                     <PosterItemCard id="serCard2" translation="[600, 42]" cardWidth="276" cardHeight="390" visible="false" />

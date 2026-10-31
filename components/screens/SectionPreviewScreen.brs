@@ -1,9 +1,17 @@
 ' =============================================================================
 ' SectionPreviewScreen.brs — Navegação D-Pad estilo JessFlix Fire TV
-' - Grade 4x2 de pôsteres verticais (8 itens/página) para Filmes, Séries e Favoritos
-' - Grade 2x4 de canais com logo (8 itens/página) para TV ao vivo e Minha Lista
+' - Quatro pôsteres verticais por página para Filmes, Séries e Favoritos
+' - Lista vertical de oito canais por página; Minha Lista separada por tipo
 ' =============================================================================
 sub init()
+    m.liveFocusedItem = invalid
+    m.liveEpgEntries = []
+    m.liveDebounce = m.top.findNode("liveDebounce")
+    m.epgRefresh = m.top.findNode("epgRefresh")
+    m.livePreviewGroup = m.top.findNode("livePreviewGroup")
+    m.liveDebounce.observeField("fire", "onLiveDebounceFired")
+    m.epgRefresh.observeField("fire", "onEpgRefreshFired")
+    m.top.observeField("visible", "onSectionVisibilityChanged")
     m.sectionFocusCatcher = m.top.findNode("sectionFocusCatcher")
     m.sectionTitleLabel = m.top.findNode("sectionTitleLabel")
     m.sectionSubtitleLabel = m.top.findNode("sectionSubtitleLabel")
@@ -74,6 +82,7 @@ sub init()
     m.filteredItems = []
     m.visibleItems = []
     m.favoriteItems = []
+    m.sectionScope = ""
     m.currentSectionKey = "live"
     m.isLoadingCatalog = false
     m.catalogError = ""
@@ -88,6 +97,9 @@ sub onTopFocusChanged()
 end sub
 
 function isPosterModeSection() as boolean
+    if m.currentSectionKey = "favorites" and m.filteredItems.Count() > 0 then
+        if NormalizeMediaTypeKey(SafeToString(m.filteredItems[0].itemType, "live")) = "live" then return false
+    end if
     if m.currentSectionKey = "movies" or m.currentSectionKey = "series" or m.currentSectionKey = "favorites" then
         if m.filteredItems.Count() > 0 then
             firstType = SafeToString(m.filteredItems[0].itemType, "")
@@ -104,11 +116,28 @@ sub syncGridModeDimensions()
     m.usePosterGrid = isPosterModeSection()
     if m.usePosterGrid then
         m.gridColsCount = 4
-        m.gridRowsCount = 2
+        m.gridRowsCount = 1
     else
         m.gridColsCount = 2
         m.gridRowsCount = 4
     end if
+    isLive = (m.currentSectionKey = "live")
+    if isLive then
+        m.gridColsCount = 1
+        m.gridRowsCount = 8
+    end if
+    m.livePreviewGroup.visible = isLive
+    for i = 0 to 7
+        if isLive then
+            m.itemSlots[i].translation = [0, 44 + i * 82]
+            m.itemSlots[i].cardWidth = 620
+            m.itemSlots[i].cardHeight = 76
+        else
+            m.itemSlots[i].translation = [(i mod 2) * 716, 44 + Int(i / 2) * 164]
+            m.itemSlots[i].cardWidth = 684
+            m.itemSlots[i].cardHeight = 148
+        end if
+    end for
     m.posterGridContainer.visible = m.usePosterGrid
     m.channelGridContainer.visible = (not m.usePosterGrid)
 end sub
@@ -157,7 +186,7 @@ sub clampGridFocusAfterChange()
         return
     end if
 
-    pageSize = 8
+    pageSize = m.gridColsCount * m.gridRowsCount
     totalPages = Int((totalFiltered + pageSize - 1) / pageSize)
     if m.itemPage >= totalPages then m.itemPage = totalPages - 1
     if m.itemPage < 0 then m.itemPage = 0
@@ -209,6 +238,9 @@ sub onSectionDataChanged()
     if data = invalid then return
 
     secKey = SafeToString(data.section, "live")
+    preservePosition = (m.currentSectionKey = secKey and m.sectionScope = SafeToString(data.scopeKey, ""))
+    previousCatId = SafeToString(m.activeFilterCatObj.id, "all")
+    m.sectionScope = SafeToString(data.scopeKey, "")
     m.currentSectionKey = secKey
     m.isLoadingCatalog = (data.isLoading = true)
     m.catalogError = SafeToString(data.errorMessage, "")
@@ -256,23 +288,29 @@ sub onSectionDataChanged()
         })
     end if
 
-    m.filteredItems = m.allItems
-    m.catIndex = 0
-    m.catOffset = 0
+    if not preservePosition then
+        m.catIndex = 0
+        m.catOffset = 0
+        m.itemPage = 0
+        m.gridRow = 0
+        m.gridCol = 0
+        m.focusZone = "sidebar"
+        if m.allItems.Count() > 0 then m.focusZone = "grid"
+    end if
     if m.allCategories.Count() > 0 then
         m.activeFilterCatObj = m.allCategories[0]
+        if preservePosition then
+            for i = 0 to m.allCategories.Count() - 1
+                if m.allCategories[i].id = previousCatId then
+                    m.catIndex = i
+                    m.activeFilterCatObj = m.allCategories[i]
+                end if
+            end for
+        end if
     end if
-    m.itemPage = 0
-    m.gridRow = 0
-    m.gridCol = 0
+    recomputeFilteredItems(false)
     syncGridModeDimensions()
-    m.itemsHeaderLabel.text = "Itens disponíveis (" + m.filteredItems.Count().ToStr() + ")"
-
-    if m.allItems.Count() > 0 then
-        m.focusZone = "grid"
-    else
-        m.focusZone = "sidebar"
-    end if
+    clampGridFocusAfterChange()
 
     renderSidebar()
     renderGrid()
@@ -318,7 +356,7 @@ sub onCategoryContentChanged()
 
     items = []
     if content.items <> invalid and type(content.items) = "roArray" then
-        items = content.items
+        items = CatalogVisibleItems(content.items, m.allCategories)
     end if
 
     m.filteredItems = items
@@ -326,12 +364,7 @@ sub onCategoryContentChanged()
     m.gridRow = 0
     m.gridCol = 0
 
-    if content.isTruncated = true then
-        tot = SafeToInt(content.totalCount, items.Count())
-        m.itemsHeaderLabel.text = catName + " (exibindo 200 de " + tot.ToStr() + " itens - limite de memória)"
-    else
-        m.itemsHeaderLabel.text = catName + " (" + items.Count().ToStr() + " itens disponíveis)"
-    end if
+    m.itemsHeaderLabel.text = catName + " (" + items.Count().ToStr() + " itens disponíveis)"
 
     if m.filteredItems.Count() > 0 then
         m.focusZone = "grid"
@@ -374,7 +407,7 @@ end sub
 sub renderGrid()
     syncGridModeDimensions()
     totalItems = m.filteredItems.Count()
-    pageSize = 8
+    pageSize = m.gridColsCount * m.gridRowsCount
     totalPages = Int((totalItems + pageSize - 1) / pageSize)
     if totalPages < 1 then totalPages = 1
     if m.itemPage >= totalPages then m.itemPage = totalPages - 1
@@ -389,7 +422,7 @@ sub renderGrid()
         cSlot = m.itemSlots[i]
         idx = startIndex + i
 
-        if idx < totalItems then
+        if i < pageSize and idx < totalItems then
             it = m.filteredItems[idx]
             m.visibleItems.Push(it)
 
@@ -413,6 +446,7 @@ sub renderGrid()
             if m.usePosterGrid then
                 pSlot.visible = true
                 cSlot.visible = false
+                cSlot.iconUri = ""
                 pSlot.titleText = itemTitle
                 pSlot.iconUri = itemIcon
                 pSlot.metaText = SafeToString(it.groupTitle, itemSub)
@@ -425,9 +459,11 @@ sub renderGrid()
             else
                 cSlot.visible = true
                 pSlot.visible = false
+                pSlot.iconUri = ""
                 cSlot.titleText = itemTitle
                 cSlot.iconUri = itemIcon
                 cSlot.subtitleText = itemSub
+                if m.currentSectionKey = "live" then cSlot.subtitleText = ""
                 if isFav then
                     cSlot.badgeText = "★ " + baseBadge
                     cSlot.accentColor = "0x00E676FF"
@@ -438,7 +474,9 @@ sub renderGrid()
             end if
         else
             pSlot.visible = false
+            pSlot.iconUri = ""
             cSlot.visible = false
+            cSlot.iconUri = ""
         end if
     end for
 
@@ -471,7 +509,7 @@ sub recomputeFilteredItems(resetPagination = true as boolean)
     lowerName = LCase(catName)
     lowerId = LCase(catId)
 
-    if lowerId = "all" or Instr(1, lowerName, "todos") > 0 or Instr(1, lowerName, "todas") > 0 or (m.currentSectionKey = "playlists" and lowerId = "all") then
+    if lowerId = "all" then
         m.filteredItems = m.allItems
     else if lowerId = "favorites" or (m.currentSectionKey <> "favorites" and Instr(1, lowerName, "favorito") > 0) then
         favFiltered = []
@@ -540,8 +578,8 @@ sub updateVisualFocus()
         m.backPillBg.color = "0x18314CFF"
         m.backPillLabel.color = "0xFFFFFFFF"
     else
-        m.backPillBorder.color = "0x26394FFF"
-        m.backPillBg.color = "0x1E2C42FF"
+        m.backPillBorder.color = "0x171D27FF"
+        m.backPillBg.color = "0x10151EFF"
         m.backPillLabel.color = "0xF5F8FCFF"
     end if
 
@@ -550,8 +588,8 @@ sub updateVisualFocus()
         m.searchPillBg.color = "0x18314CFF"
         m.searchPillLabel.color = "0xFFFFFFFF"
     else
-        m.searchPillBorder.color = "0x26394FFF"
-        m.searchPillBg.color = "0x1E2C42FF"
+        m.searchPillBorder.color = "0x171D27FF"
+        m.searchPillBg.color = "0x10151EFF"
         m.searchPillLabel.color = "0x00E5FFFF"
     end if
 
@@ -568,6 +606,7 @@ sub updateVisualFocus()
 
         if isFoc then
             it = m.visibleItems[i]
+            if m.currentSectionKey = "live" then scheduleLiveSelection(it)
             tStr = SafeToString(it.title, "Sem título")
             bStr = SafeToString(it.badge, "")
             if bStr <> "" then
@@ -670,7 +709,7 @@ function onKeyEvent(key as string, press as boolean) as boolean
     else if m.focusZone = "grid" then
         visCount = m.visibleItems.Count()
         totalItems = m.filteredItems.Count()
-        pageSize = 8
+        pageSize = m.gridColsCount * m.gridRowsCount
         totalPages = Int((totalItems + pageSize - 1) / pageSize)
         if totalPages < 1 then totalPages = 1
 
@@ -761,3 +800,77 @@ function onKeyEvent(key as string, press as boolean) as boolean
 
     return false
 end function
+
+sub restoreFocus()
+    m.sectionFocusCatcher.setFocus(true)
+    if m.currentSectionKey = "live" and m.liveFocusedItem <> invalid then
+        m.liveDebounce.control = "start"
+        m.epgRefresh.control = "start"
+    end if
+end sub
+
+sub suspendPreview()
+    m.liveDebounce.control = "stop"
+    m.epgRefresh.control = "stop"
+end sub
+
+sub onSectionVisibilityChanged()
+    if not m.top.visible then suspendPreview()
+end sub
+
+sub scheduleLiveSelection(item as object)
+    nextId = SafeToString(item.id, "")
+    if nextId = m.top.focusedLiveId then return
+    m.liveFocusedItem = item
+    m.top.focusedLiveId = nextId
+    m.liveEpgEntries = []
+    renderLiveEpg()
+    m.top.findNode("previewStateLabel").text = "Selecionando canal..."
+    m.liveDebounce.control = "stop"
+    if m.top.visible then
+        m.liveDebounce.control = "start"
+        m.epgRefresh.control = "start"
+    end if
+end sub
+
+sub onLiveDebounceFired()
+    if m.top.visible and m.currentSectionKey = "live" and m.liveFocusedItem <> invalid then
+        m.top.liveFocusRequest = {item: m.liveFocusedItem, refreshOnly: false}
+    end if
+end sub
+
+sub onEpgRefreshFired()
+    renderLiveEpg()
+    if m.top.visible and m.currentSectionKey = "live" and m.liveFocusedItem <> invalid then
+        m.top.liveFocusRequest = {item: m.liveFocusedItem, refreshOnly: true}
+    end if
+end sub
+
+sub onEpgDataChanged()
+    data = m.top.epgData
+    if data = invalid then return
+    if SafeToString(data.id, "") <> m.top.focusedLiveId then return
+    m.liveEpgEntries = []
+    if data.epg <> invalid then m.liveEpgEntries = data.epg
+    renderLiveEpg()
+end sub
+
+sub renderLiveEpg()
+    display = EpgPresentation(m.liveEpgEntries, CreateObject("roDateTime").AsSeconds())
+    m.top.findNode("epgCurrentLabel").text = display.currentTitle
+    m.top.findNode("epgTimeLabel").text = display.timeText
+    m.top.findNode("epgNextLabel").text = display.nextTitle
+    m.top.findNode("epgTrack").visible = (display.progress >= 0)
+    m.top.findNode("epgProgress").visible = (display.progress >= 0)
+    if display.progress >= 0 then m.top.findNode("epgProgress").width = 720 * display.progress
+end sub
+
+sub onPreviewStatusChanged()
+    data = m.top.previewStatus
+    if data = invalid then return
+    if SafeToString(data.id, "") <> m.top.focusedLiveId then return
+    labels = {playing: "AO VIVO • OK para tela cheia", buffering: "Carregando prévia...", error: "Prévia indisponível • OK para tentar em tela cheia", stopped: "Prévia encerrada"}
+    label = "Preparando prévia..."
+    if labels.DoesExist(data.state) then label = labels[data.state]
+    m.top.findNode("previewStateLabel").text = label
+end sub

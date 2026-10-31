@@ -54,7 +54,7 @@
             loadDisplayMode="scaleToFit" />
 
         <!-- Badge de Tipo (FILME / SÉRIE / AO VIVO) em pílula translúcida -->
-        <Rectangle id="badgeRect" translation="[12, 12]" width="84" height="24" color="0x070F18CC">
+        <Rectangle id="badgeRect" translation="[12, 12]" width="84" height="24" color="0x080A0FCC">
             <Label
                 id="badgeLabel"
                 width="84"
@@ -67,7 +67,7 @@
         </Rectangle>
 
         <!-- Pílula de Avaliação ★ -->
-        <Rectangle id="ratingBg" translation="[180, 12]" width="84" height="24" color="0x070F18CC" visible="false">
+        <Rectangle id="ratingBg" translation="[180, 12]" width="84" height="24" color="0x080A0FCC" visible="false">
             <Label
                 id="ratingLabel"
                 width="84"
@@ -98,7 +98,7 @@
             height="24"
             vertAlign="center"
             font="font:SmallestSystemFont"
-            color="0x8DAEC4FF"
+            color="0xA0A9B7FF"
             text="" />
 
         <!-- Moldura externa de foco ciano vibrante com brilho suave (visível somente quando focado) -->

@@ -49,7 +49,7 @@ sub onDataChanged()
         if m.top.credsStatus = "ENCONTRADAS" then
             m.lblCreds.color = "0x00E676FF"
         else if m.top.credsStatus = "AUSENTES" then
-            m.lblCreds.color = "0x8DAEC4FF"
+            m.lblCreds.color = "0xA0A9B7FF"
         else
             m.lblCreds.color = "0xFFB300FF"
         end if
@@ -107,9 +107,9 @@ sub updateButtonFocus()
         m.bgBtn0.color = "0x18314CFF"
         m.lblBtn0.color = "0xFFFFFFFF"
     else
-        m.borderBtn0.color = "0x26394FFF"
+        m.borderBtn0.color = "0x171D27FF"
         m.bgBtn0.color = "0x111E2EFF"
-        m.lblBtn0.color = "0x8DAEC4FF"
+        m.lblBtn0.color = "0xA0A9B7FF"
     end if
 
     ' Botão 1: Configurações
@@ -118,9 +118,9 @@ sub updateButtonFocus()
         m.bgBtn1.color = "0x18314CFF"
         m.lblBtn1.color = "0xFFFFFFFF"
     else
-        m.borderBtn1.color = "0x26394FFF"
+        m.borderBtn1.color = "0x171D27FF"
         m.bgBtn1.color = "0x111E2EFF"
-        m.lblBtn1.color = "0x8DAEC4FF"
+        m.lblBtn1.color = "0xA0A9B7FF"
     end if
 
     ' Botão 2: Fechar Painel
@@ -129,9 +129,9 @@ sub updateButtonFocus()
         m.bgBtn2.color = "0x18314CFF"
         m.lblBtn2.color = "0xFFFFFFFF"
     else
-        m.borderBtn2.color = "0x26394FFF"
+        m.borderBtn2.color = "0x171D27FF"
         m.bgBtn2.color = "0x111E2EFF"
-        m.lblBtn2.color = "0x8DAEC4FF"
+        m.lblBtn2.color = "0xA0A9B7FF"
     end if
 end sub
 

@@ -23,10 +23,10 @@
         <Group id="settingsFocusCatcher" focusable="true" />
 
         <!-- Fundo escuro oficial JessFlix (#070F18) -->
-        <Rectangle width="1920" height="1080" color="0x070F18FF" />
+        <Rectangle width="1920" height="1080" color="0x080A0FFF" />
 
         <!-- Barra Superior -->
-        <Rectangle width="1920" height="104" color="0x09131FFF" />
+        <Rectangle width="1920" height="104" color="0x0B0F16FF" />
         <Rectangle translation="[0, 103]" width="1920" height="2" color="0x1B2838FF" />
 
         <FocusableCard
@@ -120,7 +120,7 @@
 
         <!-- Coluna Direita: Painel de Diagnóstico e Status (X=656, Y=136, W=1192, H=740) -->
         <Group translation="[656, 136]">
-            <Rectangle width="1192" height="740" color="0x26394FFF" />
+            <Rectangle width="1192" height="740" color="0x171D27FF" />
             <Rectangle translation="[2, 2]" width="1188" height="736" color="0x101E30FF" />
 
             <Label

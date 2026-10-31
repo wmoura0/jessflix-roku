@@ -174,31 +174,27 @@ end function
 function IsAdultCategoryText(rawText as dynamic) as boolean
     txt = LCase(SafeToString(rawText, ""))
     if txt = "" then return false
-    adultTerms = [
-        "adult", "adulto", "adultos", "xxx", "18+", "+18",
-        "erotic", "erotico", "erótico", "porn", "porno", "hentai",
-        "hardcore", "playboy", "sexy", "venus", "prive", "privê", "hot "
-    ]
-    for each term in adultTerms
-        if Instr(1, txt, term) > 0 then return true
-    end for
-    return false
+    txt = txt.Replace("ó", "o").Replace("Ó", "o").Replace("é", "e").Replace("ê", "e")
+    pattern = "(^|[^a-z0-9])(xxx|adult(o|os|s)?|18[+]|[+]18|porn(o|ografia|ografico)?|erotic(o|a|os|as)?|hentai)([^a-z0-9]|$)"
+    return CreateObject("roRegex", pattern, "i").IsMatch(txt)
 end function
 
 ' Verifica se um item de mídia pertence a grupo/categoria adulto para ocultá-lo das vitrines da Home
 function IsAdultMediaItem(itemObj as object, catNameMap = invalid as dynamic) as boolean
     if itemObj = invalid or type(itemObj) <> "roAssociativeArray" then return false
+    cId = SafeToString(itemObj.categoryId, "")
+    if catNameMap <> invalid and type(catNameMap) = "roAssociativeArray" and cId <> "" and cId <> "0" then
+        if catNameMap.DoesExist(cId) then
+            value = catNameMap[cId]
+            if type(value) = "Boolean" or type(value) = "roBoolean" then return (value = true)
+            return IsAdultCategoryText(value)
+        end if
+        ' Unknown category IDs are withheld until category metadata is available.
+        return true
+    end if
     grp = SafeToString(itemObj.groupTitle, SafeToString(itemObj.category, ""))
     if IsAdultCategoryText(grp) then return true
-    titleTxt = SafeToString(itemObj.title, SafeToString(itemObj.name, ""))
-    if IsAdultCategoryText(titleTxt) then return true
-    if catNameMap <> invalid and type(catNameMap) = "roAssociativeArray" then
-        cId = SafeToString(itemObj.categoryId, "")
-        if cId <> "" and catNameMap.DoesExist(cId) then
-            if IsAdultCategoryText(catNameMap[cId]) then return true
-        end if
-    end if
-    return false
+    return IsAdultCategoryText(SafeToString(itemObj.title, SafeToString(itemObj.name, "")))
 end function
 
 ' Constrói URL M3U padrão Xtream (get.php?username=...&password=...&type=m3u_plus&output=ts)
@@ -256,6 +252,7 @@ function ParseXtreamCategory(json as object) as object
     catName = SafeToString(json.category_name, "Sem categoria")
     parentId = SafeToInt(json.parent_id, 0)
     return {
+        isAdult: (json.is_adult = true or SafeToString(json.is_adult, "0") = "1"),
         id: catId,
         name: catName,
         categoryId: catId,
@@ -353,7 +350,8 @@ function ParseXtreamSeriesItem(json as object) as object
         genre: genre,
         rating: rating,
         categoryId: catId,
-        addedTimestamp: lastMod,
+        addedTimestamp: SafeToInt(json.added, 0),
+        lastModifiedTimestamp: lastMod,
         badge: "SÉRIE",
         itemType: "series",
         contentType: "series"
@@ -895,9 +893,13 @@ function ToggleItemInFavoritesList(scopeKey as string, currentFavs as dynamic, i
         addedAt: dt.AsSeconds()
     }
 
+    if Left(scopeKey, 3) = "xt_" then
+        favEntry.streamUrl = ""
+        favEntry.directSource = ""
+        if SanitizeUrl(favEntry.iconUrl) <> favEntry.iconUrl then favEntry.iconUrl = ""
+    end if
     updated = [favEntry]
     for each existing in newList
-        if updated.Count() >= 60 then exit for
         updated.Push(existing)
     end for
 

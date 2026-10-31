@@ -56,6 +56,7 @@ end sub
 
 SCENE_SETUP = """
 sub resetScene()
+    m.catalogViews = invalid
     m.currentAccount = {isAuthenticated: false, isAuthorized: false, serverUrl: "", username: "", password: ""}
     m.xtreamTask = {state: "STOP", response: invalid, control: "STOP"}
     m.m3uTask = {control: "STOP"}
@@ -99,6 +100,8 @@ sub resetScene()
     m.startupTransitionDone = false
     m.pendingLaunchProvision = invalid
     m.activeView = "splash"
+    m.syncOutcomes = {}
+    m.bootstrapState = "RESTORING_CREDENTIALS"
     m.storageWrites = 0
 end sub
 
@@ -174,6 +177,7 @@ sub deliverCatalog(failLast as boolean, doneFirst as boolean)
         check(m.catalogErrorMessage <> "" and m.seriesList.Count() = 0, "last request failure preserved without erasing successful catalog")
     else
         check(m.homeScreen.recentSeries.Count() = 1 and m.catalogErrorMessage = "", "series success delivered")
+        check(m.homeScreen.accountInfo.bootstrapState = "READY", "automatic sync reaches READY")
     end if
 end sub
 
@@ -359,6 +363,19 @@ sub main()
     m.testBody = "[{""stream_id"":1,""name"":""Test channel"",""category_id"":""1""}]"
     executeXtreamRequest()
     check(m.top.response.isSuccess and m.top.response.items.Count() = 1, "valid stream JSON reaches Task response")
+    raw = []
+    for i = 1 to 5000
+        raw.Push({stream_id: i, series_id: i, name: "Fixture " + i.ToStr(), category_id: "1"})
+    end for
+    for each kind in ["live_streams", "vod_streams", "series_list"]
+        m.top.requestType = kind
+        m.testBody = FormatJson(raw)
+        executeXtreamRequest()
+        check(m.top.response.items.Count() = 5000 and m.top.response.totalCount = 5000, "full 5000-item endpoint parsed " + kind)
+        check(not m.top.response.isTruncated, "no application truncation " + kind)
+    end for
+    check(CatalogPage(m.top.response.items, 624, 8).Count() = 8, "last page beyond first 200 is available")
+    check(CatalogSearch(m.top.response.items, "Fixture 4999").Count() = 1, "text search beyond item 200")
     print "TASK REGRESSIONS COMPLETE"
 end sub
 """
@@ -445,6 +462,7 @@ def run(brs, label, source, directory):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--brs", required=True)
+    parser.add_argument("--quick", action="store_true", help="512-item fixtures; full run uses 5000")
     args = parser.parse_args()
     settings = ET.parse(ROOT / "components/screens/SettingsScreen.xml").getroot()
     ids = ["btnBack", "optManageConnection", "optSyncCatalog", "optLanTransfer", "optClearTempCache", "optLogout", "optExitApp"]
@@ -462,10 +480,10 @@ def main():
 function PercentEncodeComponent(value as dynamic) as string
     return value
 end function
-""" + (ROOT / "source/models/CatalogModels.brs").read_text()
+""" + (ROOT / "source/models/CatalogModels.brs").read_text() + (ROOT / "source/services/CatalogPolicy.brs").read_text()
     scene = functions("components/MainScene.brs", [
-        "onStorageTaskResponse", "tryCompleteStartupTransition",
-        "buildCategoryLookupMap", "buildHomeAccountSnapshot", "refreshHomeDynamicData",
+        "onStorageTaskResponse", "tryCompleteStartupTransition", "processNextStorageQueueItem",
+        "buildCategoryLookupMap", "buildHomeAccountSnapshot", "refreshHomeDynamicData", "updateBootstrapState", "ensureCatalogViews",
         "nextXtreamToken", "nextM3uToken", "startM3uLoad", "startXtreamAuthValidation",
         "queueXtreamRequest", "processNextXtreamQueueItem", "onXtreamTaskStateChanged",
         "triggerXtreamRequest", "onXtreamTaskResponse", "retryActiveCatalogLoad", "hasUsableCatalogOrSource",
@@ -479,7 +497,29 @@ end function
         directory = Path(temp)
         run(args.brs, "scene", ASSERT + common + scene + SCENE_STUBS + SCENE_SETUP, directory)
         run(args.brs, "focus", ASSERT + focus + FOCUS_TEST, directory)
-        run(args.brs, "task", ASSERT + common + task + TASK_TEST, directory)
+        policy_tests = """
+sub main()
+    cats = [{id: "1", name: "Cinema"}, {id: "2", name: "XXX | 18+"}, {id: "3", name: "Filmes", isAdult: true}]
+    items = [{id: "1", title: "Adultos na sala", categoryId: "1", itemType: "movie"}, {id: "2", title: "Neutral title", categoryId: "2", itemType: "movie"}, {id: "3", title: "Unknown", categoryId: "99", itemType: "movie"}]
+    visible = CatalogVisibleItems(items, cats)
+    check(visible.Count() = 1 and visible[0].id = "1", "reliable category beats individual title; adult and unknown categories hidden")
+    check(CatalogVisibleCategories(cats).Count() = 1, "adult category metadata hidden consistently")
+    for each name in ["XXX", "Adult", "Adulto", "Adultos", "18+", "PORNO", "ERÓTICO"]
+        check(IsAdultCategoryText(name), "adult pattern " + name)
+    end for
+    check(not IsAdultCategoryText("Adulthood") and not IsAdultCategoryText("Hot Wheels"), "avoid substring false positives")
+    check(CatalogVisiblePersonalItems(items, [], cats, []).Count() = 1, "personal library uses same adult policy")
+    recent = CatalogRecentItems([{id: "old", addedTimestamp: 2}, {id: "new", addedTimestamp: 9}, {id: "unknown"}], 2)
+    check(recent.Count() = 2 and recent[0].id = "new", "bounded recent selection uses inclusion timestamp")
+    check(CatalogRecentItems([{id: "first"}, {id: "second"}], 2)[0].id = "first", "missing timestamps retain server order")
+    print "POLICY REGRESSIONS COMPLETE"
+end sub
+"""
+        run(args.brs, "policy", ASSERT + common + policy_tests, directory)
+        task_tests = TASK_TEST
+        if args.quick:
+            task_tests = task_tests.replace("5000", "512").replace("624", "63").replace("4999", "511")
+        run(args.brs, "task", ASSERT + common + task + task_tests, directory)
         home = functions("components/screens/HomeScreen.brs", ["updateHeaderCounters"])
         run(args.brs, "home", ASSERT + common + home + HOME_TEST, directory)
         modal = functions("components/MainScene.brs", [

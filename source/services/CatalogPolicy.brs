@@ -1,0 +1,178 @@
+' Logical metadata only. Video nodes/posters and authenticated URLs are created on demand.
+function ParseCompleteXtreamCatalog(rawItems as object, requestType as string) as object
+    items = []
+    for each rawItem in rawItems
+        parsedItem = invalid
+        if requestType = "live_streams" then
+            parsedItem = ParseXtreamLiveStream(rawItem)
+        else if requestType = "vod_streams" then
+            parsedItem = ParseXtreamVodStream(rawItem)
+        else if requestType = "series_list" then
+            parsedItem = ParseXtreamSeriesItem(rawItem)
+        end if
+        if parsedItem <> invalid then items.Push(parsedItem)
+    end for
+    return items
+end function
+
+function CatalogCategoryMap(categories as object) as object
+    result = {}
+    for each c in categories
+        id = SafeToString(c.categoryId, SafeToString(c.id, ""))
+        if id <> "" and id <> "all" and id <> "favorites" then
+            name = SafeToString(c.categoryName, SafeToString(c.name, ""))
+            if c.isAdult = true then name = "ADULT " + name
+            result[id] = IsAdultCategoryText(name)
+        end if
+    end for
+    return result
+end function
+
+function CatalogVisibleItems(items as object, categories as object) as object
+    lookup = CatalogCategoryMap(categories)
+    result = []
+    for each item in items
+        if not IsAdultMediaItem(item, lookup) then result.Push(item)
+    end for
+    return result
+end function
+
+function CatalogVisibleCategories(categories as object) as object
+    result = []
+    for each c in categories
+        name = SafeToString(c.categoryName, SafeToString(c.name, ""))
+        if c.isAdult <> true and not IsAdultCategoryText(name) then result.Push(c)
+    end for
+    return result
+end function
+
+' Keep only the best six metadata references. No full sort, image downloads or invented dates.
+' Missing inclusion timestamps retain the provider's order, after dated entries.
+function CatalogRecentItems(items as object, limit = 6 as integer) as object
+    result = []
+    for each item in items
+        stamp = SafeToInt(item.addedTimestamp, 0)
+        if result.Count() < limit then
+            result.Push(item)
+        else if stamp > SafeToInt(result[result.Count() - 1].addedTimestamp, 0) then
+            result[result.Count() - 1] = item
+        else
+            item = invalid
+        end if
+        if item <> invalid then
+            i = result.Count() - 1
+            while i > 0
+                if SafeToInt(result[i].addedTimestamp, 0) <= SafeToInt(result[i - 1].addedTimestamp, 0) then exit while
+                previous = result[i - 1]
+                result[i - 1] = result[i]
+                result[i] = previous
+                i = i - 1
+            end while
+        end if
+    end for
+    return result
+end function
+
+function CatalogPage(items as object, page as integer, pageSize as integer) as object
+    result = []
+    if page < 0 or pageSize < 1 then return result
+    startIndex = page * pageSize
+    for i = startIndex to startIndex + pageSize - 1
+        if i >= items.Count() then exit for
+        result.Push(items[i])
+    end for
+    return result
+end function
+
+function CatalogSearch(items as object, query as string, filterType = "all" as string) as object
+    result = []
+    q = LCase(query.Trim())
+    for each item in items
+        itemType = NormalizeMediaTypeKey(SafeToString(item.itemType, "live"))
+        if filterType = "all" or filterType = itemType then
+            if q = "" or Instr(1, LCase(SafeToString(item.title, "")), q) > 0 then result.Push(item)
+        end if
+    end for
+    return result
+end function
+
+function CatalogVisiblePersonalItems(items as object, liveCats as object, vodCats as object, seriesCats as object) as object
+    maps = {
+        live: CatalogCategoryMap(liveCats),
+        movie: CatalogCategoryMap(vodCats),
+        series: CatalogCategoryMap(seriesCats)
+    }
+    result = []
+    for each item in items
+        kind = NormalizeMediaTypeKey(SafeToString(item.itemType, "live"))
+        lookup = maps[kind]
+        if lookup = invalid then lookup = {}
+        if not IsAdultMediaItem(item, lookup) then result.Push(item)
+    end for
+    return result
+end function
+
+function CatalogCategoryCount(categories as object) as integer
+    total = 0
+    for each c in categories
+        id = SafeToString(c.categoryId, SafeToString(c.id, ""))
+        if id <> "all" and id <> "favorites" then total = total + 1
+    end for
+    return total
+end function
+
+' Compact Registry references retain media type, so identical numeric IDs do not collide.
+function EncodeFavoriteRefs(items as object) as object
+    result = []
+    for each item in items
+        kind = NormalizeMediaTypeKey(SafeToString(item.itemType, "live"))
+        prefix = "l:"
+        if kind = "movie" then prefix = "m:"
+        if kind = "series" then prefix = "s:"
+        result.Push(prefix + SafeToString(item.id, ""))
+    end for
+    return result
+end function
+
+function DecodeFavoriteRefs(items as object) as object
+    result = []
+    for each item in items
+        if type(item) = "roAssociativeArray" then
+            result.Push(item)
+        else
+            text = SafeToString(item, "")
+            if Len(text) > 2 then
+                kind = "live"
+                if Left(text, 2) = "m:" then kind = "movie"
+                if Left(text, 2) = "s:" then kind = "series"
+                result.Push({id: Mid(text, 3), itemType: kind, contentType: kind, isReference: true})
+            end if
+        end if
+    end for
+    return result
+end function
+
+function CatalogResolvePersonalItems(favorites as object, live as object, vod as object, series as object, liveCats as object, vodCats as object, seriesCats as object) as object
+    wanted = {}
+    for each item in favorites
+        key = NormalizeMediaTypeKey(SafeToString(item.itemType, "live")) + ":" + SafeToString(item.id, "")
+        wanted[key] = invalid
+    end for
+    for each pool in [live, vod, series]
+        for each item in pool
+            key = NormalizeMediaTypeKey(SafeToString(item.itemType, "live")) + ":" + SafeToString(item.id, "")
+            if wanted.DoesExist(key) then wanted[key] = item
+        end for
+    end for
+    result = []
+    for each item in favorites
+        key = NormalizeMediaTypeKey(SafeToString(item.itemType, "live")) + ":" + SafeToString(item.id, "")
+        resolved = wanted[key]
+        if resolved <> invalid then
+            result.Push(resolved)
+        else if item.isReference <> true then
+            result.Push(item)
+        end if
+    end for
+    return CatalogVisiblePersonalItems(result, liveCats, vodCats, seriesCats)
+end function

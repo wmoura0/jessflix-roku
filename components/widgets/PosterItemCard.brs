@@ -125,6 +125,9 @@ sub onCardChanged()
 end sub
 
 sub onFocusChanged()
+    m.metaLabel.visible = m.top.isFocused
+    m.badgeRect.visible = (m.top.isFocused and m.top.badgeText <> "")
+    m.ratingBg.visible = (m.top.isFocused and m.top.ratingText <> "" and m.top.ratingText <> "0")
     if m.top.isFocused then
         m.focusFrame.visible = true
         m.titleLabel.color = "0xFFFFFFFF"
@@ -133,7 +136,7 @@ sub onFocusChanged()
     else
         m.focusFrame.visible = false
         m.titleLabel.color = "0xF5F8FCFF"
-        m.metaLabel.color = "0x8DAEC4FF"
-        m.badgeLabel.color = "0x8DAEC4FF"
+        m.metaLabel.color = "0xA0A9B7FF"
+        m.badgeLabel.color = "0xA0A9B7FF"
     end if
 end sub

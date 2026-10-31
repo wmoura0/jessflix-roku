@@ -38,7 +38,7 @@
             id="borderRect"
             width="360"
             height="140"
-            color="0x26394FFF" />
+            color="0x171D27FF" />
 
         <!-- Superfície Interna do Card (#1E2C42 normal -> #172D46 em foco) -->
         <Rectangle
@@ -46,7 +46,7 @@
             translation="[2, 2]"
             width="356"
             height="136"
-            color="0x1E2C42FF" />
+            color="0x10151EFF" />
 
         <!-- Barra Lateral de Acento Sutil -->
         <Rectangle
@@ -136,7 +136,7 @@
             height="32"
             vertAlign="center"
             font="font:SmallestSystemFont"
-            color="0x8DAEC4FF"
+            color="0xA0A9B7FF"
             text="" />
 
         <!-- Rodapé de ação do Card Hero (TV ao vivo) -->

@@ -28,10 +28,10 @@
         <Group id="detailFocusCatcher" focusable="true" />
 
         <!-- Fundo escuro oficial JessFlix (#070F18) -->
-        <Rectangle width="1920" height="1080" color="0x070F18FF" />
+        <Rectangle width="1920" height="1080" color="0x080A0FFF" />
 
         <!-- Barra Superior -->
-        <Rectangle width="1920" height="96" color="0x09131FFF" />
+        <Rectangle width="1920" height="96" color="0x0B0F16FF" />
         <Rectangle translation="[0, 95]" width="1920" height="2" color="0x1B2838FF" />
 
         <FocusableCard
@@ -48,16 +48,16 @@
             width="1500"
             height="44"
             font="font:MediumBoldSystemFont"
-            color="0x8DAEC4FF"
+            color="0xA0A9B7FF"
             text="Detalhes do Conteúdo" />
 
         <!-- Painel Hero de Metadados (X=72, Y=122, W=1776, H=340) -->
         <Group translation="[72, 122]">
-            <Rectangle width="1776" height="340" color="0x26394FFF" />
+            <Rectangle width="1776" height="340" color="0x171D27FF" />
             <Rectangle translation="[2, 2]" width="1772" height="336" color="0x101E30FF" />
 
             <!-- Poster / Capa Lateral -->
-            <Rectangle translation="[28, 28]" width="210" height="284" color="0x1E2C42FF" />
+            <Rectangle translation="[28, 28]" width="210" height="284" color="0x10151EFF" />
             <Poster
                 id="coverPoster"
                 translation="[30, 30]"
@@ -93,7 +93,7 @@
                 height="96"
                 wrap="true"
                 font="font:SmallestSystemFont"
-                color="0x8DAEC4FF"
+                color="0xA0A9B7FF"
                 text="Carregando informações e sinopse do título selecionado..." />
 
             <!-- Linha de Botões de Ação Principal (Y=230) -->
@@ -157,7 +157,7 @@
 
         <!-- Painel Inferior para Filmes (Ficha Técnica e Formato Roku) -->
         <Group id="vodTechInfoGroup" translation="[72, 486]" visible="true">
-            <Rectangle width="1776" height="220" color="0x26394FFF" />
+            <Rectangle width="1776" height="220" color="0x171D27FF" />
             <Rectangle translation="[2, 2]" width="1772" height="216" color="0x0D1826FF" />
             <Label
                 translation="[32, 24]"
@@ -173,7 +173,7 @@
                 height="120"
                 wrap="true"
                 font="font:SmallestSystemFont"
-                color="0x8DAEC4FF"
+                color="0xA0A9B7FF"
                 text="Contêiner: MP4 / HLS • Retomada automática ativa a partir de 10 segundos assistidos." />
         </Group>
     </children>

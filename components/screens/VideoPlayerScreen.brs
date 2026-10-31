@@ -77,7 +77,7 @@ sub onPlaybackRequestChanged()
     end if
 
     m.errorOverlay.visible = false
-    m.osdOverlay.visible = true
+    m.osdOverlay.visible = not m.top.previewMode
 
     m.candidates = normalizeCandidatesList(req.candidates, req.streamUrl, req.streamFormat, isLive)
     m.candidateIndex = 0
@@ -91,6 +91,10 @@ sub onPlaybackRequestChanged()
 end sub
 
 sub showMissingUrlError()
+    if m.top.previewMode then
+        m.top.previewStatus = {id: SafeToString(m.top.playbackRequest.id, ""), state: "error"}
+        return
+    end if
     m.rokuVideo.control = "stop"
     m.errorOverlay.visible = true
     m.errorFocusIndex = 1
@@ -168,14 +172,29 @@ sub startCandidateStream(index as integer)
     m.hasStartedPlaying = false
     m.rokuVideo.content = content
     m.rokuVideo.control = "play"
-    m.rokuVideo.setFocus(true)
+    if not m.top.previewMode then m.rokuVideo.setFocus(true)
 
     m.openWatchdogTimer.control = "start"
     m.progressSaveTimer.control = "start"
 end sub
 
 sub onVideoStateChanged()
+    if m.top.visible = false then return
     state = m.rokuVideo.state
+    if m.top.previewMode then
+        req = m.top.playbackRequest
+        if req <> invalid then m.top.previewStatus = {id: SafeToString(req.id, ""), state: state}
+        m.osdOverlay.visible = false
+        m.errorOverlay.visible = false
+        if state = "playing" then
+            m.hasStartedPlaying = true
+            m.openWatchdogTimer.control = "stop"
+        else if state = "error" or state = "finished" then
+            m.openWatchdogTimer.control = "stop"
+            m.rokuVideo.control = "stop"
+        end if
+        return
+    end if
     if state = "buffering" then
         m.osdOverlay.visible = true
         m.osdSubtitleLabel.text = "Carregando buffer de vídeo..."
@@ -218,6 +237,12 @@ sub onVideoStateChanged()
 end sub
 
 sub handlePlaybackError()
+    if m.top.previewMode then
+        m.rokuVideo.control = "stop"
+        m.errorOverlay.visible = false
+        m.top.previewStatus = {id: SafeToString(m.top.playbackRequest.id, ""), state: "error"}
+        return
+    end if
     errCode = m.rokuVideo.errorCode
     errMsg = SanitizeErrorMessage(SafeToString(m.rokuVideo.errorMsg, "Falha de decodificação ou conexão."))
 
@@ -249,6 +274,7 @@ sub handlePlaybackError()
 end sub
 
 sub onOpenWatchdogFired()
+    if m.top.visible = false then return
     if not m.hasStartedPlaying and m.rokuVideo.state <> "playing" then
         handlePlaybackError()
     end if
@@ -288,6 +314,7 @@ sub onOsdHideTimerFired()
 end sub
 
 sub onPeriodicSaveTimerFired()
+    if m.top.visible = false then return
     if m.rokuVideo.state = "playing" then
         saveCurrentPlaybackProgress()
     end if
@@ -367,3 +394,33 @@ function onKeyEvent(key as string, press as boolean) as boolean
 
     return false
 end function
+
+' A single Video node is resized; promotion never creates a second decoder.
+sub onPreviewModeChanged()
+    if m.rokuVideo = invalid then return
+    m.osdOverlay.visible = false
+    m.errorOverlay.visible = false
+    if m.top.previewMode then
+        m.rokuVideo.translation = [1120, 162]
+        m.rokuVideo.width = 720
+        m.rokuVideo.height = 405
+        m.rokuVideo.enableUI = false
+    else
+        m.rokuVideo.translation = [0, 0]
+        m.rokuVideo.width = 1920
+        m.rokuVideo.height = 1080
+        m.rokuVideo.enableUI = true
+    end if
+end sub
+
+sub stopPlayback()
+    stopAndCleanVideo()
+end sub
+
+sub restorePlayerFocus()
+    if m.errorOverlay.visible then
+        m.errorFocusCatcher.setFocus(true)
+    else
+        m.rokuVideo.setFocus(true)
+    end if
+end sub

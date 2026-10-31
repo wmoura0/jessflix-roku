@@ -175,6 +175,17 @@ sub updateHeaderCounters()
             end if
         end if
     end if
+    state = SafeToString(info.bootstrapState, "")
+    labels = {
+        RESTORING_CREDENTIALS: "Restaurando conta...",
+        AUTHENTICATING: "Autenticando...",
+        SYNCING_CATEGORIES: "Organizando categorias...",
+        SYNCING_CATALOG: "Carregando catálogo...",
+        PARTIAL_READY: "Catálogo disponível • atualização em andamento"
+    }
+    if m.isLoadingCatalog and labels.DoesExist(state) then m.headerBar.syncStatusText = labels[state]
+    if not m.isLoadingCatalog and state = "ERROR" then m.headerBar.syncStatusText = "Catálogo indisponível • abra Configurações"
+
 end sub
 
 sub updateHeroSpotlight()
@@ -283,79 +294,6 @@ sub rebuildDynamicRowsLayout()
 
     m.dynamicRows = []
     curY = 320
-
-    ' 1. Continuar Assistindo
-    cwSource = m.top.continueWatchingItems
-    cwItems = []
-    if cwSource <> invalid and type(cwSource) = "roArray" then
-        for each cwIt in cwSource
-            if cwItems.Count() >= 4 then exit for
-            if type(cwIt) = "roAssociativeArray" then cwItems.Push(cwIt)
-        end for
-    end if
-
-    if cwItems.Count() > 0 then
-        m.cwRowGroup.visible = true
-        m.cwRowGroup.translation = [72, curY]
-        m.cwCountLabel.text = cwSource.Count().ToStr() + " em andamento"
-        rowCards = []
-        for i = 0 to 3
-            cNode = m.cwCards[i]
-            if i < cwItems.Count() then
-                it = cwItems[i]
-                cNode.visible = true
-                cNode.titleText = SafeToString(it.title, "Sem título")
-                cNode.iconUri = SafeToString(it.iconUrl, "")
-                cNode.subtitleText = SafeToString(it.subtitle, "Retomar")
-                cNode.badgeText = "RETOMAR"
-                if it.progressRatio <> invalid then
-                    cNode.progressRatio = it.progressRatio
-                else
-                    cNode.progressRatio = 0.25
-                end if
-                rowCards.Push(cNode)
-            else
-                cNode.visible = false
-            end if
-        end for
-        m.dynamicRows.Push({
-            rowKind: "media",
-            topY: curY,
-            height: 200,
-            cards: rowCards,
-            items: cwItems
-        })
-        curY = curY + 230
-    end if
-
-    ' 2. Meus Favoritos
-    favSource = m.top.favoriteItems
-    favSlice = []
-    if favSource <> invalid and type(favSource) = "roArray" then
-        for each fIt in favSource
-            if favSlice.Count() >= 6 then exit for
-            if type(fIt) = "roAssociativeArray" then favSlice.Push(fIt)
-        end for
-    end if
-
-    if favSlice.Count() > 0 then
-        m.favRowGroup.visible = true
-        m.favRowGroup.translation = [72, curY]
-        m.favRowTitleLabel.text = "Minha Lista & Favoritos (" + favSource.Count().ToStr() + ")"
-        populatePosterCardsRow(m.favCards, favSlice, 6, "★ SALVO")
-        visFavCards = []
-        for i = 0 to favSlice.Count() - 1
-            visFavCards.Push(m.favCards[i])
-        end for
-        m.dynamicRows.Push({
-            rowKind: "media",
-            topY: curY,
-            height: 440,
-            cards: visFavCards,
-            items: favSlice
-        })
-        curY = curY + 470
-    end if
 
     ' 3. Filmes Adicionados Recentemente
     movSource = m.top.recentMovies
@@ -591,7 +529,7 @@ sub refreshFocusVisuals()
         if m.focusCol = 0 then
             m.heroBtnPill.visible = true
             m.heroBtnBg.color = "0x00E5FFFF"
-            m.heroBtnLabel.color = "0x070F18FF"
+            m.heroBtnLabel.color = "0x080A0FFF"
 
             m.heroSecPill.visible = false
             m.heroSecBg.color = "0x152233E0"
@@ -603,12 +541,12 @@ sub refreshFocusVisuals()
 
             m.heroSecPill.visible = true
             m.heroSecBg.color = "0x00E5FFFF"
-            m.heroSecLabel.color = "0x070F18FF"
+            m.heroSecLabel.color = "0x080A0FFF"
         end if
     else
         m.heroBtnPill.visible = false
         m.heroBtnBg.color = "0x00E5FFFF"
-        m.heroBtnLabel.color = "0x070F18FF"
+        m.heroBtnLabel.color = "0x080A0FFF"
 
         m.heroSecPill.visible = false
         m.heroSecBg.color = "0x152233E0"
@@ -768,3 +706,8 @@ function onKeyEvent(key as string, press as boolean) as boolean
 
     return false
 end function
+
+sub restoreFocus()
+    m.homeFocusCatcher.setFocus(true)
+    refreshFocusVisuals()
+end sub

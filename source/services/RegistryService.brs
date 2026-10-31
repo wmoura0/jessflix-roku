@@ -178,28 +178,23 @@ function LoadFavoritesList(scopeKey as string) as object
 
     parsed = ParseJson(rawJson)
     if parsed <> invalid and type(parsed) = "roArray" then
-        return parsed
+        return DecodeFavoriteRefs(parsed)
     end if
     return []
 end function
 
-sub SaveFavoritesList(scopeKey as string, favList as object)
-    if favList = invalid or type(favList) <> "roArray" then return
+function SaveFavoritesList(scopeKey as string, favList as object) as boolean
+    if favList = invalid or type(favList) <> "roArray" then return false
     sec = GetRegistrySection("jessflix_favs_v1")
-    if sec = invalid then return
+    if sec = invalid then return false
     regKey = BuildFavoritesRegistryKey(scopeKey)
-    ' Limita a 60 favoritos no registro para respeitar os 16KB da NVRAM Roku
-    capped = []
-    for i = 0 to favList.Count() - 1
-        if i >= 60 then exit for
-        capped.Push(favList[i])
-    end for
-    jsonStr = FormatJson(capped)
-    if jsonStr <> invalid then
-        sec.Write(regKey, jsonStr)
-        sec.Flush()
-    end if
-end sub
+    stored = favList
+    if Left(scopeKey, 3) = "xt_" then stored = EncodeFavoriteRefs(favList)
+    jsonStr = FormatJson(stored)
+    if jsonStr = invalid then return false
+    if not sec.Write(regKey, jsonStr) then return false
+    return sec.Flush()
+end function
 
 sub ClearFavoritesByScope(scopeKey as string)
     sec = GetRegistrySection("jessflix_favs_v1")
@@ -349,6 +344,7 @@ sub WriteTempSessionCache(cacheKey as string, dataObj as object)
     regexSafe = CreateObject("roRegex", "[^a-zA-Z0-9_\-]", "")
     safeName = regexSafe.ReplaceAll(cacheKey, "_")
     filePath = "tmp:/jf_cache_" + safeName + ".json"
+    dataObj.cachedAt = CreateObject("roDateTime").AsSeconds()
     jsonStr = FormatJson(dataObj)
     if jsonStr <> invalid and jsonStr <> "" then
         WriteAsciiFile(filePath, jsonStr)
@@ -365,7 +361,11 @@ function ReadTempSessionCache(cacheKey as string) as dynamic
     if not fs.Exists(filePath) then return invalid
     raw = ReadAsciiFile(filePath)
     if raw = invalid or Len(raw) = 0 then return invalid
-    return ParseJson(raw)
+    data = ParseJson(raw)
+    if data = invalid then return invalid
+    age = CreateObject("roDateTime").AsSeconds() - SafeToInt(data.cachedAt, 0)
+    if age < 0 or age > 300 then return invalid
+    return data
 end function
 
 ' Limpa apenas os arquivos de cache temporário de catálogo em tmp:/,

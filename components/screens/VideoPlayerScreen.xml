@@ -12,6 +12,10 @@
      ========================================================================== -->
 <component name="VideoPlayerScreen" extends="Group">
     <interface>
+        <function name="stopPlayback" />
+        <function name="restorePlayerFocus" />
+        <field id="previewMode" type="boolean" value="false" onChange="onPreviewModeChanged" />
+        <field id="previewStatus" type="assocarray" alwaysNotify="true" />
         <field id="playbackRequest" type="assocarray" onChange="onPlaybackRequestChanged" />
         <field id="scopeKey" type="string" value="unconfigured_scope" />
         <field id="progressReport" type="assocarray" alwaysNotify="true" />
@@ -33,7 +37,7 @@
 
         <!-- Overlay Superior de Informações e Status do Stream -->
         <Group id="osdOverlay" visible="true">
-            <Rectangle width="1920" height="128" color="0x070F18D8" />
+            <Rectangle width="1920" height="128" color="0x080A0FD8" />
             <Rectangle translation="[0, 127]" width="1920" height="2" color="0x00E5FFFF" />
 
             <Poster
@@ -75,7 +79,7 @@
         <!-- Painel Central de Erro / Recuperação Controlada (Visível apenas em falhas) -->
         <Group id="errorOverlay" visible="false">
             <Group id="errorFocusCatcher" focusable="true" />
-            <Rectangle width="1920" height="1080" color="0x070F18E6" />
+            <Rectangle width="1920" height="1080" color="0x080A0FE6" />
             <Group translation="[460, 280]">
                 <Rectangle width="1000" height="480" color="0xEF5350FF" />
                 <Rectangle translation="[3, 3]" width="994" height="474" color="0x111E2FFF" />

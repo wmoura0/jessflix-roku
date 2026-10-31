@@ -15,17 +15,19 @@
     <script type="text/brightscript" uri="pkg:/source/utils/UrlSanitizer.brs" />
     <script type="text/brightscript" uri="pkg:/source/utils/HttpDiagnostics.brs" />
     <script type="text/brightscript" uri="pkg:/source/models/CatalogModels.brs" />
+    <script type="text/brightscript" uri="pkg:/source/services/CatalogPolicy.brs" />
     <script type="text/brightscript" uri="pkg:/components/MainScene.brs" />
 
     <children>
         <!-- Fundo sólido oficial JessFlix Fire TV (#070F18) -->
-        <Rectangle width="1920" height="1080" color="0x070F18FF" />
+        <Rectangle width="1920" height="1080" color="0x080A0FFF" />
 
         <!-- Tasks Assíncronas de Rede, Persistência e Provisionamento LAN -->
         <StorageTask id="storageTask" />
         <XtreamApiTask id="xtreamTask" />
         <M3uLoaderTask id="m3uTask" />
         <InputListenerTask id="inputTask" />
+        <Timer id="xtreamWatchdog" duration="120" repeat="false" />
 
         <!-- Tela 1: HomeScreen (Base permanente da pilha após Splash) -->
         <HomeScreen id="homeScreen" visible="false" />
@@ -78,13 +80,13 @@
                     horizAlign="center"
                     wrap="true"
                     font="font:SmallSystemFont"
-                    color="0x8DAEC4FF"
+                    color="0xA0A9B7FF"
                     text="Deseja realmente fechar o aplicativo e retornar à tela inicial da Roku TV?" />
 
                 <!-- Botão 0: Cancelar (Padrão em foco) -->
                 <Group id="btnExitCancel" translation="[90, 232]" focusable="true">
                     <Rectangle id="exitCancelBorder" width="240" height="68" color="0x00E5FFFF" />
-                    <Rectangle id="exitCancelBg" translation="[4, 4]" width="232" height="60" color="0x1E2C42FF" />
+                    <Rectangle id="exitCancelBg" translation="[4, 4]" width="232" height="60" color="0x10151EFF" />
                     <Label
                         id="exitCancelLabel"
                         width="240"
@@ -98,7 +100,7 @@
 
                 <!-- Botão 1: Confirmar Saída -->
                 <Group id="btnExitConfirm" translation="[370, 232]" focusable="true">
-                    <Rectangle id="exitConfirmBorder" width="240" height="68" color="0x26394FFF" />
+                    <Rectangle id="exitConfirmBorder" width="240" height="68" color="0x171D27FF" />
                     <Rectangle id="exitConfirmBg" translation="[2, 2]" width="236" height="64" color="0x2B161EFF" />
                     <Label
                         id="exitConfirmLabel"

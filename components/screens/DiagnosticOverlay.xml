@@ -61,19 +61,19 @@
             <Group translation="[60, 115]">
                 <Label width="600" height="30" font="font:SmallestBoldSystemFont" color="0x3EA6FFFF" text="1. ESTADO DO SISTEMA LOCAL E INTERFACE" />
 
-                <Label translation="[0, 45]" width="260" height="30" font="font:SmallSystemFont" color="0x8DAEC4FF" text="• Leitura Flash/Registry:" />
+                <Label translation="[0, 45]" width="260" height="30" font="font:SmallSystemFont" color="0xA0A9B7FF" text="• Leitura Flash/Registry:" />
                 <Label id="lblRegistry" translation="[270, 45]" width="330" height="30" font="font:SmallBoldSystemFont" color="0xFFB300FF" text="PENDENTE" />
 
-                <Label translation="[0, 85]" width="260" height="30" font="font:SmallSystemFont" color="0x8DAEC4FF" text="• Credenciais Salvas:" />
-                <Label id="lblCreds" translation="[270, 85]" width="330" height="30" font="font:SmallBoldSystemFont" color="0x8DAEC4FF" text="PENDENTE" />
+                <Label translation="[0, 85]" width="260" height="30" font="font:SmallSystemFont" color="0xA0A9B7FF" text="• Credenciais Salvas:" />
+                <Label id="lblCreds" translation="[270, 85]" width="330" height="30" font="font:SmallBoldSystemFont" color="0xA0A9B7FF" text="PENDENTE" />
 
-                <Label translation="[0, 125]" width="260" height="30" font="font:SmallSystemFont" color="0x8DAEC4FF" text="• Árvore SceneGraph:" />
+                <Label translation="[0, 125]" width="260" height="30" font="font:SmallSystemFont" color="0xA0A9B7FF" text="• Árvore SceneGraph:" />
                 <Label id="lblSceneGraph" translation="[270, 125]" width="330" height="30" font="font:SmallBoldSystemFont" color="0x00E676FF" text="OK (Instanciada)" />
 
-                <Label translation="[0, 165]" width="260" height="30" font="font:SmallSystemFont" color="0x8DAEC4FF" text="• Estado da HomeScreen:" />
+                <Label translation="[0, 165]" width="260" height="30" font="font:SmallSystemFont" color="0xA0A9B7FF" text="• Estado da HomeScreen:" />
                 <Label id="lblHome" translation="[270, 165]" width="330" height="30" font="font:SmallBoldSystemFont" color="0xFFB300FF" text="PENDENTE" />
 
-                <Label translation="[0, 205]" width="260" height="30" font="font:SmallSystemFont" color="0x8DAEC4FF" text="• Foco D-Pad Ativo:" />
+                <Label translation="[0, 205]" width="260" height="30" font="font:SmallSystemFont" color="0xA0A9B7FF" text="• Foco D-Pad Ativo:" />
                 <Label id="lblFocus" translation="[270, 205]" width="330" height="30" font="font:SmallBoldSystemFont" color="0x00E5FFFF" text="MENU SUPERIOR" />
             </Group>
 
@@ -81,19 +81,19 @@
             <Group translation="[720, 115]">
                 <Label width="600" height="30" font="font:SmallestBoldSystemFont" color="0x3EA6FFFF" text="2. ESTADO DA REDE E SERVIDOR XTREAM" />
 
-                <Label translation="[0, 45]" width="260" height="30" font="font:SmallSystemFont" color="0x8DAEC4FF" text="• Conexão ao Servidor:" />
-                <Label id="lblServer" translation="[270, 45]" width="330" height="30" font="font:SmallBoldSystemFont" color="0x8DAEC4FF" text="AGUARDANDO" />
+                <Label translation="[0, 45]" width="260" height="30" font="font:SmallSystemFont" color="0xA0A9B7FF" text="• Conexão ao Servidor:" />
+                <Label id="lblServer" translation="[270, 45]" width="330" height="30" font="font:SmallBoldSystemFont" color="0xA0A9B7FF" text="AGUARDANDO" />
 
-                <Label translation="[0, 85]" width="260" height="30" font="font:SmallSystemFont" color="0x8DAEC4FF" text="• Resposta HTTP:" />
-                <Label id="lblHttp" translation="[270, 85]" width="330" height="30" font="font:SmallBoldSystemFont" color="0x8DAEC4FF" text="--" />
+                <Label translation="[0, 85]" width="260" height="30" font="font:SmallSystemFont" color="0xA0A9B7FF" text="• Resposta HTTP:" />
+                <Label id="lblHttp" translation="[270, 85]" width="330" height="30" font="font:SmallBoldSystemFont" color="0xA0A9B7FF" text="--" />
 
-                <Label translation="[0, 125]" width="260" height="30" font="font:SmallSystemFont" color="0x8DAEC4FF" text="• Autenticação Xtream:" />
+                <Label translation="[0, 125]" width="260" height="30" font="font:SmallSystemFont" color="0xA0A9B7FF" text="• Autenticação Xtream:" />
                 <Label id="lblAuth" translation="[270, 125]" width="330" height="30" font="font:SmallBoldSystemFont" color="0xFFB300FF" text="PENDENTE" />
 
-                <Label translation="[0, 165]" width="260" height="30" font="font:SmallSystemFont" color="0x8DAEC4FF" text="• Catálogo Canais / VOD:" />
-                <Label id="lblCatalogs" translation="[270, 165]" width="330" height="30" font="font:SmallBoldSystemFont" color="0x8DAEC4FF" text="Aguardando conexão" />
+                <Label translation="[0, 165]" width="260" height="30" font="font:SmallSystemFont" color="0xA0A9B7FF" text="• Catálogo Canais / VOD:" />
+                <Label id="lblCatalogs" translation="[270, 165]" width="330" height="30" font="font:SmallBoldSystemFont" color="0xA0A9B7FF" text="Aguardando conexão" />
 
-                <Label translation="[0, 205]" width="260" height="30" font="font:SmallSystemFont" color="0x8DAEC4FF" text="• Itens Carregados:" />
+                <Label translation="[0, 205]" width="260" height="30" font="font:SmallSystemFont" color="0xA0A9B7FF" text="• Itens Carregados:" />
                 <Label id="lblCounts" translation="[270, 205]" width="330" height="30" font="font:SmallBoldSystemFont" color="0x00E5FFFF" text="Live: 0 | Filmes: 0 | Séries: 0" />
             </Group>
 
@@ -101,7 +101,7 @@
             <Group translation="[60, 395]">
                 <Rectangle width="1280" height="120" color="0x152336FF" />
                 <Rectangle width="6" height="120" color="0x00E5FFFF" />
-                <Label translation="[25, 18]" width="1230" height="25" font="font:SmallestBoldSystemFont" color="0x8DAEC4FF" text="ÚLTIMO EVENTO REGISTRADO PELO APLICATIVO:" />
+                <Label translation="[25, 18]" width="1230" height="25" font="font:SmallestBoldSystemFont" color="0xA0A9B7FF" text="ÚLTIMO EVENTO REGISTRADO PELO APLICATIVO:" />
                 <Label id="lblLastEvent" translation="[25, 52]" width="1230" height="50" wrap="true" font="font:SmallBoldSystemFont" color="0xFFFFFFFF" text="Inicializando aplicação JessFlix Roku TV..." />
             </Group>
 
@@ -112,7 +112,7 @@
                 height="65"
                 wrap="true"
                 font="font:SmallSystemFont"
-                color="0x8DAEC4FF"
+                color="0xA0A9B7FF"
                 text="Aviso de Recuperação: Você não precisa aguardar o servidor responder. Se a sua conexão estiver lenta ou o servidor offline, pressione [ABRIR HOME OFFLINE] para usar o aplicativo imediatamente com todas as funções locais ativas." />
 
             <!-- BOTÕES NAVEGÁVEIS D-PAD -->
@@ -120,22 +120,22 @@
                 <!-- Botão 0: Abrir Home Offline -->
                 <Group id="btnHomeOffline">
                     <Rectangle id="borderBtn0" width="410" height="74" color="0x00E5FFFF" />
-                    <Rectangle id="bgBtn0" translation="[3, 3]" width="404" height="68" color="0x1E2C42FF" />
+                    <Rectangle id="bgBtn0" translation="[3, 3]" width="404" height="68" color="0x10151EFF" />
                     <Label id="lblBtn0" width="410" height="74" horizAlign="center" vertAlign="center" font="font:SmallBoldSystemFont" color="0xFFFFFFFF" text="▶ ABRIR HOME (MODO OFFLINE)" />
                 </Group>
 
                 <!-- Botão 1: Abrir Configurações -->
                 <Group id="btnSettings" translation="[440, 0]">
-                    <Rectangle id="borderBtn1" width="380" height="74" color="0x26394FFF" />
+                    <Rectangle id="borderBtn1" width="380" height="74" color="0x171D27FF" />
                     <Rectangle id="bgBtn1" translation="[2, 2]" width="376" height="70" color="0x111E2EFF" />
-                    <Label id="lblBtn1" width="380" height="74" horizAlign="center" vertAlign="center" font="font:SmallBoldSystemFont" color="0x8DAEC4FF" text="⚙ ABRIR CONFIGURAÇÕES" />
+                    <Label id="lblBtn1" width="380" height="74" horizAlign="center" vertAlign="center" font="font:SmallBoldSystemFont" color="0xA0A9B7FF" text="⚙ ABRIR CONFIGURAÇÕES" />
                 </Group>
 
                 <!-- Botão 2: Fechar Diagnóstico (Se Home estiver pronta) -->
                 <Group id="btnCloseDiag" translation="[850, 0]">
-                    <Rectangle id="borderBtn2" width="330" height="74" color="0x26394FFF" />
+                    <Rectangle id="borderBtn2" width="330" height="74" color="0x171D27FF" />
                     <Rectangle id="bgBtn2" translation="[2, 2]" width="326" height="70" color="0x111E2EFF" />
-                    <Label id="lblBtn2" width="330" height="74" horizAlign="center" vertAlign="center" font="font:SmallBoldSystemFont" color="0x8DAEC4FF" text="✖ FECHAR PAINEL" />
+                    <Label id="lblBtn2" width="330" height="74" horizAlign="center" vertAlign="center" font="font:SmallBoldSystemFont" color="0xA0A9B7FF" text="✖ FECHAR PAINEL" />
                 </Group>
             </Group>
 

@@ -3,11 +3,17 @@
      SectionPreviewScreen.xml — Catálogo por Seção estilo JessFlix Fire TV
      - Coluna esquerda: CatalogSidebar com categorias reais e filtro instantâneo
      - Coluna direita adaptativa:
-       * Filmes / Séries / Favoritos -> Grade 4x2 de pôsteres verticais (PosterItemCard)
+       * Filmes / Séries / Favoritos -> Quatro pôsteres verticais por página (PosterItemCard)
        * TV ao vivo / Minha Lista    -> Grade 2x4 de cartões com logotipo (FocusableCard)
      ========================================================================== -->
 <component name="SectionPreviewScreen" extends="Group">
     <interface>
+        <function name="restoreFocus" />
+        <function name="suspendPreview" />
+        <field id="liveFocusRequest" type="assocarray" alwaysNotify="true" />
+        <field id="focusedLiveId" type="string" value="" />
+        <field id="epgData" type="assocarray" onChange="onEpgDataChanged" />
+        <field id="previewStatus" type="assocarray" onChange="onPreviewStatusChanged" />
         <field id="sectionData" type="assocarray" onChange="onSectionDataChanged" />
         <field id="scopeKey" type="string" value="unconfigured_scope" />
         <field id="favoriteItems" type="array" onChange="onFavoritesChanged" />
@@ -21,23 +27,27 @@
     <script type="text/brightscript" uri="pkg:/source/utils/AppTheme.brs" />
     <script type="text/brightscript" uri="pkg:/source/utils/UrlSanitizer.brs" />
     <script type="text/brightscript" uri="pkg:/source/models/CatalogModels.brs" />
+    <script type="text/brightscript" uri="pkg:/source/services/CatalogPolicy.brs" />
+    <script type="text/brightscript" uri="pkg:/source/services/EpgService.brs" />
     <script type="text/brightscript" uri="pkg:/components/screens/SectionPreviewScreen.brs" />
 
     <children>
         <!-- Nó folha dedicado para foco determinístico na tela -->
         <Group id="sectionFocusCatcher" focusable="true" />
+        <Timer id="liveDebounce" duration="0.65" repeat="false" />
+        <Timer id="epgRefresh" duration="30" repeat="true" />
 
         <!-- Fundo escuro JessFlix Fire TV (#070F18) -->
-        <Rectangle width="1920" height="1080" color="0x070F18FF" />
+        <Rectangle width="1920" height="1080" color="0x080A0FFF" />
 
         <!-- Barra Superior da Seção -->
-        <Rectangle width="1920" height="98" color="0x08121EFF" />
+        <Rectangle width="1920" height="98" color="0x080A0FFF" />
         <Rectangle translation="[56, 96]" width="1808" height="2" color="0x16273BFF" />
 
         <!-- Botão 0 Topo: Voltar -->
         <Group id="backPillGroup" translation="[56, 22]">
-            <Rectangle id="backPillBorder" width="160" height="52" color="0x26394FFF" />
-            <Rectangle id="backPillBg" translation="[2, 2]" width="156" height="48" color="0x1E2C42FF" />
+            <Rectangle id="backPillBorder" width="160" height="52" color="0x171D27FF" />
+            <Rectangle id="backPillBg" translation="[2, 2]" width="156" height="48" color="0x10151EFF" />
             <Label
                 id="backPillLabel"
                 width="160"
@@ -51,8 +61,8 @@
 
         <!-- Botão 1 Topo: Buscar -->
         <Group id="searchPillGroup" translation="[232, 22]">
-            <Rectangle id="searchPillBorder" width="160" height="52" color="0x26394FFF" />
-            <Rectangle id="searchPillBg" translation="[2, 2]" width="156" height="48" color="0x1E2C42FF" />
+            <Rectangle id="searchPillBorder" width="160" height="52" color="0x171D27FF" />
+            <Rectangle id="searchPillBg" translation="[2, 2]" width="156" height="48" color="0x10151EFF" />
             <Label
                 id="searchPillLabel"
                 width="160"
@@ -80,13 +90,13 @@
             width="1440"
             height="26"
             font="font:SmallestSystemFont"
-            color="0x8DAEC4FF"
+            color="0xA0A9B7FF"
             text="" />
 
         <!-- COLUNA ESQUERDA: SIDEBAR DE CATEGORIAS (X = 56, Y = 118, W = 380, H = 846) -->
         <Group id="sidebarGroup" translation="[56, 118]">
-            <Rectangle width="380" height="846" color="0x0C1827FF" />
-            <Rectangle width="380" height="2" color="0x26394FFF" />
+            <Rectangle width="380" height="846" color="0x0B0F16FF" />
+            <Rectangle width="380" height="2" color="0x171D27FF" />
             <Label
                 id="sidebarHeaderLabel"
                 translation="[22, 18]"
@@ -125,22 +135,22 @@
                 height="24"
                 horizAlign="right"
                 font="font:SmallestSystemFont"
-                color="0x8DAEC4FF"
+                color="0xA0A9B7FF"
                 text="" />
 
-            <!-- MODO A: Grade 4x2 de Pôsteres Verticais para Filmes, Séries e Favoritos -->
+            <!-- MODO A: Quatro Pôsteres Verticais por Página para Filmes, Séries e Favoritos -->
             <Group id="posterGridContainer" visible="false">
-                <PosterItemCard id="posterSlot0" translation="[0, 44]" cardWidth="326" cardHeight="316" />
-                <PosterItemCard id="posterSlot1" translation="[358, 44]" cardWidth="326" cardHeight="316" />
-                <PosterItemCard id="posterSlot2" translation="[716, 44]" cardWidth="326" cardHeight="316" />
-                <PosterItemCard id="posterSlot3" translation="[1074, 44]" cardWidth="326" cardHeight="316" />
-                <PosterItemCard id="posterSlot4" translation="[0, 380]" cardWidth="326" cardHeight="316" />
-                <PosterItemCard id="posterSlot5" translation="[358, 380]" cardWidth="326" cardHeight="316" />
-                <PosterItemCard id="posterSlot6" translation="[716, 380]" cardWidth="326" cardHeight="316" />
-                <PosterItemCard id="posterSlot7" translation="[1074, 380]" cardWidth="326" cardHeight="316" />
+                <PosterItemCard id="posterSlot0" translation="[0, 44]" cardWidth="326" cardHeight="489" />
+                <PosterItemCard id="posterSlot1" translation="[358, 44]" cardWidth="326" cardHeight="489" />
+                <PosterItemCard id="posterSlot2" translation="[716, 44]" cardWidth="326" cardHeight="489" />
+                <PosterItemCard id="posterSlot3" translation="[1074, 44]" cardWidth="326" cardHeight="489" />
+                <PosterItemCard id="posterSlot4" translation="[0, 380]" cardWidth="326" cardHeight="489" />
+                <PosterItemCard id="posterSlot5" translation="[358, 380]" cardWidth="326" cardHeight="489" />
+                <PosterItemCard id="posterSlot6" translation="[716, 380]" cardWidth="326" cardHeight="489" />
+                <PosterItemCard id="posterSlot7" translation="[1074, 380]" cardWidth="326" cardHeight="489" />
             </Group>
 
-            <!-- MODO B: Grade 2x4 de Cartões Horizontais com Logo para TV ao Vivo e Listas -->
+            <!-- MODO B: Slots reutilizados como lista vertical na TV ao Vivo -->
             <Group id="channelGridContainer" visible="true">
                 <FocusableCard id="itemSlot0" translation="[0, 44]" cardWidth="684" cardHeight="148" />
                 <FocusableCard id="itemSlot1" translation="[716, 44]" cardWidth="684" cardHeight="148" />
@@ -153,8 +163,8 @@
             </Group>
 
             <!-- Painel Inferior de Resumo do Item Selecionado -->
-            <Rectangle id="detailPanelBorder" translation="[0, 716]" width="1400" height="130" color="0x26394FFF" />
-            <Rectangle translation="[2, 718]" width="1396" height="126" color="0x0F1D2FFF" />
+            <Rectangle id="detailPanelBorder" translation="[0, 716]" width="1400" height="130" color="0x171D27FF" />
+            <Rectangle translation="[2, 718]" width="1396" height="126" color="0x0B0F16FF" />
             <Label
                 id="detailTitleLabel"
                 translation="[24, 730]"
@@ -170,8 +180,19 @@
                 height="58"
                 wrap="true"
                 font="font:SmallestSystemFont"
-                color="0x8DAEC4FF"
+                color="0xA0A9B7FF"
                 text="Use as setas direcionais para alternar entre as categorias à esquerda e os itens à direita." />
+        </Group>
+
+        <Group id="livePreviewGroup" translation="[1120,162]" visible="false">
+            <Rectangle width="720" height="405" color="0x05070BFF" />
+            <Label translation="[32,160]" width="656" height="70" wrap="true" font="font:SmallSystemFont" color="0xA0A9B7FF" text="Selecione um canal para prévia. OK abre em tela cheia." />
+            <Label id="previewStateLabel" translation="[0,412]" width="720" height="36" font="font:SmallSystemFont" color="0xA0A9B7FF" text="Prévia disponível após seleção" />
+            <Label id="epgCurrentLabel" translation="[0,460]" width="720" height="40" font="font:SmallBoldSystemFont" color="0xF5F8FCFF" text="Programação não informada" />
+            <Label id="epgTimeLabel" translation="[0,504]" width="720" height="34" font="font:SmallSystemFont" color="0xA5B3C5FF" />
+            <Label id="epgNextLabel" translation="[0,546]" width="720" height="70" wrap="true" font="font:SmallSystemFont" color="0xA5B3C5FF" text="Próximo programa indisponível" />
+            <Rectangle id="epgTrack" translation="[0,622]" width="720" height="5" color="0x24313FFF" visible="false" />
+            <Rectangle id="epgProgress" translation="[0,622]" width="0" height="5" color="0x00E5FFFF" visible="false" />
         </Group>
 
         <!-- Rodapé de Atalhos do Controle Remoto -->
@@ -181,7 +202,7 @@
             height="26"
             horizAlign="center"
             font="font:SmallestBoldSystemFont"
-            color="0x8DAEC4FF"
+            color="0xA0A9B7FF"
             text="[Esquerda/Direita] Categorias e Grade  •  [OK / Play] Abrir  •  [*] Favoritar  •  [&lt;&lt; / &gt;&gt;] Pular Página  •  [Voltar] Retornar" />
     </children>
 </component>

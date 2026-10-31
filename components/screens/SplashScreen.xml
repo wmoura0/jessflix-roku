@@ -17,7 +17,7 @@
 
     <children>
         <!-- Fundo escuro oficial JessFlix (#070F18) -->
-        <Rectangle width="1920" height="1080" color="0x070F18FF" />
+        <Rectangle width="1920" height="1080" color="0x080A0FFF" />
 
         <!-- Halo central azul-petróleo sutil -->
         <Rectangle
@@ -67,14 +67,14 @@
                 height="32"
                 horizAlign="center"
                 font="font:SmallestBoldSystemFont"
-                color="0x8DAEC4FF"
+                color="0xA0A9B7FF"
                 text="SUA TV &amp; STREAMING" />
 
             <Rectangle
                 translation="[70, 356]"
                 width="260"
                 height="4"
-                color="0x1E2C42FF">
+                color="0x10151EFF">
                 <Rectangle
                     id="loadingBarFill"
                     width="40"

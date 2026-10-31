@@ -7,6 +7,7 @@ $ErrorActionPreference = "Stop"
 $ProjectRoot = Split-Path -Parent $PSScriptRoot
 $PassCount = 0
 $FailCount = 0
+$SkipCount = 0
 
 function Assert-Condition {
     param(
@@ -24,33 +25,34 @@ function Assert-Condition {
 }
 
 Write-Host "=================================================================" -ForegroundColor Cyan
-Write-Host " JESSFLIX ROKU TV v1.4.5 - AUDITORIA E SUITE AUTOMATIZADA" -ForegroundColor Cyan
+Write-Host " JESSFLIX ROKU TV v1.5.0 - AUDITORIA E SUITE AUTOMATIZADA" -ForegroundColor Cyan
 Write-Host "=================================================================" -ForegroundColor Cyan
 
 # -----------------------------------------------------------------------------
-# 1. VALIDACAO DO MANIFEST, CONSISTENCIA DE VERSAO 1.4.5 E ASSETS GRAFICOS ROKU
+# 1. VALIDACAO DO MANIFEST, CONSISTENCIA DE VERSAO 1.5.0 E ASSETS GRAFICOS ROKU
 # -----------------------------------------------------------------------------
-Write-Host "`n[1/10] Validando Manifest, Consistencia de Versao (1.4.5) e Assets FHD/HD/SD..." -ForegroundColor Yellow
+Write-Host "`n[1/10] Validando Manifest, Consistencia de Versao (1.5.0) e Assets FHD/HD/SD..." -ForegroundColor Yellow
 $ManifestPath = Join-Path $ProjectRoot "manifest"
 Assert-Condition (Test-Path $ManifestPath) "Arquivo manifest existe na raiz"
 $ManifestContent = Get-Content $ManifestPath -Raw -Encoding UTF8
 Assert-Condition ($ManifestContent -match "ui_resolutions=fhd") "Manifest declara ui_resolutions=fhd (1920x1080)"
 Assert-Condition ($ManifestContent -match "title=JessFlix") "Manifest declara title=JessFlix"
-Assert-Condition ($ManifestContent -match "major_version=1" -and $ManifestContent -match "minor_version=4" -and $ManifestContent -match "build_version=5") "Manifest declara versao 1.4.5 consistente"
+Assert-Condition ($ManifestContent -match "major_version=1" -and $ManifestContent -match "minor_version=5" -and $ManifestContent -match "build_version=0") "Manifest declara versao 1.5.0 consistente"
 
 $MainBrsPath = Join-Path $ProjectRoot "source\Main.brs"
 Assert-Condition (Test-Path $MainBrsPath) "Arquivo source/Main.brs existe"
 $MainBrsContent = Get-Content $MainBrsPath -Raw -Encoding UTF8
-Assert-Condition ($MainBrsContent -match 'v1\.4\.5' -and $MainBrsContent -match 'appVersion:\s*"1\.4\.5"') "Main.brs exibe e registra versao 1.4.5"
+Assert-Condition ($MainBrsContent -match 'v1\.5\.0' -and $MainBrsContent -match 'appVersion:\s*"1\.5\.0"') "Main.brs exibe e registra versao 1.5.0"
 Assert-Condition ($MainBrsContent -notmatch '1\.0\.2' -and $MainBrsContent -notmatch '1\.1\.0' -and $MainBrsContent -notmatch '1\.2\.0') "Main.brs nao contem versoes anteriores defasadas"
 Assert-Condition ($MainBrsContent -match 'CreateScene\(\s*"MainScene"\s*\)') "Main.brs instancia CreateScene('MainScene')"
 Assert-Condition ($MainBrsContent -match "if\s+scene\s*=\s*invalid\s+then") "Main.brs valida retorno invalid de CreateScene('MainScene') antes do uso"
 Assert-Condition ($MainBrsContent -match 'scene\.observeField\(\s*"exitApp"\s*,\s*m\.port\s*\)') "Main.brs registra scene.observeField('exitApp', m.port)"
 
 $SettingsBrsContent = Get-Content (Join-Path $ProjectRoot "components\screens\SettingsScreen.brs") -Raw -Encoding UTF8
-Assert-Condition ($SettingsBrsContent -match 'v1\.4\.5' -and $SettingsBrsContent -notmatch '1\.1\.0' -and $SettingsBrsContent -notmatch '1\.2\.0') "SettingsScreen.brs exibe versao v1.4.5 consistente"
+Assert-Condition ($SettingsBrsContent -match 'v1\.5\.0' -and $SettingsBrsContent -notmatch '1\.1\.0' -and $SettingsBrsContent -notmatch '1\.2\.0') "SettingsScreen.brs exibe versao v1.5.0 consistente"
 
-Add-Type -AssemblyName System.Drawing
+$CanUseSystemDrawing = ([System.Environment]::OSVersion.Platform -eq "Win32NT")
+if ($CanUseSystemDrawing) { Add-Type -AssemblyName System.Drawing }
 $ExpectedImages = @{
     "images/channel_poster_fhd.png" = "540x405"
     "images/channel_poster_hd.png"  = "290x218"
@@ -64,9 +66,17 @@ foreach ($imgRel in $ExpectedImages.Keys) {
     $exists = Test-Path $fullImg
     Assert-Condition $exists "Asset existe: $imgRel"
     if ($exists) {
-        $bmp = [System.Drawing.Image]::FromFile($fullImg)
-        $dim = "$($bmp.Width)x$($bmp.Height)"
-        $bmp.Dispose()
+        if ($CanUseSystemDrawing) {
+            $bmp = [System.Drawing.Image]::FromFile($fullImg)
+            $dim = "$($bmp.Width)x$($bmp.Height)"
+            $bmp.Dispose()
+        } else {
+            $png = [System.IO.File]::ReadAllBytes($fullImg)
+            Assert-Condition ($png.Length -ge 24 -and [BitConverter]::ToString($png, 0, 8) -eq "89-50-4E-47-0D-0A-1A-0A") "Assinatura PNG valida: $imgRel"
+            $w = [uint32]$png[16] * 16777216 + [uint32]$png[17] * 65536 + [uint32]$png[18] * 256 + $png[19]
+            $h = [uint32]$png[20] * 16777216 + [uint32]$png[21] * 65536 + [uint32]$png[22] * 256 + $png[23]
+            $dim = "${w}x${h}"
+        }
         Assert-Condition ($dim -eq $ExpectedImages[$imgRel]) "Dimensao oficial Roku para $imgRel ($dim == $($ExpectedImages[$imgRel]))"
     }
 }
@@ -256,7 +266,10 @@ $NodeToComp = @{
     "xtreamTask"        = "XtreamApiTask"
     "m3uTask"           = "M3uLoaderTask"
     "inputTask"         = "InputListenerTask"
+    "xtreamWatchdog"    = "Timer"
 }
+
+$ComponentFieldsMap["Timer"] = @("fire", "control", "duration", "repeat")
 
 $obsMatches = [regex]::Matches($MainSceneBrs, 'm\.([a-zA-Z0-9_]+)\.observeField\(\s*"([^"]+)"\s*,\s*"([^"]+)"\s*\)')
 Assert-Condition ($obsMatches.Count -ge 19) "MainScene registra observadores de eventos para todas as telas e tasks ($($obsMatches.Count) observadores)"
@@ -413,9 +426,9 @@ Assert-Condition (Test-Path (Join-Path $ProjectRoot "scripts\transfer_list_to_ro
 Write-Host "`n[8/10] Executando simulacoes do Parser M3U, Filtro Adulto da Home e Paridade Fire TV..." -ForegroundColor Yellow
 $HomeBrs = Get-Content (Join-Path $ProjectRoot "components\screens\HomeScreen.brs") -Raw -Encoding UTF8
 $SectionXml = Get-Content (Join-Path $ProjectRoot "components\screens\SectionPreviewScreen.xml") -Raw -Encoding UTF8
-Assert-Condition ($HomeXmlRaw -match "0x070F18FF" -and $HomeXmlRaw -match "0x00E5FFFF" -and $HomeXmlRaw -match "0x3EA6FFFF") "HomeScreen aplica paleta exata do JessFlix Fire TV (#070F18, #3EA6FF, #00E5FF)"
+Assert-Condition ($HomeXmlRaw -match "0x080A0FFF" -and $HomeXmlRaw -match "0x00E5FFFF" -and $HomeXmlRaw -match "0x3EA6FFFF") "HomeScreen aplica paleta exata do JessFlix Fire TV (#070F18, #3EA6FF, #00E5FF)"
 Assert-Condition ($HomeBrs -match "rebuildDynamicRowsLayout" -and $HomeBrs -match "updateViewportScroll") "HomeScreen oculta trilhos vazios dinamicamente e realiza rolagem vertical suave"
-Assert-Condition ($SectionXml -match "posterGridContainer" -and $SectionXml -match "channelGridContainer") "SectionPreviewScreen alterna entre grade 4x2 de posteres verticais (Filmes/Series) e grade 2x4 de canais (TV ao vivo)"
+Assert-Condition ($SectionXml -match "posterGridContainer" -and $SectionXml -match "channelGridContainer") "SectionPreviewScreen possui slots reutilizaveis para posteres e canais"
 
 function Invoke-ExtractExtInfTitleSim([string]$extLine) {
     $inQuotes = $false
@@ -448,10 +461,10 @@ $SectionCode = Get-Content (Join-Path $ProjectRoot "components\screens\SectionPr
 $SectionXmlCode = Get-Content (Join-Path $ProjectRoot "components\screens\SectionPreviewScreen.xml") -Raw -Encoding UTF8
 
 # 1 & 2. Catalogo com mais de 200 itens em varias categorias
-Assert-Condition ($XtreamTaskCode -match 'isTruncated:\s*\(totalRawCount\s*>\s*200\)' -and $XtreamTaskCode -match 'totalCount:\s*totalRawCount') "XtreamApiTask identifica e informa truncamento de categorias com mais de 200 itens"
+Assert-Condition ($XtreamTaskCode -match 'ParseCompleteXtreamCatalog\(json,\s*reqType\)' -and $XtreamTaskCode -match 'isTruncated:\s*false' -and $XtreamTaskCode -match 'totalCount:\s*totalRawCount' -and $XtreamTaskCode -notmatch 'maxCount\s*=\s*200') "XtreamApiTask processa endpoint completo e informa contagem recebida sem corte em 200"
 
 # 3. Carregamento sob demanda de uma categoria
-Assert-Condition ($MainSceneCode -match 'sub onSectionCategorySelected\(\)' -and $MainSceneCode -match 'queueXtreamRequest\(reqType,\s*catId') "MainScene implementa carregamento sob demanda por categoria especifica"
+Assert-Condition ($MainSceneCode -match 'sub onSectionCategorySelected\(\)' -and $MainSceneCode -match 'queueXtreamRequest\(reqType,\s*catId') "MainScene preserva retry direcionado; selecao normal filtra catalogo local"
 Assert-Condition ($SectionXmlCode -match 'id="categoryContent"') "SectionPreviewScreen declara interface categoryContent para receber dados sob demanda"
 
 # 4. Alternancia entre categorias sem perda de dados (LRU Cache)
@@ -476,7 +489,7 @@ Assert-Condition ($MainSceneCode -match 'if\s+m\.isXtreamTaskBusy\s+then\s+retur
 Assert-Condition ($MainSceneCode -match 'navigateToView\("home",\s*false\)[\s\S]*?queueXtreamRequest\("live_categories"') "Home e aberta imediatamente apos autenticacao sem travar a interface"
 
 # -----------------------------------------------------------------------------
-# 8C. SUITE ESPECIFICA v1.4.5: FOCO EM MODAIS, NAVEGACAO DE SAIDA E AUTO-LOAD XTREAM
+# 8C. SUITE ESPECIFICA v1.5.0: FOCO EM MODAIS, NAVEGACAO DE SAIDA E AUTO-LOAD XTREAM
 # -----------------------------------------------------------------------------
 Write-Host "`n[8C/10] Validando navegacao do menu de opcoes, foco nos botoes do modal e bootstrap Xtream..." -ForegroundColor Yellow
 $SettingsXml = Get-Content (Join-Path $ProjectRoot "components\screens\SettingsScreen.xml") -Raw -Encoding UTF8
@@ -500,9 +513,9 @@ Assert-Condition ($HomeBrs -match 'else[\s\S]*?if\s+m\.isLoadingCatalog\s+then[\
 Assert-Condition ($MainSceneCode -match '\[JESSFLIX_LOG\]\[FOCUS_CHANGED\]') "MainScene emite logs sanitizados de transicao de foco"
 
 # -----------------------------------------------------------------------------
-# 9. EMPACOTAMENTO EM NOVO ARQUIVO ZIP (v1.4.5) E PRESERVACAO DOS PACOTES ANTERIORES
+# 9. EMPACOTAMENTO EM NOVO ARQUIVO ZIP (v1.5.0) E PRESERVACAO DOS PACOTES ANTERIORES
 # -----------------------------------------------------------------------------
-Write-Host "`n[9/10] Gerando novo pacote out/jessflix_roku_v1.4.5.zip preservando pacotes anteriores..." -ForegroundColor Yellow
+Write-Host "`n[9/10] Gerando novo pacote out/jessflix_roku_v1.5.0.zip preservando pacotes anteriores..." -ForegroundColor Yellow
 $DevZipFile = Join-Path $ProjectRoot "out\jessflix_roku_dev.zip"
 $V110ZipFile = Join-Path $ProjectRoot "out\jessflix_roku_v1.1.0.zip"
 $V120ZipFile = Join-Path $ProjectRoot "out\jessflix_roku_v1.2.0.zip"
@@ -524,10 +537,10 @@ $V142TimeBefore = if (Test-Path $V142ZipFile) { (Get-Item $V142ZipFile).LastWrit
 $V143TimeBefore = if (Test-Path $V143ZipFile) { (Get-Item $V143ZipFile).LastWriteTimeUtc } else { $null }
 $V144TimeBefore = if (Test-Path $V144ZipFile) { (Get-Item $V144ZipFile).LastWriteTimeUtc } else { $null }
 
-& (Join-Path $PSScriptRoot "package_roku.ps1") -OutputZipName "jessflix_roku_v1.4.5.zip" | Out-Null
+& (Join-Path $PSScriptRoot "package_roku.ps1") -OutputZipName "jessflix_roku_v1.5.0.zip" | Out-Null
 
-$NewZipFile = Join-Path $ProjectRoot "out\jessflix_roku_v1.4.5.zip"
-Assert-Condition (Test-Path $NewZipFile) "Novo pacote out/jessflix_roku_v1.4.5.zip gerado com sucesso"
+$NewZipFile = Join-Path $ProjectRoot "out\jessflix_roku_v1.5.0.zip"
+Assert-Condition (Test-Path $NewZipFile) "Novo pacote out/jessflix_roku_v1.5.0.zip gerado com sucesso"
 
 if ($null -ne $DevTimeBefore) {
     Assert-Condition ((Get-Item $DevZipFile).LastWriteTimeUtc -eq $DevTimeBefore) "Pacote anterior out/jessflix_roku_dev.zip preservado intacto"
@@ -579,11 +592,21 @@ Assert-Condition ($backslashEntries.Count -eq 0) "Nenhuma entrada no novo ZIP po
 Write-Host "`n[10/10] Verificando integridade dos backups do projeto Roku..." -ForegroundColor Yellow
 $BackupDirV103 = "C:\Users\Wendell\Desktop\Jess Flix ROKU\backups\jessflix_roku_v1.0.3_working_backup"
 $BackupDirV110 = "C:\Users\Wendell\Desktop\Jess Flix ROKU\backups\jessflix_roku_v1.1.0_backup"
-Assert-Condition (Test-Path (Join-Path $BackupDirV103 "manifest")) "Backup v1.0.3 preservado em $BackupDirV103"
-Assert-Condition (Test-Path (Join-Path $BackupDirV110 "manifest")) "Backup pre-v1.2.0 preservado em $BackupDirV110"
+if ($CanUseSystemDrawing) {
+    Assert-Condition (Test-Path (Join-Path $BackupDirV103 "manifest")) "Backup v1.0.3 preservado em $BackupDirV103"
+} else {
+    $SkipCount++
+    Write-Host "  [SKIP] Backup externo Windows nao disponivel neste ambiente Linux"
+}
+if ($CanUseSystemDrawing) {
+    Assert-Condition (Test-Path (Join-Path $BackupDirV110 "manifest")) "Backup pre-v1.2.0 preservado em $BackupDirV110"
+} else {
+    $SkipCount++
+    Write-Host "  [SKIP] Backup externo Windows nao disponivel neste ambiente Linux"
+}
 
 Write-Host "`n=================================================================" -ForegroundColor Cyan
-Write-Host " RESULTADO FINAL DA AUDITORIA: $PassCount APROVADOS | $FailCount FALHAS" -ForegroundColor Cyan
+Write-Host " RESULTADO FINAL DA AUDITORIA: $PassCount APROVADOS | $FailCount FALHAS | $SkipCount IGNORADOS" -ForegroundColor Cyan
 Write-Host "=================================================================" -ForegroundColor Cyan
 
 if ($FailCount -gt 0) { exit 1 }

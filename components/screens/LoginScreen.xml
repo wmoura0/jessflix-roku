@@ -32,7 +32,7 @@
         <Group id="loginFocusCatcher" focusable="true" />
 
         <!-- Fundo escuro oficial JessFlix (#070F18) -->
-        <Rectangle width="1920" height="1080" color="0x070F18FF" />
+        <Rectangle width="1920" height="1080" color="0x080A0FFF" />
 
         <!-- Cabeçalho de Identidade Visual -->
         <Group translation="[72, 24]">
@@ -54,13 +54,13 @@
                 width="1700"
                 height="24"
                 font="font:SmallestSystemFont"
-                color="0x8DAEC4FF"
+                color="0xA0A9B7FF"
                 text="Configure URL M3U ou conta Xtream. A fonte anterior é preservada caso uma nova URL falhe na validação." />
         </Group>
 
         <!-- Barra Global de Status / Validação / Erro (Y=96) -->
         <Group translation="[72, 96]">
-            <Rectangle id="statusBoxBorder" width="1776" height="62" color="0x26394FFF" />
+            <Rectangle id="statusBoxBorder" width="1776" height="62" color="0x171D27FF" />
             <Rectangle id="statusBoxBg" translation="[2, 2]" width="1772" height="58" color="0x0C1726FF" />
             <Label
                 id="statusLabel"
@@ -76,7 +76,7 @@
 
         <!-- PAINEL ESQUERDO: LISTA M3U / M3U8 DIRETA (X=72, Y=174, W=872, H=846) -->
         <Group translation="[72, 174]">
-            <Rectangle width="872" height="846" color="0x26394FFF" />
+            <Rectangle width="872" height="846" color="0x171D27FF" />
             <Rectangle translation="[2, 2]" width="868" height="842" color="0x111E2FFF" />
 
             <Label
@@ -93,7 +93,7 @@
                 height="44"
                 wrap="true"
                 font="font:SmallestSystemFont"
-                color="0x8DAEC4FF"
+                color="0xA0A9B7FF"
                 text="Carrega automaticamente TV ao vivo, Filmes, Séries (Temporadas/Episódios) e logotipos." />
 
             <!-- Item 0: Nome da Lista -->
@@ -102,7 +102,7 @@
                 width="800"
                 height="24"
                 font="font:SmallestBoldSystemFont"
-                color="0x8DAEC4FF"
+                color="0xA0A9B7FF"
                 text="1. NOME DA LISTA (Pressione OK para editar)" />
             <FocusableCard
                 id="fieldM3uName"
@@ -143,7 +143,7 @@
                 accentColor="0x00E5FFFF" />
 
             <!-- Divisor -->
-            <Rectangle translation="[36, 552]" width="800" height="2" color="0x26394FFF" />
+            <Rectangle translation="[36, 552]" width="800" height="2" color="0x171D27FF" />
 
             <!-- Item 3: Remover Fonte Salva -->
             <FocusableCard
@@ -169,7 +169,7 @@
 
         <!-- PAINEL DIREITO: SERVIDOR XTREAM / CONVERSÃO M3U GET.PHP (X=976, Y=174, W=872, H=846) -->
         <Group translation="[976, 174]">
-            <Rectangle width="872" height="846" color="0x26394FFF" />
+            <Rectangle width="872" height="846" color="0x171D27FF" />
             <Rectangle translation="[2, 2]" width="868" height="842" color="0x111E2FFF" />
 
             <Label
@@ -186,7 +186,7 @@
                 height="44"
                 wrap="true"
                 font="font:SmallestSystemFont"
-                color="0x8DAEC4FF"
+                color="0xA0A9B7FF"
                 text="Informe Servidor/DNS, Usuário e Senha para conectar via API Xtream ou gerar a lista M3U (get.php)." />
 
             <!-- Item 5: Servidor -->
@@ -195,7 +195,7 @@
                 width="800"
                 height="24"
                 font="font:SmallestBoldSystemFont"
-                color="0x8DAEC4FF"
+                color="0xA0A9B7FF"
                 text="1. SERVIDOR / DNS (ex: http://servidor.dominio)" />
             <FocusableCard
                 id="fieldServer"
@@ -212,7 +212,7 @@
                 width="800"
                 height="24"
                 font="font:SmallestBoldSystemFont"
-                color="0x8DAEC4FF"
+                color="0xA0A9B7FF"
                 text="2. USUÁRIO" />
             <FocusableCard
                 id="fieldUser"
@@ -229,7 +229,7 @@
                 width="800"
                 height="24"
                 font="font:SmallestBoldSystemFont"
-                color="0x8DAEC4FF"
+                color="0xA0A9B7FF"
                 text="3. SENHA (Oculta e protegida)" />
             <FocusableCard
                 id="fieldPass"
@@ -297,7 +297,7 @@
                     width="1344"
                     height="28"
                     font="font:SmallestSystemFont"
-                    color="0x8DAEC4FF"
+                    color="0xA0A9B7FF"
                     text="Digite no teclado Roku. Desça com [Baixo] até 'Confirmar' (ou pressione [Play/Pause]). [Voltar] cancela sem apagar." />
 
                 <!-- Ponto de montagem dinâmico: <Keyboard> é criado ao abrir e destruído ao fechar -->

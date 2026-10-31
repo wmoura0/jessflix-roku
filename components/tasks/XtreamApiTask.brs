@@ -36,10 +36,10 @@ sub executeXtreamRequest()
         return
     end if
 
-    scopeKey = BuildAccountScopeKey(cleanServer, user)
+    scopeKey = "v150_" + BuildM3uScopeKey(cleanServer + "/" + PercentEncodeComponent(user))
 
     ' Verifica cache temporário de sessão em tmp:/ quando não for forceRefresh
-    if not forceRefresh and reqType <> "auth" then
+    if not forceRefresh and (reqType = "live_categories" or reqType = "vod_categories" or reqType = "series_categories") then
         cacheKey = scopeKey + "_" + reqType + "_" + catId + "_" + targetId.ToStr()
         cachedData = ReadTempSessionCache(cacheKey)
         if cachedData <> invalid then
@@ -99,6 +99,7 @@ sub executeXtreamRequest()
     end if
 
     bodyStr = httpResult.body
+    httpResult.body = ""
     diag = InspectHttpResponsePayload(bodyStr, httpResult.httpCode, httpResult.contentType, "", 4, "Recebimento Xtream")
 
     if diag.isHtml then
@@ -209,43 +210,27 @@ sub executeXtreamRequest()
 
     ' 3. Tratamento de Listagens de Streams (Canais, Filmes, Séries)
     if reqType = "live_streams" or reqType = "vod_streams" or reqType = "series_list" then
-        items = []
-        totalRawCount = 0
-        if type(json) = "roArray" then
-            totalRawCount = json.Count()
-            ' Limite prudente para o modelo de memória Roku Express (512MB/1GB)
-            maxCount = 200
-            for each rawItem in json
-                if items.Count() >= maxCount then exit for
-                parsedItem = invalid
-                if reqType = "live_streams" then
-                    parsedItem = ParseXtreamLiveStream(rawItem)
-                else if reqType = "vod_streams" then
-                    parsedItem = ParseXtreamVodStream(rawItem)
-                else if reqType = "series_list" then
-                    parsedItem = ParseXtreamSeriesItem(rawItem)
-                end if
-                if parsedItem <> invalid then
-                    items.Push(parsedItem)
-                end if
-            end for
-        end if
-
+        totalRawCount = json.Count()
+        items = ParseCompleteXtreamCatalog(json, reqType)
+        json = invalid
         resPayload = {
             requestToken: token,
             requestType: reqType,
             categoryId: catId,
             isSuccess: true,
             items: items,
-            isTruncated: (totalRawCount > 200),
+            isTruncated: false,
             totalCount: totalRawCount
         }
-        ' Salva cache apenas se lista for moderada para evitar lentidão
-        if items.Count() < 500 then
-            cacheKey = scopeKey + "_" + reqType + "_" + catId + "_" + targetId.ToStr()
-            WriteTempSessionCache(cacheKey, resPayload)
-        end if
         m.top.response = resPayload
+        return
+    end if
+
+    if reqType = "short_epg" then
+        m.top.response = {
+            requestToken: token, requestType: reqType, targetId: targetId,
+            isSuccess: true, httpCode: httpResult.httpCode, epg: ParseShortEpg(json)
+        }
         return
     end if
 
@@ -260,7 +245,7 @@ sub executeXtreamRequest()
             vodInfo: vodInfo
         }
         cacheKey = scopeKey + "_" + reqType + "_" + catId + "_" + targetId.ToStr()
-        WriteTempSessionCache(cacheKey, resPayload)
+
         m.top.response = resPayload
         return
     end if
@@ -276,7 +261,7 @@ sub executeXtreamRequest()
             seriesInfo: seriesInfo
         }
         cacheKey = scopeKey + "_" + reqType + "_" + catId + "_" + targetId.ToStr()
-        WriteTempSessionCache(cacheKey, resPayload)
+
         m.top.response = resPayload
         return
     end if

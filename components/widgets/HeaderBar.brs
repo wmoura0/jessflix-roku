@@ -57,10 +57,8 @@ sub updateClock()
 end sub
 
 sub onAccountLabelChanged()
-    lbl = m.top.accountLabel
-    if lbl <> invalid and lbl.Trim() <> "" and m.navLabels[5] <> invalid then
-        m.navLabels[5].text = lbl.Trim()
-    end if
+    ' Minha Lista is a navigation destination, never an account label.
+    if m.navLabels[5] <> invalid then m.navLabels[5].text = "Minha Lista"
 end sub
 
 sub onSyncStatusChanged()
@@ -76,11 +74,11 @@ sub onSyncStatusChanged()
         end if
     else if statusTxt <> "" then
         m.syncDot.color = "0x00E676FF"
-        m.brandTagline.color = "0x8DAEC4FF"
+        m.brandTagline.color = "0xA0A9B7FF"
         m.brandTagline.text = statusTxt
     else
         m.syncDot.color = "0x64748BFF"
-        m.brandTagline.color = "0x8DAEC4FF"
+        m.brandTagline.color = "0xA0A9B7FF"
         m.brandTagline.text = "Sua TV & Streaming"
     end if
 end sub
@@ -96,7 +94,7 @@ sub onFocusIndexChanged()
             if i = 0 then
                 m.navLabels[i].color = "0xFFFFFFFF"
             else
-                m.navLabels[i].color = "0x8DAEC4FF"
+                m.navLabels[i].color = "0xA0A9B7FF"
             end if
         end if
     end for

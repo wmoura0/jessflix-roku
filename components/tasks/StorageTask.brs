@@ -36,6 +36,7 @@ sub executeStorageOperation()
         print "[JESSFLIX_LOG][CREDENTIALS_FOUND] bootstrap concluido mode=" + sourceCfg.activeSourceMode + " hasCreds=" + hasCreds.ToStr()
 
         m.top.response = {
+            requestToken: SafeToInt(req.requestToken, 0),
             op: "bootstrap",
             isSuccess: true,
             activeSourceMode: sourceCfg.activeSourceMode,
@@ -54,6 +55,7 @@ sub executeStorageOperation()
         cw = LoadContinueWatchingList(scopeKey)
         playlists = LoadSavedM3uPlaylists()
         m.top.response = {
+            requestToken: SafeToInt(req.requestToken, 0),
             op: "load_scope",
             isSuccess: true,
             scopeKey: scopeKey,
@@ -73,6 +75,7 @@ sub executeStorageOperation()
         cw = LoadContinueWatchingList(scopeKey)
         playlists = LoadSavedM3uPlaylists()
         m.top.response = {
+            requestToken: SafeToInt(req.requestToken, 0),
             op: "activate_m3u_scope",
             isSuccess: true,
             scopeKey: scopeKey,
@@ -98,6 +101,7 @@ sub executeStorageOperation()
         cw = LoadContinueWatchingList(scopeKey)
         playlists = LoadSavedM3uPlaylists()
         m.top.response = {
+            requestToken: SafeToInt(req.requestToken, 0),
             op: "save_credentials",
             isSuccess: true,
             scopeKey: scopeKey,
@@ -121,6 +125,7 @@ sub executeStorageOperation()
         favs = LoadFavoritesList(sourceCfg.scopeKey)
         cw = LoadContinueWatchingList(sourceCfg.scopeKey)
         m.top.response = {
+            requestToken: SafeToInt(req.requestToken, 0),
             op: "clear_credentials",
             isSuccess: true,
             activeSourceMode: sourceCfg.activeSourceMode,
@@ -135,13 +140,17 @@ sub executeStorageOperation()
         return
     else if op = "toggle_favorite" then
         isAdded = false
+        saved = false
         if req.item <> invalid then
-            isAdded = ToggleFavoriteItem(scopeKey, req.item)
+            result = ToggleItemInFavoritesList(scopeKey, LoadFavoritesList(scopeKey), req.item)
+            isAdded = result.isAdded
+            saved = SaveFavoritesList(scopeKey, result.favorites)
         end if
         favs = LoadFavoritesList(scopeKey)
         m.top.response = {
+            requestToken: SafeToInt(req.requestToken, 0),
             op: "toggle_favorite",
-            isSuccess: true,
+            isSuccess: saved,
             scopeKey: scopeKey,
             isAdded: isAdded,
             favorites: favs
@@ -155,6 +164,7 @@ sub executeStorageOperation()
         end if
         cw = LoadContinueWatchingList(scopeKey)
         m.top.response = {
+            requestToken: SafeToInt(req.requestToken, 0),
             op: "save_progress",
             isSuccess: true,
             scopeKey: scopeKey,
@@ -164,6 +174,7 @@ sub executeStorageOperation()
     else if op = "clear_temp_cache" then
         removed = ClearTempSessionCacheOnly()
         m.top.response = {
+            requestToken: SafeToInt(req.requestToken, 0),
             op: "clear_temp_cache",
             isSuccess: true,
             removedCount: removed

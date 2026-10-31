@@ -19,7 +19,7 @@
         <Timer id="clockTimer" repeat="true" duration="30" />
 
         <!-- Fundo escuro sutil com gradiente transparente -->
-        <Rectangle width="1920" height="96" color="0x070F18F0" />
+        <Rectangle width="1920" height="96" color="0x080A0FF0" />
         <Rectangle translation="[0, 95]" width="1920" height="1" color="0x152233FF" />
 
         <!-- Bloco de Logo JessFlix -->
@@ -39,7 +39,7 @@
                 width="240"
                 height="20"
                 font="font:SmallestSystemFont"
-                color="0x8DAEC4FF"
+                color="0xA0A9B7FF"
                 text="Sua TV &amp; Streaming" />
         </Group>
 

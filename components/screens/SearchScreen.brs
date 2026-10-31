@@ -161,9 +161,7 @@ sub applySearchFilter()
         typeMatches = (activeType = "all" or normType = activeType)
         if typeMatches then
             if q = "" then
-                if m.filteredItems.Count() < 120 then
-                    m.filteredItems.Push(item)
-                end if
+                m.filteredItems.Push(item)
             else
                 titleLower = LCase(SafeToString(item.title, ""))
                 grpLower = LCase(SafeToString(item.groupTitle, SafeToString(item.subtitle, "")))

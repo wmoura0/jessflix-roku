@@ -7,6 +7,7 @@
      ========================================================================== -->
 <component name="SearchScreen" extends="Group">
     <interface>
+        <function name="restoreSearchLeafFocus" />
         <field id="searchableItems" type="array" onChange="onSearchableItemsChanged" />
         <field id="selectedResult" type="assocarray" alwaysNotify="true" />
         <field id="favoriteAction" type="assocarray" alwaysNotify="true" />
@@ -16,6 +17,7 @@
     <script type="text/brightscript" uri="pkg:/source/utils/AppTheme.brs" />
     <script type="text/brightscript" uri="pkg:/source/utils/UrlSanitizer.brs" />
     <script type="text/brightscript" uri="pkg:/source/models/CatalogModels.brs" />
+    <script type="text/brightscript" uri="pkg:/source/services/CatalogPolicy.brs" />
     <script type="text/brightscript" uri="pkg:/components/screens/SearchScreen.brs" />
 
     <children>
@@ -23,10 +25,10 @@
         <Group id="searchFocusCatcher" focusable="true" />
 
         <!-- Fundo escuro oficial JessFlix (#070F18) -->
-        <Rectangle width="1920" height="1080" color="0x070F18FF" />
+        <Rectangle width="1920" height="1080" color="0x080A0FFF" />
 
         <!-- Barra Superior -->
-        <Rectangle width="1920" height="108" color="0x09131FFF" />
+        <Rectangle width="1920" height="108" color="0x0B0F16FF" />
         <Rectangle translation="[0, 107]" width="1920" height="2" color="0x1B2838FF" />
 
         <FocusableCard
@@ -105,7 +107,7 @@
                     width="1344"
                     height="28"
                     font="font:SmallestSystemFont"
-                    color="0x8DAEC4FF"
+                    color="0xA0A9B7FF"
                     text="Digite o termo e desça até 'Buscar Agora' (ou pressione [Play/Pause]). [Voltar] cancela mantendo a busca anterior." />
                 <Group id="searchKeyboardMount" translation="[130, 118]" />
                 <FocusableCard
