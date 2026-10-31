@@ -50,6 +50,7 @@ sub init()
     m.appliedHomeRevision = -1
     m.hiddenCategories = {live: {}, movies: {}, series: {}}
     m.navigationEpoch = 0
+    m.navigationGeneration = 0
     m.activePlaybackSession = 0
     m.activeDetailId = 0
     m.navTransitionBusy = false
@@ -311,6 +312,7 @@ sub applyExternalProvisionPayload(payload as object)
 end sub
 
 sub onStorageTaskResponse()
+    print "[JESSFLIX_LOG][STORAGE_RESPONSE] generation=" + SafeToInt(m.navigationEpoch, 0).ToStr() + " view=" + SafeToString(m.activeView, "unknown")
     resp = m.storageTask.response
     if resp = invalid or type(resp) <> "roAssociativeArray" then return
     if m.activeStorageToken <> invalid then
@@ -350,12 +352,7 @@ sub onStorageTaskResponse()
 
     if resp.hiddenCategories <> invalid then
         m.hiddenCategories = resp.hiddenCategories
-        previousManager = invalid
-        if m.catalogViews <> invalid then previousManager = m.catalogViews.manageCategories
-        m.catalogViews = invalid
-        ensureCatalogViews()
-        if previousManager <> invalid then m.catalogViews.manageCategories = previousManager
-        m.homeRevision = m.homeRevision + 1
+        ' Keep the last committed projection until its replacement is ready.
         markCatalogDirty()
     end if
     if op = "toggle_favorite" or op = "save_progress" then queuePersonalProjection()
@@ -417,6 +414,7 @@ sub onStorageTaskResponse()
         end if
 
         syncInMemoryPersistenceToScreens()
+        processCatalogQueue()
         refreshHomeDynamicData()
         if m.startupTransitionDone then
             retryActiveCatalogLoad()
@@ -429,12 +427,14 @@ sub onStorageTaskResponse()
             m.scopeKey = SafeToString(resp.scopeKey, m.scopeKey)
         end if
         syncInMemoryPersistenceToScreens()
+        processCatalogQueue()
         refreshHomeDynamicData()
     else if op = "load_scope" or op = "activate_m3u_scope" or op = "clear_credentials" then
         if resp.scopeKey <> invalid and resp.scopeKey <> "" then
             m.scopeKey = SafeToString(resp.scopeKey, m.scopeKey)
         end if
         syncInMemoryPersistenceToScreens()
+        processCatalogQueue()
         refreshHomeDynamicData()
     else if op = "toggle_favorite" or op = "save_progress" then
         if op = "save_progress" and resp.isSuccess <> true then
@@ -447,8 +447,10 @@ sub onStorageTaskResponse()
             if m.diagnosticOverlay <> invalid then m.diagnosticOverlay.lastEventText = "Falha ao persistir favorito no Registry."
         end if
         syncInMemoryPersistenceToScreens()
+        processCatalogQueue()
         refreshHomeDynamicData()
     else if op = "save_category_visibility" then
+        processCatalogQueue()
         refreshHomeDynamicData()
         publishCategoryManager()
         if resp.isSuccess <> true then m.categoryManager.statusMessage = "Falha ao salvar preferências no Registry."
@@ -571,7 +573,7 @@ function buildHomeAccountSnapshot() as object
         bootstrapState: m.bootstrapState,
         activeSourceMode: m.activeSourceMode,
         isDemoMode: false,
-        isLoading: (m.isCatalogLoading or m.catalogDirty),
+        isLoading: m.isCatalogLoading,
         errorMessage: m.catalogErrorMessage,
         playlistName: displayPlName,
         playlistUrl: SanitizeUrl(m.activeM3uUrl),
@@ -598,7 +600,7 @@ sub updateBootstrapState()
             if m.syncOutcomes[key] = false then failed = true
         end for
     end if
-    if m.isCatalogLoading or m.catalogDirty then
+    if m.isCatalogLoading then
         if count > 0 then
             m.bootstrapState = "PARTIAL_READY"
         else if m.activeXtreamOp <> invalid then
@@ -623,7 +625,6 @@ end sub
 sub refreshHomeDynamicData()
     timer = PerfStart()
     ensureCatalogViews()
-    if m.catalogDirty then processCatalogQueue()
     updateBootstrapState()
     m.homeScreen.accountInfo = buildHomeAccountSnapshot()
     if m.appliedHomeRevision <> m.homeRevision then
@@ -667,8 +668,11 @@ sub navigateToView(viewName as string, pushCurrent = true as boolean)
         if m.homeScreen = invalid then return
     end if
     m.navTransitionBusy = true
+    m.navOrigin = m.activeView
     if m.navigationEpoch = invalid then m.navigationEpoch = 0
     m.navigationEpoch = m.navigationEpoch + 1
+    m.navigationGeneration = m.navigationEpoch
+    navCheckpoint("NAV_BEGIN", viewName)
     print "[JESSFLIX_LOG][NAV_TRANSITION] from=" + m.activeView + " to=" + viewName + " epoch=" + m.navigationEpoch.ToStr()
     if m.activeView = "section" and m.sectionScreen <> invalid then m.sectionScreen.callFunc("suspendPreview")
     if m.activeView = "detail" and m.detailScreen <> invalid then m.detailScreen.callFunc("suspendDetails")
@@ -678,12 +682,16 @@ sub navigateToView(viewName as string, pushCurrent = true as boolean)
         m.navStack.Push(m.activeView)
     end if
 
-    if m.videoPlayerScreen.previewMode = true and viewName <> "player" then
+    if (m.videoPlayerScreen.previewMode = true or m.activeView = "player") and viewName <> "player" then
         m.videoPlayerScreen.callFunc("stopPlayback")
         m.videoPlayerScreen.previewMode = false
     end if
     hideAllScreens()
+    navCheckpoint("SCREEN_HIDE_COMPLETE", viewName)
     m.activeView = viewName
+    navCheckpoint("STATE_UPDATED", viewName)
+    navCheckpoint("SCREEN_SHOW_BEGIN", viewName)
+    navCheckpoint("FOCUS_RESTORE_BEGIN", viewName)
 
     if viewName = "home" then
         refreshHomeDynamicData()
@@ -739,6 +747,8 @@ sub navigateToView(viewName as string, pushCurrent = true as boolean)
         m.categoryManager.visible = true
         m.categoryManager.callFunc("restoreFocus")
     end if
+    navCheckpoint("FOCUS_RESTORE_COMPLETE", viewName)
+    navCheckpoint("NAV_COMPLETE", viewName)
     print "[JESSFLIX_LOG][FOCUS_RESTORE] view=" + viewName
     m.navTransitionBusy = false
 end sub
@@ -884,7 +894,7 @@ function buildSectionPayload(secKey as string, secTitle as string) as object
     return {
         scopeKey: m.scopeKey, section: secKey, title: secTitle, categories: categories,
         items: [], paged: true, totalCount: total,
-        isLoading: (m.isCatalogLoading or m.catalogDirty), errorMessage: m.catalogErrorMessage,
+        isLoading: m.isCatalogLoading, errorMessage: m.catalogErrorMessage,
         subtitle: total.ToStr() + " disponíveis • " + rawCount.ToStr() + " recebidos da fonte"
     }
 end function
@@ -1434,6 +1444,7 @@ sub processNextXtreamQueueItem()
 end sub
 
 sub onXtreamWatchdogFired()
+    print "[JESSFLIX_LOG][TIMER_EVENT] owner=MainScene callback=onXtreamWatchdogFired"
     if m.xtreamOperationClock <> invalid then
         if m.xtreamOperationClock.TotalMilliseconds() < 120000 then return
     end if
@@ -1464,6 +1475,7 @@ sub triggerXtreamRequest(reqType as string, catId = "all" as string, targetId = 
 end sub
 
 sub onXtreamTaskResponse()
+    print "[JESSFLIX_LOG][XTREAM_RESPONSE] generation=" + SafeToInt(m.navigationEpoch, 0).ToStr() + " view=" + SafeToString(m.activeView, "unknown")
     resp = m.xtreamTask.response
     if resp = invalid then return
 
@@ -1485,6 +1497,7 @@ sub onXtreamTaskResponse()
         return
     end if
 
+    m.xtreamTask.response = invalid
     reqType = SafeToString(resp.requestType, "auth")
     if resp.isSuccess = true and (Instr(1, reqType, "_categories") > 0 or reqType = "live_streams" or reqType = "vod_streams" or reqType = "series_list") then markCatalogDirty()
     print "[JESSFLIX_LOG][XTREAM_RESPONSE_ACCEPTED] requestId=" + respToken.ToStr() + " type=" + reqType + " success=" + (resp.isSuccess = true).ToStr()
@@ -1541,6 +1554,7 @@ sub onXtreamTaskResponse()
             end if
         end if
 
+        processCatalogQueue()
         refreshHomeDynamicData()
         refreshOpenSectionIfVisible()
         if m.activeView = "login" then
@@ -1603,7 +1617,8 @@ sub onXtreamTaskResponse()
             m.loginScreen.hasActiveCatalog = true
             m.loginScreen.statusIsError = false
             m.loginScreen.statusMessage = "Autenticado com sucesso! Sincronizando catálogo..."
-            refreshHomeDynamicData()
+            processCatalogQueue()
+        refreshHomeDynamicData()
 
             ' A sincronização de uma conta restaurada não regrava credenciais.
             if activeOp.credentials <> invalid then
@@ -1640,6 +1655,7 @@ sub onXtreamTaskResponse()
             catCount = m.liveCategories.Count()
         end if
         print "[JESSFLIX_LOG][LIVE_CATEGORIES_SUCCESS] HTTP " + httpCode.ToStr() + " - " + catCount.ToStr() + " categorias interpretadas"
+        processCatalogQueue()
         refreshHomeDynamicData()
         refreshOpenSectionIfVisible()
     else if reqType = "live_streams" then
@@ -1664,7 +1680,8 @@ sub onXtreamTaskResponse()
             m.liveStreams = streamItems
             print "[JESSFLIX_LOG][LIVE_SYNC_COMPLETE] type=live_streams count=" + m.liveStreams.Count().ToStr()
             print "[JESSFLIX_LOG][LIVE_STREAMS_SUCCESS] HTTP " + httpCode.ToStr() + " - " + m.liveStreams.Count().ToStr() + " canais armazenados"
-            refreshHomeDynamicData()
+            processCatalogQueue()
+        refreshHomeDynamicData()
             refreshOpenSectionIfVisible()
         end if
     else if reqType = "vod_categories" then
@@ -1676,6 +1693,7 @@ sub onXtreamTaskResponse()
             vodCatCount = m.vodCategories.Count()
         end if
         print "[JESSFLIX_LOG][VOD_CATEGORIES_SUCCESS] HTTP " + httpCode.ToStr() + " - " + vodCatCount.ToStr() + " categorias VOD interpretadas"
+        processCatalogQueue()
         refreshHomeDynamicData()
         refreshOpenSectionIfVisible()
     else if reqType = "vod_streams" then
@@ -1700,7 +1718,8 @@ sub onXtreamTaskResponse()
             m.vodStreams = vodItems
             print "[JESSFLIX_LOG][VOD_SYNC_COMPLETE] type=vod_streams count=" + m.vodStreams.Count().ToStr()
             print "[JESSFLIX_LOG][VOD_STREAMS_SUCCESS] HTTP " + httpCode.ToStr() + " - " + m.vodStreams.Count().ToStr() + " filmes armazenados"
-            refreshHomeDynamicData()
+            processCatalogQueue()
+        refreshHomeDynamicData()
             refreshOpenSectionIfVisible()
         end if
     else if reqType = "series_categories" then
@@ -1712,6 +1731,7 @@ sub onXtreamTaskResponse()
             serCatCount = m.seriesCategories.Count()
         end if
         print "[JESSFLIX_LOG][SERIES_CATEGORIES_SUCCESS] HTTP " + httpCode.ToStr() + " - " + serCatCount.ToStr() + " categorias de séries interpretadas"
+        processCatalogQueue()
         refreshHomeDynamicData()
         refreshOpenSectionIfVisible()
     else if reqType = "series_list" then
@@ -1741,7 +1761,8 @@ sub onXtreamTaskResponse()
                 m.diagnosticOverlay.countsSummary = "Live: " + m.liveStreams.Count().ToStr() + " | Filmes: " + m.vodStreams.Count().ToStr() + " | Séries: " + m.seriesList.Count().ToStr()
                 m.diagnosticOverlay.lastEventText = "Resposta de séries recebida; atualizando Home."
             end if
-            refreshHomeDynamicData()
+            processCatalogQueue()
+        refreshHomeDynamicData()
             refreshOpenSectionIfVisible()
         end if
     else if reqType = "short_epg" then
@@ -1859,6 +1880,7 @@ sub onM3uTaskResponse()
             m.catalogErrorMessage = errMsg
         end if
 
+        processCatalogQueue()
         refreshHomeDynamicData()
         refreshOpenSectionIfVisible()
 
@@ -1955,7 +1977,8 @@ sub onM3uTaskResponse()
     m.loginScreen.statusMessage = SafeToString(resp.message, "Lista M3U carregada com sucesso!")
 
     syncInMemoryPersistenceToScreens()
-    refreshHomeDynamicData()
+    processCatalogQueue()
+        refreshHomeDynamicData()
     refreshOpenSectionIfVisible()
 
     if m.activeView = "login" then
@@ -2199,7 +2222,7 @@ sub processCatalogQueue()
     operation.requestId = m.catalogRequestCounter
     operation.revision = m.catalogRevision
     operation.scopeKey = m.scopeKey
-    m.catalogActiveOperation = operation
+    m.catalogActiveOperation = {requestId: operation.requestId, clientRequestId: operation.clientRequestId, mode: operation.mode}
     m.catalogBusy = true
     if m.catalogWatchdog <> invalid then
         m.catalogClock = PerfStart()
@@ -2210,10 +2233,12 @@ sub processCatalogQueue()
 end sub
 
 sub onCatalogStateChanged()
+    if UCase(m.catalogTask.state) = "DONE" then m.catalogTask.request = invalid
     processCatalogQueue()
 end sub
 
 sub onCatalogResponse()
+    print "[JESSFLIX_LOG][TASK_RESPONSE] generation=" + SafeToInt(m.navigationEpoch, 0).ToStr() + " view=" + SafeToString(m.activeView, "unknown")
     response = m.catalogTask.response
     operation = m.catalogActiveOperation
     if response = invalid or operation = invalid then return
@@ -2255,6 +2280,7 @@ sub onCatalogResponse()
 end sub
 
 sub onCatalogDeadline()
+    print "[JESSFLIX_LOG][TIMER_EVENT] owner=MainScene callback=onCatalogDeadline"
     if m.catalogActiveOperation = invalid then return
     if m.catalogClock <> invalid then
         if m.catalogClock.TotalMilliseconds() < 120000 then return
@@ -2296,6 +2322,7 @@ sub beginPlayback(request as object, preview as boolean)
     end if
     m.activePlaybackSession = m.activePlaybackSession + 1
     request.sessionId = m.activePlaybackSession
+    request.navigationGeneration = m.navigationEpoch
     request.sourceMode = m.activeSourceMode
     request.redactValues = [SafeToString(m.currentAccount.username, ""), SafeToString(m.currentAccount.password, "")]
     m.videoPlayerScreen.scopeKey = m.scopeKey
@@ -2379,4 +2406,16 @@ sub onCategoryVisibilityChanged()
     end if
     print "[JESSFLIX_LOG][CATEGORY_VISIBILITY_CHANGED] action=" + action.action
     dispatchStorageAction({op: "save_category_visibility", scopeKey: m.scopeKey, preferences: preferences})
+end sub
+
+sub navCheckpoint(stage as string, destination as string)
+    ensureCatalogViews()
+    counts = m.catalogViews.counts
+    print "[JESSFLIX_LOG][" + stage + "] sequence=" + m.navigationEpoch.ToStr() + " from=" + SafeToString(m.navOrigin, m.activeView) + " to=" + destination + " NAV_STACK_DEPTH=" + m.navStack.Count().ToStr() + " bootstrap=" + m.bootstrapState + " isCatalogLoading=" + m.isCatalogLoading.ToStr()
+    if stage <> "NAV_BEGIN" and stage <> "NAV_COMPLETE" then return
+    print "[JESSFLIX_LOG][CATALOG_COUNTS] live=" + m.liveStreams.Count().ToStr() + " movie=" + m.vodStreams.Count().ToStr() + " series=" + m.seriesList.Count().ToStr() + " VISIBLE_COUNTS=" + counts.live.ToStr() + "," + counts.movies.ToStr() + "," + counts.series.ToStr()
+    print "[JESSFLIX_LOG][CONTENT_NODE_COUNTS] videoNodes=1 pageSlots=8 searchSlots=6 (fixed pools; not heap)"
+    print "[JESSFLIX_LOG][ACTIVE_TIMERS] owners: global_clock, section_epg_if_live, playback_if_active; commands logged at callback"
+    print "[JESSFLIX_LOG][CACHE_COUNTS] catalogRevision=" + m.catalogRevision.ToStr() + " dirty=" + m.catalogDirty.ToStr()
+    print "[JESSFLIX_LOG][PENDING_TASKS] xtream=" + m.xtreamQueue.Count().ToStr() + " catalog=" + m.catalogQueue.Count().ToStr() + " catalogBusy=" + m.catalogBusy.ToStr()
 end sub

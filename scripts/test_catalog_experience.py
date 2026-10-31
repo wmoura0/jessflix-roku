@@ -181,7 +181,7 @@ sub main()
     m.top = {previewMode: true, playbackRequest: {id: "1", title: "Channel", itemType: "live", initialPositionSecs: 0}}
     m.currentRequest = m.top.playbackRequest
     m.rokuVideo = {
-        state: "playing", control: "play", focusCalls: 0,
+        state: "playing", control: "play", errorCode: -1, errorMsg: "Synthetic decoder failure", focusCalls: 0,
         setFocus: sub(value as boolean)
             m.focusCalls = m.focusCalls + 1
         end sub
@@ -379,7 +379,7 @@ def main():
         run(args.brs, "debounce", ASSERT + COMMON + debounce + DEBOUNCE, directory)
         preview = functions("components/screens/VideoPlayerScreen.brs", [
             "onPreviewModeChanged", "startCandidateStream", "normalizeRokuStreamFormat",
-            "onVideoStateChanged",
+            "onVideoStateChanged", "handlePlaybackError",
         ])
         run(args.brs, "preview", ASSERT + COMMON + preview + PREVIEW, directory)
         requests = functions("components/MainScene.brs", ["onLiveFocusRequest", "queueXtreamRequest", "onXtreamWatchdogFired"])
@@ -393,7 +393,7 @@ def main():
         run(args.brs, "registry", ASSERT + COMMON + registry + REGISTRY, directory)
         storage_queue = functions("components/MainScene.brs", [
             "dispatchStorageAction", "processNextStorageQueueItem",
-            "onStorageTaskStateChanged", "onStorageTaskResponse",
+            "onStorageTaskStateChanged", "onStorageTaskResponse", "processCatalogQueue",
         ])
         run(args.brs, "storage_queue", ASSERT + COMMON + storage_queue + STORAGE_QUEUE, directory)
     root = ET.parse(ROOT / "components/screens/VideoPlayerScreen.xml").getroot()

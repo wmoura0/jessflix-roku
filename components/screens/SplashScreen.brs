@@ -18,5 +18,6 @@ sub onStatusTextChanged()
 end sub
 
 sub onSplashTimerFired()
+    print "[JESSFLIX_LOG][TIMER_EVENT] owner=SplashScreen callback=onSplashTimerFired"
     m.top.splashCompleted = true
 end sub

@@ -853,6 +853,16 @@ sub restoreFocus()
 end sub
 
 sub suspendPreview()
+    if type(m.posterSlots) = "roArray" then
+    for each slot in m.posterSlots
+        slot.iconUri = ""
+    end for
+    end if
+    if type(m.itemSlots) = "roArray" then
+    for each slot in m.itemSlots
+        slot.iconUri = ""
+    end for
+    end if
     m.epgDebounce.control = "stop"
     m.epgRefresh.control = "stop"
 end sub
@@ -878,12 +888,15 @@ sub scheduleLiveSelection(item as object)
 end sub
 
 sub onEpgDebounceFired()
+    print "[JESSFLIX_LOG][TIMER_EVENT] owner=SectionPreviewScreen callback=onEpgDebounceFired"
     if m.top.visible and m.currentSectionKey = "live" and m.liveFocusedItem <> invalid then
         m.top.liveFocusRequest = {item: m.liveFocusedItem, refreshOnly: true}
     end if
 end sub
 
 sub onEpgRefreshFired()
+    if not m.top.visible or m.currentSectionKey <> "live" then return
+    print "[JESSFLIX_LOG][TIMER_EVENT] owner=SectionPreviewScreen callback=onEpgRefreshFired"
     renderLiveEpg()
     if m.top.visible and m.currentSectionKey = "live" and m.liveFocusedItem <> invalid then
         m.top.liveFocusRequest = {item: m.liveFocusedItem, refreshOnly: true}

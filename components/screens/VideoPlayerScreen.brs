@@ -70,6 +70,7 @@ sub onPlaybackRequestChanged()
     if nextRequest = invalid then return
     stopAndCleanVideo() ' Save using the previous request, never the newly assigned field.
     m.resumeApplied = false
+    m.playbackActive = true
     m.currentRequest = nextRequest
     req = m.currentRequest
     m.lastSavedPosition = -1
@@ -196,8 +197,10 @@ sub startCandidateStream(index as integer)
 end sub
 
 sub onVideoStateChanged()
-    if m.top.visible = false then return
+    if m.currentRequest = invalid then return
+    if m.top.visible = false or m.playbackActive = false then return
     state = m.rokuVideo.state
+    print "[JESSFLIX_LOG][VIDEO_STATE] playbackGeneration=" + SafeToInt(m.currentRequest.sessionId, 0).ToStr() + " navigationGeneration=" + SafeToInt(m.currentRequest.navigationGeneration, 0).ToStr() + " state=" + state
     if m.top.previewMode then
         req = m.currentRequest
         if req <> invalid then m.top.previewStatus = {id: SafeToString(req.id, ""), state: state}
@@ -296,14 +299,15 @@ sub handlePlaybackError()
 end sub
 
 sub onOpenWatchdogFired()
-    if m.top.visible = false then return
+    print "[JESSFLIX_LOG][TIMER_EVENT] owner=VideoPlayerScreen callback=onOpenWatchdogFired"
+    if m.top.visible = false or m.playbackActive = false then return
     if not m.hasStartedPlaying and m.rokuVideo.state <> "playing" then
         handlePlaybackError()
     end if
 end sub
 
 sub onVideoPositionChanged()
-    if m.top.visible = false then return
+    if m.top.visible = false or m.playbackActive = false then return
     posSecs = int(m.rokuVideo.position)
     if posSecs > 0 then
         m.currentPositionSecs = posSecs
@@ -312,7 +316,7 @@ sub onVideoPositionChanged()
 end sub
 
 sub onVideoDurationChanged()
-    if m.top.visible = false then return
+    if m.top.visible = false or m.playbackActive = false then return
     durSecs = int(m.rokuVideo.duration)
     if durSecs > 0 then
         m.currentDurationSecs = durSecs
@@ -332,13 +336,16 @@ sub updateTimeLabel()
 end sub
 
 sub onOsdHideTimerFired()
+    print "[JESSFLIX_LOG][TIMER_EVENT] owner=VideoPlayerScreen callback=onOsdHideTimerFired"
+    if m.playbackActive = false or not m.top.visible then return
     if m.rokuVideo.state = "playing" then
         m.osdOverlay.visible = false
     end if
 end sub
 
 sub onPeriodicSaveTimerFired()
-    if m.top.visible = false then return
+    print "[JESSFLIX_LOG][TIMER_EVENT] owner=VideoPlayerScreen callback=onPeriodicSaveTimerFired"
+    if m.top.visible = false or m.playbackActive = false then return
     if m.rokuVideo.state = "playing" then
         saveCurrentPlaybackProgress()
     end if
@@ -366,6 +373,7 @@ sub saveCurrentPlaybackProgress()
 end sub
 
 sub stopAndCleanVideo()
+    m.playbackActive = false
     m.openWatchdogTimer.control = "stop"
     m.progressSaveTimer.control = "stop"
     m.osdHideTimer.control = "stop"

@@ -18,6 +18,8 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def functions(file, names):
+    names = list(names)
+    if "navigateToView" in names and "navCheckpoint" not in names: names.append("navCheckpoint")
     source = (ROOT / file).read_text()
     result = []
     for name in names:
@@ -559,6 +561,7 @@ end sub
             "showExitModal", "hideExitModal", "updateExitModalFocus", "onKeyEvent",
             "navigateToView", "hideAllScreens", "navigationNode",
         ])
+        modal = re.sub(r"(?ms)^sub navCheckpoint\(.*?^end sub", 'sub navCheckpoint(stage as string, destination as string)\nend sub', modal)
         focus_node = FOCUS_TEST[FOCUS_TEST.index("function focusNode"):FOCUS_TEST.index("sub refreshDiagnosticPanel")]
         run(args.brs, "modal", ASSERT + modal + focus_node + MODAL_TEST, directory)
 

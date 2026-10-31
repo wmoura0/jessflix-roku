@@ -8,6 +8,7 @@ sub executeIndexOperation()
     if request = invalid then return
     response = {requestId: request.requestId, revision: request.revision, navEpoch: request.navEpoch, mode: request.mode, scopeKey: request.scopeKey, isSuccess: true}
     if request.mode = "build" then
+        m.store = invalid ' Release obsolete index before allocating its replacement.
         m.store = BuildNavigationIndex(request)
         response.summary = NavigationSummary(m.store)
     else if m.store = invalid then
