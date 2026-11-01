@@ -41,7 +41,7 @@ sub main()
     check(not m.catalogActiveOperation.DoesExist("live") and not m.catalogActiveOperation.DoesExist("movies"), "active correlation does not retain full catalog payload")
     m.catalogTask.state = "DONE"
     onCatalogStateChanged()
-    check(m.catalogTask.request = invalid, "DONE releases published index Task request payload")
+    check(m.catalogTask.request <> invalid and m.catalogBusy, "delayed DONE cannot erase an active successor request; response owns payload release")
     print "V152 STABILITY REGRESSIONS COMPLETE"
 end sub
 '''

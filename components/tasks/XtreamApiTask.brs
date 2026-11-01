@@ -468,13 +468,17 @@ sub executeDiskCatalog(url as string, scope as string, reqType as string, catego
             end if
         end for
     end if
+    CategoryTrace("CATEGORY_REQUEST_START", kind, category, -1, token)
+    CategoryTrace("CATEGORY_DOWNLOAD", kind, category, -1, token)
     print "[JESSFLIX_LOG][CATEGORY_LOAD_START] kind=" + kind
     prefix = "tmp:/jf_153_" + BuildM3uScopeKey("https://cache.invalid/" + scope + kind + category) + "_" + token.ToStr()
     m.pendingDiskPrefix = prefix
     rawPath = prefix + "_download.json"
     downloaded = DiskCatalogDownload(url, rawPath, timeoutMs)
     response.httpCode = downloaded.httpCode
+    CategoryTrace("CATEGORY_REQUEST_COMPLETE", kind, category, -1, token)
     if downloaded.isOk then
+        CategoryTrace("CATEGORY_PARSE", kind, category, -1, token)
         manifest = DiskBuildFile(rawPath, prefix, kind, category, [m.top.username, m.top.password])
         if manifest <> invalid then
             m.diskCache = DiskCachePut(m.diskCache, manifest)

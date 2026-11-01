@@ -1,20 +1,20 @@
 # =============================================================================
 # package_roku.ps1 - Empacotador Oficial e Validador Estatico para Roku OS
-# Gera out/jessflix_roku_v1.5.3.zip com barras POSIX ('/') na raiz sem
+# Gera out/jessflix_roku_v1.5.4.zip com barras POSIX ('/') na raiz sem
 # sobrescrever pacotes anteriores (jessflix_roku_dev.zip e jessflix_roku_v1.1.0.zip).
 # =============================================================================
 param(
     [string]$ProjectRoot = (Split-Path -Parent $PSScriptRoot),
-    [string]$OutputZipName = "jessflix_roku_v1.5.3.zip"
+    [string]$OutputZipName = "jessflix_roku_v1.5.4.zip"
 )
 
 $ErrorActionPreference = "Stop"
 Add-Type -AssemblyName System.IO.Compression
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 
-Write-Host "=== JESSFLIX ROKU v1.5.3 - VALIDACAO ESTATICA E EMPACOTAMENTO ===" -ForegroundColor Cyan
+Write-Host "=== JESSFLIX ROKU v1.5.4 - VALIDACAO ESTATICA E EMPACOTAMENTO ===" -ForegroundColor Cyan
 
-$ProtectedPackages = @("jessflix_roku_v1.5.2.zip", "jessflix_roku_v1.5.1.zip", "jessflix_roku_v1.5.0.zip", "jessflix_roku_v1.4.5.zip", "jessflix_roku_dev.zip", "jessflix_roku_v1.1.0.zip", "jessflix_roku_v1.2.0.zip", "jessflix_roku_v1.3.0.zip", "jessflix_roku_v1.3.1.zip", "jessflix_roku_v1.4.0.zip", "jessflix_roku_v1.4.1.zip", "jessflix_roku_v1.4.2.zip", "jessflix_roku_v1.4.3.zip", "jessflix_roku_v1.4.4.zip")
+$ProtectedPackages = @("jessflix_roku_v1.5.3.zip", "jessflix_roku_v1.5.2.zip", "jessflix_roku_v1.5.1.zip", "jessflix_roku_v1.5.0.zip", "jessflix_roku_v1.4.5.zip", "jessflix_roku_dev.zip", "jessflix_roku_v1.1.0.zip", "jessflix_roku_v1.2.0.zip", "jessflix_roku_v1.3.0.zip", "jessflix_roku_v1.3.1.zip", "jessflix_roku_v1.4.0.zip", "jessflix_roku_v1.4.1.zip", "jessflix_roku_v1.4.2.zip", "jessflix_roku_v1.4.3.zip", "jessflix_roku_v1.4.4.zip")
 if ($ProtectedPackages -contains $OutputZipName) {
     throw "OPERACAO BLOQUEADA: Nao e permitido sobrescrever o pacote anterior $OutputZipName."
 }

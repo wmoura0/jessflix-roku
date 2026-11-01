@@ -355,6 +355,15 @@ sub DiskDecorateStore(store as object)
     store.recentSeries = []
     for each kind in ["movies", "series"]
         recent = []
+        if type(store.homeProjection) = "roAssociativeArray" then
+            previous = store.homeProjection[kind]
+            if type(previous) = "roArray" then
+                for each item in previous
+                    if not IsAdultMediaItem(item, store.diskAdultMaps[kind]) and not CategoryIsHidden(store.hidden, kind, SafeToString(item.categoryId, "0")) then recent.Push(item)
+                end for
+                recent = CatalogRecentItems(recent)
+            end if
+        end if
         for each manifest in DiskPreferredFiles(store.disk, kind, "all")
             stats = {pages: [], total: 0}
             for index = 0 to manifest.pages - 1
@@ -366,10 +375,9 @@ sub DiskDecorateStore(store as object)
                             countInPage = countInPage + 1
                             store.diskVisibleTotals[kind] = store.diskVisibleTotals[kind] + 1
                             consider = recent.Count() < 6
-                            if not consider then consider = row[5] > recent[recent.Count() - 1].addedTimestamp
+                            if not consider then consider = CatalogRecentBefore({id: row[0], addedTimestamp: row[5]}, recent[recent.Count() - 1])
                             if consider then
-                                recent.Push(DiskHydrate(row, kind))
-                                recent = CatalogRecentItems(recent)
+                                CatalogInsertRecent(recent, DiskHydrate(row, kind), 6)
                             end if
                         end if
                     end for

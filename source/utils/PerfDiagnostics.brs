@@ -30,3 +30,18 @@ sub LogFocusChanged(viewName as string, itemId as string)
     print "[JESSFLIX_LOG][FOCUS_CHANGED] view=" + viewName + " streamId=" + itemId
     if m.focusLogClock <> invalid then m.focusLogClock.Mark()
 end sub
+
+' Log only numeric provider category IDs or known synthetic selectors, never names/URLs.
+sub CategoryTrace(eventName as string, kind as string, category as string, count = -1 as integer, requestId = 0 as integer)
+    safeKind = "unknown"
+    for each allowed in ["live", "movies", "series", "favorites"]
+        if kind = allowed then safeKind = kind
+    end for
+    safeCategory = "opaque"
+    if category = "all" or category = "favorites" then safeCategory = category
+    if Len(category) <= 20 and Len(category) > 0 then
+        numeric = CreateObject("roRegex", "^[0-9]+$", "")
+        if numeric.IsMatch(category) then safeCategory = category
+    end if
+    print "[JESSFLIX_LOG][" + eventName + "] section=" + safeKind + " category=" + safeCategory + " count=" + count.ToStr() + " requestId=" + requestId.ToStr()
+end sub

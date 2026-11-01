@@ -19,6 +19,7 @@ sub executeIndexOperation()
         RefreshPersonalIndex(m.store, request.favorites, request.progress)
         response.summary = NavigationSummary(m.store)
     else if request.mode = "page" then
+        CategoryTrace("CATEGORY_PAGE_READ", SafeToString(request.kind, "live"), SafeToString(request.categoryId, "all"), -1, SafeToInt(request.requestId, 0))
         response.page = NavigationPage(m.store, request)
     else if request.mode = "search" then
         response.page = NavigationSearchPage(m.store, request)

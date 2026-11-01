@@ -46,29 +46,45 @@ function CatalogVisibleCategories(categories as object) as object
     return result
 end function
 
-' Keep only the best six metadata references. No full sort, image downloads or invented dates.
-' Missing inclusion timestamps retain the provider's order, after dated entries.
+' Bounded, stable top-N: timestamp descending, stable ID ascending on ties.
+function CatalogRecentBefore(leftItem as object, rightItem as object) as boolean
+    leftStamp = SafeToInt(leftItem.addedTimestamp, 0)
+    rightStamp = SafeToInt(rightItem.addedTimestamp, 0)
+    if leftStamp <> rightStamp then return leftStamp > rightStamp
+    return SafeToString(leftItem.id, "") < SafeToString(rightItem.id, "")
+end function
+
+sub CatalogInsertRecent(result as object, item as object, limit as integer)
+    if limit < 1 then return
+    for i = 0 to result.Count() - 1
+        existing = result[i]
+        if SafeToString(existing.id, "") = SafeToString(item.id, "") then
+            if SafeToInt(item.addedTimestamp, 0) < SafeToInt(existing.addedTimestamp, 0) then return
+            result.Delete(i)
+            exit for
+        end if
+    end for
+    if result.Count() < limit then
+        result.Push(item)
+    else if CatalogRecentBefore(item, result[result.Count() - 1]) then
+        result[result.Count() - 1] = item
+    else
+        return
+    end if
+    i = result.Count() - 1
+    while i > 0
+        if not CatalogRecentBefore(result[i], result[i - 1]) then exit while
+        previous = result[i - 1]
+        result[i - 1] = result[i]
+        result[i] = previous
+        i = i - 1
+    end while
+end sub
+
 function CatalogRecentItems(items as object, limit = 6 as integer) as object
     result = []
     for each item in items
-        stamp = SafeToInt(item.addedTimestamp, 0)
-        if result.Count() < limit then
-            result.Push(item)
-        else if stamp > SafeToInt(result[result.Count() - 1].addedTimestamp, 0) then
-            result[result.Count() - 1] = item
-        else
-            item = invalid
-        end if
-        if item <> invalid then
-            i = result.Count() - 1
-            while i > 0
-                if SafeToInt(result[i].addedTimestamp, 0) <= SafeToInt(result[i - 1].addedTimestamp, 0) then exit while
-                previous = result[i - 1]
-                result[i - 1] = result[i]
-                result[i] = previous
-                i = i - 1
-            end while
-        end if
+        CatalogInsertRecent(result, item, limit)
     end for
     return result
 end function

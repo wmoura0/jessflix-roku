@@ -25,6 +25,14 @@ def functions(file, names):
         if "onCatalogResponse" in names and "diskCategoryPending" not in names: names.append("diskCategoryPending")
         if "onXtreamTaskResponse" in names and "seedDiskHome" not in names: names.append("seedDiskHome")
         if any(n in names for n in ["seedDiskHome", "onSectionPageRequest", "onSearchPageRequest", "ensureDiskTypes"]) and "ensureDiskCategory" not in names: names.append("ensureDiskCategory")
+    if file == "components/MainScene.brs":
+        if any(n in names for n in ["onXtreamTaskResponse", "onCatalogResponse"]) and "resumePendingSectionPage" not in names: names.append("resumePendingSectionPage")
+        if "navigateToView" in names and "onSectionPageRequest" not in names: names.append("onSectionPageRequest")
+        if any(n in names for n in ["resumePendingSectionPage", "onSectionPageRequest"]) and "queueCatalogQuery" not in names: names.append("queueCatalogQuery")
+        if "onSectionPageRequest" in names and "ensureDiskTypes" not in names: names.append("ensureDiskTypes")
+        if "ensureDiskTypes" in names and "ensureDiskCategory" not in names: names.append("ensureDiskCategory")
+        if "onCatalogResponse" in names and "seedDiskHome" not in names: names.append("seedDiskHome")
+        if "seedDiskHome" in names and "ensureDiskCategory" not in names: names.append("ensureDiskCategory")
     source = (ROOT / file).read_text()
     result = []
     for name in names:

@@ -596,7 +596,7 @@ end sub
 sub applyCategoryFilter(catObj as object)
     if catObj = invalid then return
     m.categoryExplicit = true
-    m.allowGlobal = SafeToString(catObj.id, "") = "all"
+    m.allowGlobal = false
     timer = PerfStart()
     m.activeFilterCatObj = catObj
     recomputeFilteredItems(true)
@@ -1003,7 +1003,7 @@ sub applyPagedSectionData(data as object)
 end sub
 
 sub requestCurrentPage()
-    if m.paged <> true then return
+    if m.paged <> true or not m.top.visible then return
     m.pageRequestId = m.pageRequestId + 1
     m.top.pageRequest = {
         requestId: m.pageRequestId, allowGlobal: m.allowGlobal = true, kind: m.currentSectionKey,
@@ -1011,12 +1011,20 @@ sub requestCurrentPage()
         page: m.itemPage, pageSize: m.gridColsCount * m.gridRowsCount
     }
     m.allowGlobal = false
+    CategoryTrace("CATEGORY_PAGE_REQUEST", m.currentSectionKey, SafeToString(m.activeFilterCatObj.id, "all"), -1, m.pageRequestId)
 end sub
 
 sub onPageResponse()
     data = m.top.pageResponse
     if data = invalid or not m.top.visible then return
-    if data.requestId <> m.pageRequestId then
+    currentCategory = SafeToString(m.activeFilterCatObj.id, "all")
+    matchesContext = true
+    if data.kind <> invalid then matchesContext = data.kind = m.currentSectionKey
+    if data.categoryId <> invalid then matchesContext = matchesContext and data.categoryId = currentCategory
+    if data.navigationGeneration <> invalid then matchesContext = matchesContext and data.navigationGeneration = m.top.navigationGeneration
+    if data.catalogGeneration <> invalid then matchesContext = matchesContext and data.catalogGeneration = m.top.catalogGeneration
+    if data.requestId <> m.pageRequestId or not matchesContext then
+        CategoryTrace("CATEGORY_STALE_IGNORED", m.currentSectionKey, currentCategory, -1, SafeToInt(data.requestId, 0))
         print "[JESSFLIX_LOG][STALE_CALLBACK_IGNORED] source=section_page"
         return
     end if
@@ -1030,16 +1038,33 @@ sub onPageResponse()
     m.applyingPage = true
     renderGrid()
     m.applyingPage = false
-    if data.requiresSelection = true then m.itemsHeaderLabel.text = "Selecione Todas e pressione OK para carregar o catálogo completo."
-    if data.isLoading = true then showCategoryLoading()
-    if data.categoryError = true then showCategoryError()
+    if data.requiresSelection = true then
+        m.itemsHeaderLabel.text = "Selecione uma categoria à esquerda."
+        m.detailTitleLabel.text = "Escolha uma categoria"
+        m.detailBodyLabel.text = "Filmes e séries são carregados por categoria para preservar a memória."
+    else if data.categoryError = true then
+        showCategoryError()
+    else if data.isLoading = true then
+        showCategoryLoading()
+    else if data.items.Count() = 0 then
+        m.itemsHeaderLabel.text = "Nenhum item encontrado nesta categoria."
+        CategoryTrace("CATEGORY_EMPTY_CONFIRMED", m.currentSectionKey, currentCategory, 0, m.pageRequestId)
+    end if
+    CategoryTrace("CATEGORY_PAGE_PUBLISHED", m.currentSectionKey, currentCategory, m.visibleItems.Count(), m.pageRequestId)
+    if m.currentSectionKey = "live" then CategoryTrace("LIVE_PAGE_PUBLISHED", m.currentSectionKey, currentCategory, m.visibleItems.Count(), m.pageRequestId)
     updateVisualFocus()
 end sub
 
 sub showCategoryLoading()
-    if m.top.visible then m.itemsHeaderLabel.text = "Carregando categoria..."
+    if not m.top.visible then return
+    m.itemsHeaderLabel.text = "Carregando categoria..."
+    m.detailTitleLabel.text = "Carregando categoria..."
+    m.detailBodyLabel.text = "Aguarde a página da categoria selecionada."
 end sub
 
 sub showCategoryError()
-    if m.top.visible then m.itemsHeaderLabel.text = "Falha ao carregar categoria • OK na categoria para tentar novamente"
+    if not m.top.visible then return
+    m.itemsHeaderLabel.text = "Não foi possível carregar esta categoria. Pressione OK para tentar novamente."
+    m.detailTitleLabel.text = "Não foi possível carregar esta categoria."
+    m.detailBodyLabel.text = "Selecione a categoria à esquerda e pressione OK para tentar novamente."
 end sub

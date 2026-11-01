@@ -46,6 +46,7 @@ function BuildNavigationIndex(request as object) as object
     store.recentSeries = CatalogRecentItems(store.groups.series.items)
     store.diskEnabled = request.diskEnabled = true
     store.disk = request.diskCatalogs
+    store.homeProjection = request.homeProjection
     store.diskAdultMaps = {movies: CatalogCategoryMap(request.vodCategories), series: CatalogCategoryMap(request.seriesCategories)}
     if store.diskEnabled then DiskDecorateStore(store)
     RefreshPersonalIndex(store, request.favorites, request.progress)

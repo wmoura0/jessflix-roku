@@ -9,8 +9,10 @@
 <component name="SectionPreviewScreen" extends="Group">
     <interface>
         <function name="requestCurrentPage" />
+        <field id="navigationGeneration" type="integer" value="0" />
+        <field id="catalogGeneration" type="integer" value="0" />
         <field id="pageRequest" type="assocarray" alwaysNotify="true" />
-        <field id="pageResponse" type="assocarray" onChange="onPageResponse" />
+        <field id="pageResponse" type="assocarray" alwaysNotify="true" onChange="onPageResponse" />
         <function name="restoreFocus" />
         <function name="showCategoryLoading" />
         <function name="showCategoryError" />

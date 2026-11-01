@@ -50,7 +50,7 @@ def validate(package):
                 assert ended and offset == len(data), f"Incomplete PNG: {name}"
                 assert zlib.decompress(b"".join(compressed)), f"Invalid PNG compressed pixels: {name}"
         manifest = archive.read("manifest").decode()
-        assert "minor_version=5" in manifest and "build_version=3" in manifest
+        assert "minor_version=5" in manifest and "build_version=4" in manifest
     digest = hashlib.sha256(package.read_bytes()).hexdigest()
     print(f"PASS: {len(expected)} ZIP entries; {xml_count} XML; {png_count} PNG; source bytes, references, CRC and image chunks valid")
     print(f"ZIP: {package.resolve()} ({package.stat().st_size} bytes)")
@@ -59,5 +59,5 @@ def validate(package):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("package", nargs="?", type=Path, default=ROOT / "out/jessflix_roku_v1.5.3.zip")
+    parser.add_argument("package", nargs="?", type=Path, default=ROOT / "out/jessflix_roku_v1.5.4.zip")
     validate(parser.parse_args().package)
