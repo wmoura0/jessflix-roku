@@ -1,140 +1,54 @@
-<?xml version="1.0" encoding="utf-8" ?>
-<!-- ==========================================================================
-     SearchScreen.xml — Pesquisa Global Unificada do JessFlix para Roku TV
-     Usa montagem/desmontagem dinâmica do <Keyboard> + nós folha dedicados
-     (searchFocusCatcher / kbSearchButtonsFocusCatcher) para impedir qualquer
-     perda de foco ao fechar o teclado de busca com o botão [Voltar].
-     ========================================================================== -->
+<?xml version='1.0' encoding='utf-8'?>
 <component name="SearchScreen" extends="Group">
-    <interface>
-        <field id="statusMessage" type="string" onChange="onSearchStatusChanged" />
-        <function name="requestSearchPage" />
-        <function name="suspendSearch" />
-        <field id="searchRequest" type="assocarray" alwaysNotify="true" />
-        <field id="searchResponse" type="assocarray" onChange="onSearchResponse" />
-        <function name="restoreSearchLeafFocus" />
-        <field id="searchableItems" type="array" onChange="onSearchableItemsChanged" />
-        <field id="selectedResult" type="assocarray" alwaysNotify="true" />
-        <field id="favoriteAction" type="assocarray" alwaysNotify="true" />
-        <field id="navigateBack" type="boolean" alwaysNotify="true" />
-    </interface>
-
-    <script type="text/brightscript" uri="pkg:/source/utils/AppTheme.brs" />
-    <script type="text/brightscript" uri="pkg:/source/utils/UrlSanitizer.brs" />
-    <script type="text/brightscript" uri="pkg:/source/models/CatalogModels.brs" />
-    <script type="text/brightscript" uri="pkg:/source/utils/PerfDiagnostics.brs" />
-    <script type="text/brightscript" uri="pkg:/source/services/CatalogPolicy.brs" />
-    <script type="text/brightscript" uri="pkg:/components/screens/SearchScreen.brs" />
-
-    <children>
-        <!-- Nó folha dedicado para foco determinístico na tela de Busca -->
-        <Group id="searchFocusCatcher" focusable="true" />
-
-        <!-- Fundo escuro oficial JessFlix (#070F18) -->
-        <Rectangle width="1920" height="1080" color="0x080A0FFF" />
-
-        <!-- Barra Superior -->
-        <Rectangle width="1920" height="108" color="0x0B0F16FF" />
-        <Rectangle translation="[0, 107]" width="1920" height="2" color="0x1B2838FF" />
-
-        <FocusableCard
-            id="btnBack"
-            translation="[72, 22]"
-            cardWidth="176"
-            cardHeight="64"
-            titleText="← Voltar"
-            subtitleText="" />
-
-        <!-- Barra de Pesquisa (Pressione OK para abrir Teclado) -->
-        <FocusableCard
-            id="searchInputCard"
-            translation="[272, 18]"
-            cardWidth="1080"
-            cardHeight="72"
-            titleText="Digite para buscar canais, filmes ou séries..."
-            subtitleText="Pressione OK para abrir o teclado"
-            badgeText="BUSCAR"
-            accentColor="0x00E5FFFF" />
-
-        <!-- Botão Limpar Busca -->
-        <FocusableCard
-            id="btnClearQuery"
-            translation="[1376, 18]"
-            cardWidth="220"
-            cardHeight="72"
-            titleText="Limpar"
-            subtitleText=""
-            badgeText="X" />
-
-        <!-- Abas de Filtro por Tipo (Y = 128) -->
-        <Group translation="[72, 128]">
-            <FocusableCard id="tabAll" translation="[0, 0]" cardWidth="340" cardHeight="68" titleText="Todos" badgeText="TODOS" />
-            <FocusableCard id="tabLive" translation="[360, 0]" cardWidth="340" cardHeight="68" titleText="TV ao Vivo" badgeText="CANAIS" />
-            <FocusableCard id="tabMovies" translation="[720, 0]" cardWidth="340" cardHeight="68" titleText="Filmes" badgeText="FILMES" />
-            <FocusableCard id="tabSeries" translation="[1080, 0]" cardWidth="340" cardHeight="68" titleText="Séries" badgeText="SÉRIES" />
-        </Group>
-
-        <!-- Contador de Resultados e Página -->
-        <Label
-            id="resultsStatusLabel"
-            translation="[72, 214]"
-            width="1776"
-            height="32"
-            font="font:SmallBoldSystemFont"
-            color="0x00E5FFFF"
-            text="Pressione OK na barra superior para pesquisar por nome ou grupo" />
-
-        <!-- Grade 2x3 de Resultados de Pesquisa (Y = 258) -->
-        <Group translation="[72, 258]">
-            <FocusableCard id="resSlot0" translation="[0, 0]" cardWidth="872" cardHeight="160" />
-            <FocusableCard id="resSlot1" translation="[904, 0]" cardWidth="872" cardHeight="160" />
-            <FocusableCard id="resSlot2" translation="[0, 180]" cardWidth="872" cardHeight="160" />
-            <FocusableCard id="resSlot3" translation="[904, 180]" cardWidth="872" cardHeight="160" />
-            <FocusableCard id="resSlot4" translation="[0, 360]" cardWidth="872" cardHeight="160" />
-            <FocusableCard id="resSlot5" translation="[904, 360]" cardWidth="872" cardHeight="160" />
-        </Group>
-
-        <!-- Modal de Teclado On-Screen Roku Dinâmico com Botões Confirmar e Cancelar -->
-        <Group id="keyboardOverlay" visible="false">
-            <Rectangle width="1920" height="1080" color="0x000000E4" />
-            <Group id="kbSearchButtonsFocusCatcher" focusable="true" />
-            <Group translation="[240, 96]">
-                <Rectangle width="1440" height="868" color="0x00E5FFFF" />
-                <Rectangle translation="[3, 3]" width="1434" height="862" color="0x0E1B2BFF" />
-                <Label
-                    translation="[48, 28]"
-                    width="1344"
-                    height="40"
-                    font="font:MediumBoldSystemFont"
-                    color="0x00E5FFFF"
-                    text="Pesquisa Global no Catálogo" />
-                <Label
-                    translation="[48, 72]"
-                    width="1344"
-                    height="28"
-                    font="font:SmallestSystemFont"
-                    color="0xA0A9B7FF"
-                    text="Digite o termo e desça até 'Buscar Agora' (ou pressione [Play/Pause]). [Voltar] cancela mantendo a busca anterior." />
-                <Group id="searchKeyboardMount" translation="[130, 118]" />
-                <FocusableCard
-                    id="kbBtnSearch"
-                    translation="[250, 742]"
-                    cardWidth="440"
-                    cardHeight="88"
-                    titleText="✓ Buscar Agora"
-                    subtitleText="Filtrar resultados"
-                    badgeText="OK / PLAY"
-                    accentColor="0x00E676FF" />
-                <FocusableCard
-                    id="kbBtnCancelSearch"
-                    translation="[750, 742]"
-                    cardWidth="440"
-                    cardHeight="88"
-                    titleText="✕ Cancelar"
-                    subtitleText="Fechar teclado sem alterar"
-                    badgeText="VOLTAR"
-                    accentColor="0xEF5350FF" />
-            </Group>
-        </Group>
-    </children>
+  <interface>
+    <field id="statusMessage" type="string" onChange="onSearchStatusChanged" />
+    <function name="requestSearchPage" />
+    <function name="suspendSearch" />
+    <field id="searchRequest" type="assocarray" alwaysNotify="true" />
+    <field id="searchResponse" type="assocarray" onChange="onSearchResponse" />
+    <function name="restoreSearchLeafFocus" />
+    <field id="searchableItems" type="array" onChange="onSearchableItemsChanged" />
+    <field id="selectedResult" type="assocarray" alwaysNotify="true" />
+    <field id="favoriteAction" type="assocarray" alwaysNotify="true" />
+    <field id="navigateBack" type="boolean" alwaysNotify="true" />
+    <field type="boolean" value="true" id="figmaEnabled" />
+    <field type="boolean" alwaysNotify="true" id="globalSidebarRequest" />
+    <field id="figmaView" type="string" value="search" />
+    <field id="sidebarFocused" type="boolean" value="false" onChange="onSidebarFocusChanged" />
+  </interface>
+  <script type="text/brightscript" uri="pkg:/source/utils/AppTheme.brs" />
+  <script type="text/brightscript" uri="pkg:/source/utils/UrlSanitizer.brs" />
+  <script type="text/brightscript" uri="pkg:/source/models/CatalogModels.brs" />
+  <script type="text/brightscript" uri="pkg:/source/utils/PerfDiagnostics.brs" />
+  <script type="text/brightscript" uri="pkg:/source/services/CatalogPolicy.brs" />
+  <script type="text/brightscript" uri="pkg:/components/screens/SearchScreen.brs" />
+  <children>
+    <Rectangle translation="[0,0]" width="1920" height="1080" color="0x030304FF" />
+    <Group focusable="true" id="searchFocusCatcher" />
+    <Label translation="[380,42]" width="700" height="56" text="Buscar" color="0xF7F7FAFF" font="font:SmallSystemFont" id="searchTitle" />
+    <Label translation="[382,98]" width="950" height="25" text="Encontre filmes, séries ou canais rapidamente" color="0xF7F7FAFF" font="font:SmallSystemFont" id="searchSubtitle" />
+    <FocusableCard translation="[340,30]" cardWidth="36" cardHeight="48" figmaStyle="button" titleText="‹" id="btnBack" visible="false" />
+    <FocusableCard translation="[380,160]" cardWidth="1450" cardHeight="70" figmaStyle="search" titleText="Digite o nome do título, canal ou gênero..." id="searchInputCard" />
+    <FocusableCard translation="[1720,250]" cardWidth="110" cardHeight="48" figmaStyle="pill" titleText="Limpar" id="btnClearQuery" />
+    <Label translation="[380,440]" width="1400" height="34" text="Sugestões para você" color="0xF7F7FAFF" font="font:SmallSystemFont" id="resultsStatusLabel" />
+    <FocusableCard translation="[380,325]" cardWidth="170" cardHeight="48" figmaStyle="pill" titleText="Todos" id="tabAll" />
+    <FocusableCard translation="[570,325]" cardWidth="170" cardHeight="48" figmaStyle="pill" titleText="Canais" id="tabLive" />
+    <FocusableCard translation="[760,325]" cardWidth="170" cardHeight="48" figmaStyle="pill" titleText="Filmes" id="tabMovies" />
+    <FocusableCard translation="[950,325]" cardWidth="170" cardHeight="48" figmaStyle="pill" titleText="Séries" id="tabSeries" />
+    <Label translation="[380,270]" width="1000" height="34" text="Filtrar resultados" color="0xF7F7FAFF" font="font:SmallSystemFont" id="searchFilterTitle" />
+    <FocusableCard translation="[380,495]" cardWidth="265" cardHeight="165" figmaStyle="landscape" titleText="" id="resSlot0" />
+    <FocusableCard translation="[670,495]" cardWidth="265" cardHeight="165" figmaStyle="landscape" titleText="" id="resSlot1" />
+    <FocusableCard translation="[960,495]" cardWidth="265" cardHeight="165" figmaStyle="landscape" titleText="" id="resSlot2" />
+    <FocusableCard translation="[1250,495]" cardWidth="265" cardHeight="165" figmaStyle="landscape" titleText="" id="resSlot3" />
+    <FocusableCard translation="[1540,495]" cardWidth="265" cardHeight="165" figmaStyle="landscape" titleText="" id="resSlot4" />
+    <FocusableCard translation="[380,695]" cardWidth="265" cardHeight="165" figmaStyle="landscape" titleText="" id="resSlot5" />
+    <Group visible="false" id="keyboardOverlay">
+      <Rectangle translation="[0,0]" width="1920" height="1080" color="0x000000EE" />
+      <Group focusable="true" id="kbSearchButtonsFocusCatcher" />
+      <Group translation="[540,160]" id="searchKeyboardMount" />
+      <FocusableCard translation="[550,900]" cardWidth="380" cardHeight="70" figmaStyle="button" titleText="Buscar agora" id="kbBtnSearch" />
+      <FocusableCard translation="[980,900]" cardWidth="380" cardHeight="70" figmaStyle="button" titleText="Cancelar" id="kbBtnCancelSearch" />
+    </Group>
+  </children>
+  <script type="text/brightscript" uri="pkg:/source/utils/FigmaUI.brs" />
 </component>

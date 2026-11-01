@@ -1,216 +1,125 @@
-<?xml version="1.0" encoding="utf-8" ?>
-<!-- ==========================================================================
-     SectionPreviewScreen.xml — Catálogo por Seção estilo JessFlix Fire TV
-     - Coluna esquerda: CatalogSidebar com categorias reais e filtro instantâneo
-     - Coluna direita adaptativa:
-       * Filmes / Séries / Favoritos -> Quatro pôsteres verticais por página (PosterItemCard)
-       * TV ao vivo / Minha Lista    -> Grade 2x4 de cartões com logotipo (FocusableCard)
-     ========================================================================== -->
+<?xml version='1.0' encoding='utf-8'?>
 <component name="SectionPreviewScreen" extends="Group">
-    <interface>
-        <function name="requestCurrentPage" />
-        <field id="navigationGeneration" type="integer" value="0" />
-        <field id="catalogGeneration" type="integer" value="0" />
-        <field id="pageRequest" type="assocarray" alwaysNotify="true" />
-        <field id="pageResponse" type="assocarray" alwaysNotify="true" onChange="onPageResponse" />
-        <function name="restoreFocus" />
-        <function name="showCategoryLoading" />
-        <function name="showCategoryError" />
-        <function name="suspendPreview" />
-        <field id="liveFocusRequest" type="assocarray" alwaysNotify="true" />
-        <field id="focusedLiveId" type="string" value="" />
-        <field id="epgData" type="assocarray" onChange="onEpgDataChanged" />
-        <field id="previewStatus" type="assocarray" onChange="onPreviewStatusChanged" />
-        <field id="sectionData" type="assocarray" onChange="onSectionDataChanged" />
-        <field id="scopeKey" type="string" value="unconfigured_scope" />
-        <field id="favoriteItems" type="array" onChange="onFavoritesChanged" />
-        <field id="selectedItem" type="assocarray" alwaysNotify="true" />
-        <field id="favoriteAction" type="assocarray" alwaysNotify="true" />
-        <field id="categorySelected" type="assocarray" alwaysNotify="true" />
-        <field id="categoryContent" type="assocarray" onChange="onCategoryContentChanged" />
-        <field id="navigateBack" type="boolean" alwaysNotify="true" />
-    </interface>
-
-    <script type="text/brightscript" uri="pkg:/source/utils/AppTheme.brs" />
-    <script type="text/brightscript" uri="pkg:/source/utils/UrlSanitizer.brs" />
-    <script type="text/brightscript" uri="pkg:/source/models/CatalogModels.brs" />
-    <script type="text/brightscript" uri="pkg:/source/utils/PerfDiagnostics.brs" />
-    <script type="text/brightscript" uri="pkg:/source/services/CatalogPolicy.brs" />
-    <script type="text/brightscript" uri="pkg:/source/services/EpgService.brs" />
-    <script type="text/brightscript" uri="pkg:/components/screens/SectionPreviewScreen.brs" />
-
-    <children>
-        <!-- Nó folha dedicado para foco determinístico na tela -->
-        <Group id="sectionFocusCatcher" focusable="true" />
-        <Timer id="epgDebounce" duration="0.25" repeat="false" />
-        <Timer id="epgRefresh" duration="30" repeat="true" />
-
-        <!-- Fundo escuro JessFlix Fire TV (#070F18) -->
-        <Rectangle width="1920" height="1080" color="0x080A0FFF" />
-
-        <!-- Barra Superior da Seção -->
-        <Rectangle width="1920" height="98" color="0x080A0FFF" />
-        <Rectangle translation="[56, 96]" width="1808" height="2" color="0x16273BFF" />
-
-        <!-- Botão 0 Topo: Voltar -->
-        <Group id="backPillGroup" translation="[56, 22]">
-            <Rectangle id="backPillBorder" width="160" height="52" color="0x171D27FF" />
-            <Rectangle id="backPillBg" translation="[2, 2]" width="156" height="48" color="0x10151EFF" />
-            <Label
-                id="backPillLabel"
-                width="160"
-                height="52"
-                horizAlign="center"
-                vertAlign="center"
-                font="font:SmallestBoldSystemFont"
-                color="0xF5F8FCFF"
-                text="← Início" />
-        </Group>
-
-        <!-- Botão 1 Topo: Buscar -->
-        <Group id="searchPillGroup" translation="[232, 22]">
-            <Rectangle id="searchPillBorder" width="160" height="52" color="0x171D27FF" />
-            <Rectangle id="searchPillBg" translation="[2, 2]" width="156" height="48" color="0x10151EFF" />
-            <Label
-                id="searchPillLabel"
-                width="160"
-                height="52"
-                horizAlign="center"
-                vertAlign="center"
-                font="font:SmallestBoldSystemFont"
-                color="0x00E5FFFF"
-                text="Buscar" />
-        </Group>
-
-        <!-- Título e Subtítulo da Seção -->
-        <Label
-            id="sectionTitleLabel"
-            translation="[420, 18]"
-            width="1440"
-            height="36"
-            font="font:MediumBoldSystemFont"
-            color="0xF5F8FCFF"
-            text="Catálogo" />
-
-        <Label
-            id="sectionSubtitleLabel"
-            translation="[420, 56]"
-            width="1440"
-            height="26"
-            font="font:SmallestSystemFont"
-            color="0xA0A9B7FF"
-            text="" />
-
-        <!-- COLUNA ESQUERDA: SIDEBAR DE CATEGORIAS (X = 56, Y = 118, W = 380, H = 846) -->
-        <Group id="sidebarGroup" translation="[56, 118]">
-            <Rectangle width="380" height="846" color="0x0B0F16FF" />
-            <Rectangle width="380" height="2" color="0x171D27FF" />
-            <Label
-                id="sidebarHeaderLabel"
-                translation="[22, 18]"
-                width="336"
-                height="28"
-                font="font:SmallestBoldSystemFont"
-                color="0x00E5FFFF"
-                text="CATEGORIAS" />
-
-            <!-- 8 slots de categorias navegáveis por D-Pad com janela deslizante -->
-            <FocusableCard id="catSlot0" translation="[14, 56]" cardWidth="352" cardHeight="86" />
-            <FocusableCard id="catSlot1" translation="[14, 152]" cardWidth="352" cardHeight="86" />
-            <FocusableCard id="catSlot2" translation="[14, 248]" cardWidth="352" cardHeight="86" />
-            <FocusableCard id="catSlot3" translation="[14, 344]" cardWidth="352" cardHeight="86" />
-            <FocusableCard id="catSlot4" translation="[14, 440]" cardWidth="352" cardHeight="86" />
-            <FocusableCard id="catSlot5" translation="[14, 536]" cardWidth="352" cardHeight="86" />
-            <FocusableCard id="catSlot6" translation="[14, 632]" cardWidth="352" cardHeight="86" />
-            <FocusableCard id="catSlot7" translation="[14, 728]" cardWidth="352" cardHeight="86" />
-        </Group>
-
-        <!-- COLUNA DIREITA: ÁREA DE GRADE ADAPTATIVA (X = 464, Y = 118, W = 1400) -->
-        <Group id="itemsGridGroup" translation="[464, 118]">
-            <Label
-                id="itemsHeaderLabel"
-                translation="[0, 0]"
-                width="980"
-                height="32"
-                font="font:SmallBoldSystemFont"
-                color="0xF5F8FCFF"
-                text="Itens disponíveis" />
-
-            <Label
-                id="itemsPageLabel"
-                translation="[990, 4]"
-                width="410"
-                height="24"
-                horizAlign="right"
-                font="font:SmallestSystemFont"
-                color="0xA0A9B7FF"
-                text="" />
-
-            <!-- MODO A: Quatro Pôsteres Verticais por Página para Filmes, Séries e Favoritos -->
-            <Group id="posterGridContainer" visible="false">
-                <PosterItemCard id="posterSlot0" translation="[0, 44]" cardWidth="326" cardHeight="489" />
-                <PosterItemCard id="posterSlot1" translation="[358, 44]" cardWidth="326" cardHeight="489" />
-                <PosterItemCard id="posterSlot2" translation="[716, 44]" cardWidth="326" cardHeight="489" />
-                <PosterItemCard id="posterSlot3" translation="[1074, 44]" cardWidth="326" cardHeight="489" />
-                <PosterItemCard id="posterSlot4" translation="[0, 380]" cardWidth="326" cardHeight="489" />
-                <PosterItemCard id="posterSlot5" translation="[358, 380]" cardWidth="326" cardHeight="489" />
-                <PosterItemCard id="posterSlot6" translation="[716, 380]" cardWidth="326" cardHeight="489" />
-                <PosterItemCard id="posterSlot7" translation="[1074, 380]" cardWidth="326" cardHeight="489" />
-            </Group>
-
-            <!-- MODO B: Slots reutilizados como lista vertical na TV ao Vivo -->
-            <Group id="channelGridContainer" visible="true">
-                <FocusableCard id="itemSlot0" translation="[0, 44]" cardWidth="684" cardHeight="148" />
-                <FocusableCard id="itemSlot1" translation="[716, 44]" cardWidth="684" cardHeight="148" />
-                <FocusableCard id="itemSlot2" translation="[0, 208]" cardWidth="684" cardHeight="148" />
-                <FocusableCard id="itemSlot3" translation="[716, 208]" cardWidth="684" cardHeight="148" />
-                <FocusableCard id="itemSlot4" translation="[0, 372]" cardWidth="684" cardHeight="148" />
-                <FocusableCard id="itemSlot5" translation="[716, 372]" cardWidth="684" cardHeight="148" />
-                <FocusableCard id="itemSlot6" translation="[0, 536]" cardWidth="684" cardHeight="148" />
-                <FocusableCard id="itemSlot7" translation="[716, 536]" cardWidth="684" cardHeight="148" />
-            </Group>
-
-            <!-- Painel Inferior de Resumo do Item Selecionado -->
-            <Rectangle id="detailPanelBorder" translation="[0, 716]" width="1400" height="130" color="0x171D27FF" />
-            <Rectangle translation="[2, 718]" width="1396" height="126" color="0x0B0F16FF" />
-            <Label
-                id="detailTitleLabel"
-                translation="[24, 730]"
-                width="1352"
-                height="32"
-                font="font:SmallBoldSystemFont"
-                color="0x00E5FFFF"
-                text="Selecione um título para visualizar detalhes ou iniciar reprodução" />
-            <Label
-                id="detailBodyLabel"
-                translation="[24, 768]"
-                width="1352"
-                height="58"
-                wrap="true"
-                font="font:SmallestSystemFont"
-                color="0xA0A9B7FF"
-                text="Use as setas direcionais para alternar entre as categorias à esquerda e os itens à direita." />
-        </Group>
-
-        <Group id="livePreviewGroup" translation="[1120,162]" visible="false">
-            <Rectangle width="720" height="405" color="0x05070BFF" />
-            <Label translation="[32,160]" width="656" height="70" wrap="true" font="font:SmallSystemFont" color="0xA0A9B7FF" text="Selecione um canal para prévia. OK abre em tela cheia." />
-            <Label id="previewStateLabel" translation="[0,412]" width="720" height="36" font="font:SmallSystemFont" color="0xA0A9B7FF" text="Prévia disponível após seleção" />
-            <Label id="epgCurrentLabel" translation="[0,460]" width="720" height="40" font="font:SmallBoldSystemFont" color="0xF5F8FCFF" text="Programação não informada" />
-            <Label id="epgTimeLabel" translation="[0,504]" width="720" height="34" font="font:SmallSystemFont" color="0xA5B3C5FF" />
-            <Label id="epgNextLabel" translation="[0,546]" width="720" height="70" wrap="true" font="font:SmallSystemFont" color="0xA5B3C5FF" text="Próximo programa indisponível" />
-            <Rectangle id="epgTrack" translation="[0,622]" width="720" height="5" color="0x24313FFF" visible="false" />
-            <Rectangle id="epgProgress" translation="[0,622]" width="0" height="5" color="0x00E5FFFF" visible="false" />
-        </Group>
-
-        <!-- Rodapé de Atalhos do Controle Remoto -->
-        <Label
-            translation="[56, 988]"
-            width="1808"
-            height="26"
-            horizAlign="center"
-            font="font:SmallestBoldSystemFont"
-            color="0xA0A9B7FF"
-            text="[Esquerda/Direita] Categorias e Grade  •  [OK / Play] Abrir  •  [*] Favoritar  •  [&lt;&lt; / &gt;&gt;] Pular Página  •  [Voltar] Retornar" />
-    </children>
+  <interface>
+    <function name="requestCurrentPage" />
+    <field id="navigationGeneration" type="integer" value="0" />
+    <field id="catalogGeneration" type="integer" value="0" />
+    <field id="pageRequest" type="assocarray" alwaysNotify="true" />
+    <field id="pageResponse" type="assocarray" alwaysNotify="true" onChange="onPageResponse" />
+    <function name="restoreFocus" />
+    <function name="showCategoryLoading" />
+    <function name="showCategoryError" />
+    <function name="suspendPreview" />
+    <field id="liveFocusRequest" type="assocarray" alwaysNotify="true" />
+    <field id="focusedLiveId" type="string" value="" />
+    <field id="epgData" type="assocarray" onChange="onEpgDataChanged" />
+    <field id="previewStatus" type="assocarray" onChange="onPreviewStatusChanged" />
+    <field id="sectionData" type="assocarray" onChange="onSectionDataChanged" />
+    <field id="scopeKey" type="string" value="unconfigured_scope" />
+    <field id="favoriteItems" type="array" onChange="onFavoritesChanged" />
+    <field id="selectedItem" type="assocarray" alwaysNotify="true" />
+    <field id="favoriteAction" type="assocarray" alwaysNotify="true" />
+    <field id="categorySelected" type="assocarray" alwaysNotify="true" />
+    <field id="categoryContent" type="assocarray" onChange="onCategoryContentChanged" />
+    <field id="navigateBack" type="boolean" alwaysNotify="true" />
+    <field type="boolean" value="true" id="figmaEnabled" />
+    <field type="boolean" alwaysNotify="true" id="globalSidebarRequest" />
+    <field id="figmaView" type="string" value="section" />
+    <field id="sidebarFocused" type="boolean" value="false" onChange="onSidebarFocusChanged" />
+  </interface>
+  <script type="text/brightscript" uri="pkg:/source/utils/AppTheme.brs" />
+  <script type="text/brightscript" uri="pkg:/source/utils/UrlSanitizer.brs" />
+  <script type="text/brightscript" uri="pkg:/source/models/CatalogModels.brs" />
+  <script type="text/brightscript" uri="pkg:/source/utils/PerfDiagnostics.brs" />
+  <script type="text/brightscript" uri="pkg:/source/services/CatalogPolicy.brs" />
+  <script type="text/brightscript" uri="pkg:/source/services/EpgService.brs" />
+  <script type="text/brightscript" uri="pkg:/components/screens/SectionPreviewScreen.brs" />
+  <children>
+    <Rectangle translation="[0,0]" width="1920" height="1080" color="0x030304FF" />
+    <Group focusable="true" id="sectionFocusCatcher" />
+    <Timer duration=".25" repeat="false" id="epgDebounce" />
+    <Timer duration="30" repeat="true" id="epgRefresh" />
+    <Label translation="[380,42]" width="700" height="56" text="" color="0xF7F7FAFF" font="font:SmallSystemFont" id="sectionTitleLabel" />
+    <Label translation="[382,98]" width="1000" height="25" text="" color="0xF7F7FAFF" font="font:SmallSystemFont" id="sectionSubtitleLabel" />
+    <FocusableCard translation="[340,30]" cardWidth="36" cardHeight="48" figmaStyle="button" titleText="‹" id="btnBack" visible="false" />
+    <FocusableCard translation="[1570,40]" cardWidth="50" cardHeight="51" figmaStyle="button" titleText="" id="btnSearch" />
+    <Group translation="[355,155]" id="categoryContainer">
+      <RoundedPanel id="categoryPanel" panelWidth="300" panelHeight="850" fillColor="0x09090BFF" radius="14" />
+      <Label translation="[22,18]" width="250" height="33" text="Categorias" color="0xF7F7FAFF" font="font:SmallSystemFont" id="sidebarHeaderLabel" />
+      <FocusableCard translation="[12,86]" cardWidth="276" cardHeight="54" figmaStyle="category" titleText="" id="catSlot0" />
+      <FocusableCard translation="[12,152]" cardWidth="276" cardHeight="54" figmaStyle="category" titleText="" id="catSlot1" />
+      <FocusableCard translation="[12,218]" cardWidth="276" cardHeight="54" figmaStyle="category" titleText="" id="catSlot2" />
+      <FocusableCard translation="[12,284]" cardWidth="276" cardHeight="54" figmaStyle="category" titleText="" id="catSlot3" />
+      <FocusableCard translation="[12,350]" cardWidth="276" cardHeight="54" figmaStyle="category" titleText="" id="catSlot4" />
+      <FocusableCard translation="[12,416]" cardWidth="276" cardHeight="54" figmaStyle="category" titleText="" id="catSlot5" />
+      <FocusableCard translation="[12,482]" cardWidth="276" cardHeight="54" figmaStyle="category" titleText="" id="catSlot6" />
+      <FocusableCard translation="[12,548]" cardWidth="276" cardHeight="54" figmaStyle="category" titleText="" id="catSlot7" />
+      <FocusableCard id="catSlot8" translation="[12,614]" cardWidth="276" cardHeight="54" figmaStyle="category" />
+      <FocusableCard id="catSlot9" translation="[12,680]" cardWidth="276" cardHeight="54" figmaStyle="category" />
+      <FocusableCard id="catSlot10" translation="[12,746]" cardWidth="276" cardHeight="54" figmaStyle="category" />
+    </Group>
+    <Group translation="[675,155]" id="itemsContainer">
+      <RoundedPanel id="channelsPanel" panelWidth="420" panelHeight="850" fillColor="0x09090BFF" radius="14" />
+      <Label translation="[22,18]" width="360" height="33" text="Canais" color="0xF7F7FAFF" font="font:SmallSystemFont" id="itemsHeaderLabel" />
+      <Label translation="[0,810]" width="410" height="24" text="" color="0xF7F7FAFF" font="font:SmallSystemFont" id="itemsPageLabel" />
+      <Group id="posterGridContainer">
+        <PosterItemCard translation="[0,0]" cardWidth="210" cardHeight="310" figmaStyle="poster" titleText="" id="posterSlot0" />
+        <PosterItemCard translation="[245,0]" cardWidth="210" cardHeight="310" figmaStyle="poster" titleText="" id="posterSlot1" />
+        <PosterItemCard translation="[490,0]" cardWidth="210" cardHeight="310" figmaStyle="poster" titleText="" id="posterSlot2" />
+        <PosterItemCard translation="[735,0]" cardWidth="210" cardHeight="310" figmaStyle="poster" titleText="" id="posterSlot3" />
+        <PosterItemCard translation="[980,0]" cardWidth="210" cardHeight="310" figmaStyle="poster" titleText="" id="posterSlot4" />
+        <PosterItemCard translation="[1225,0]" cardWidth="210" cardHeight="310" figmaStyle="poster" titleText="" id="posterSlot5" />
+        <PosterItemCard translation="[0,360]" cardWidth="210" cardHeight="310" figmaStyle="poster" titleText="" id="posterSlot6" />
+        <PosterItemCard translation="[245,360]" cardWidth="210" cardHeight="310" figmaStyle="poster" titleText="" id="posterSlot7" />
+      </Group>
+      <Group id="channelGridContainer">
+        <FocusableCard translation="[12,86]" cardWidth="396" cardHeight="58" figmaStyle="channel" titleText="" id="itemSlot0" />
+        <FocusableCard translation="[12,155]" cardWidth="396" cardHeight="58" figmaStyle="channel" titleText="" id="itemSlot1" />
+        <FocusableCard translation="[12,224]" cardWidth="396" cardHeight="58" figmaStyle="channel" titleText="" id="itemSlot2" />
+        <FocusableCard translation="[12,293]" cardWidth="396" cardHeight="58" figmaStyle="channel" titleText="" id="itemSlot3" />
+        <FocusableCard translation="[12,362]" cardWidth="396" cardHeight="58" figmaStyle="channel" titleText="" id="itemSlot4" />
+        <FocusableCard translation="[12,431]" cardWidth="396" cardHeight="58" figmaStyle="channel" titleText="" id="itemSlot5" />
+        <FocusableCard translation="[12,500]" cardWidth="396" cardHeight="58" figmaStyle="channel" titleText="" id="itemSlot6" />
+        <FocusableCard translation="[12,569]" cardWidth="396" cardHeight="58" figmaStyle="channel" titleText="" id="itemSlot7" />
+      </Group>
+      <Rectangle translation="[0,0]" width="0" height="0" color="0x09090BFF" id="detailPanelBorder" />
+    </Group>
+    <Label translation="[380,950]" width="1352" height="32" text="" color="0xF7F7FAFF" font="font:SmallSystemFont" id="detailTitleLabel" />
+    <Label translation="[380,985]" width="1352" height="58" text="" color="0xF7F7FAFF" font="font:SmallSystemFont" id="detailBodyLabel" />
+    <Group translation="[1120,155]" visible="false" id="livePreviewGroup">
+      <RoundedPanel panelWidth="765" panelHeight="850" fillColor="0x09090BFF" radius="14" />
+      <Rectangle translation="[0,0]" width="765" height="420" color="0x051C33FF" />
+      <Label translation="[22,375]" width="720" height="30" text="Selecione um canal e pressione OK" color="0xF7F7FAFF" font="font:SmallSystemFont" id="previewStateLabel" />
+      <Label translation="[22,18]" width="540" height="35" text="" color="0xF7F7FAFF" font="font:SmallSystemFont" id="liveChannelName" />
+      <Label translation="[675,18]" width="80" height="30" text="AO VIVO" color="0xEB040BFF" font="font:SmallSystemFont" id="liveBadge" />
+      <Label translation="[22,440]" width="450" height="35" text="Programação indisponível" color="0xF7F7FAFF" font="font:SmallSystemFont" id="epgCurrentLabel" />
+      <Label translation="[22,480]" width="650" height="24" text="" color="0xF7F7FAFF" font="font:SmallSystemFont" id="epgTimeLabel" />
+      <Rectangle translation="[22,518]" width="720" height="8" color="0x29292EFF" id="epgTrack" />
+      <Rectangle translation="[22,518]" width="0" height="8" color="0xEB040BFF" id="epgProgress" />
+      <Label translation="[22,540]" width="700" height="25" text="" color="0xF7F7FAFF" font="font:SmallSystemFont" id="epgNextLabel" />
+      <Rectangle translation="[18,585]" width="729" height="245" color="0x060608FF" />
+      <Label translation="[36,599]" width="650" height="30" text="Programação" color="0xF7F7FAFF" font="font:SmallSystemFont" id="epgTitle" />
+      <RoundedPanel id="epgCurrentRow" translation="[28,647]" panelWidth="709" panelHeight="34" radius="8" fillColor="0x610306FF" visible="false" />
+      <Label translation="[46,652]" width="150" height="19" text="" color="0xF7F7FAFF" font="font:SmallSystemFont" id="epgRow0" />
+      <Label translation="[46,688]" width="150" height="19" text="" color="0xF7F7FAFF" font="font:SmallSystemFont" id="epgRow1" />
+      <Label translation="[46,724]" width="150" height="19" text="" color="0xF7F7FAFF" font="font:SmallSystemFont" id="epgRow2" />
+      <Label translation="[46,760]" width="150" height="19" text="" color="0xF7F7FAFF" font="font:SmallSystemFont" id="epgRow3" />
+      <Label id="epgRow4" translation="[46,796]" width="150" height="19" font="font:SmallestSystemFont" />
+      <Label id="epgShow0" translation="[208,652]" width="370" height="19" font="font:SmallestSystemFont" color="0xF7F7FAFF" />
+      <Label id="epgShow1" translation="[208,688]" width="370" height="19" font="font:SmallestSystemFont" color="0xF7F7FAFF" />
+      <Label id="epgShow2" translation="[208,724]" width="370" height="19" font="font:SmallestSystemFont" color="0xF7F7FAFF" />
+      <Label id="epgShow3" translation="[208,760]" width="370" height="19" font="font:SmallestSystemFont" color="0xF7F7FAFF" />
+      <Label id="epgShow4" translation="[208,796]" width="370" height="19" font="font:SmallestSystemFont" color="0xF7F7FAFF" />
+      <Label id="epgDate" translation="[548,602]" width="170" height="19" font="font:SmallestSystemFont" color="0x9E9EA8FF" />
+      <RoundedPanel id="epgNowPanel" translation="[628,651]" panelWidth="95" panelHeight="26" radius="12" fillColor="0xEB040BFF" visible="false" />
+      <Label id="epgNowLabel" translation="[628,651]" width="95" height="26" text="AO VIVO" font="font:SmallestBoldSystemFont" horizAlign="center" color="0xF7F7FAFF" visible="false" />
+    </Group>
+    <Rectangle id="backPillBorder" visible="false" width="0" height="0" />
+    <Rectangle id="backPillBg" visible="false" width="0" height="0" />
+    <Rectangle id="searchPillBorder" visible="false" width="0" height="0" />
+    <Rectangle id="searchPillBg" visible="false" width="0" height="0" />
+    <Label id="backPillLabel" visible="false" width="0" height="0" />
+    <Label id="searchPillLabel" visible="false" width="0" height="0" />
+  </children>
+  <script type="text/brightscript" uri="pkg:/source/utils/FigmaUI.brs" />
 </component>

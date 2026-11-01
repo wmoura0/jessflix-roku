@@ -9,6 +9,7 @@
      ========================================================================== -->
 <component name="DetailScreen" extends="Group">
     <interface>
+        <field id="autoPlayMovie" type="boolean" value="false" onChange="onAutoPlayMovieChanged" />
         <field id="resumeEpisodeId" type="string" value="" />
         <field id="detailsLoading" type="boolean" value="false" />
         <function name="restoreFocus" />
@@ -35,10 +36,10 @@
         <Group id="detailFocusCatcher" focusable="true" />
 
         <!-- Fundo escuro oficial JessFlix (#070F18) -->
-        <Rectangle width="1920" height="1080" color="0x080A0FFF" />
+        <Rectangle width="1920" height="1080" color="0x030304FF" />
 
         <!-- Barra Superior -->
-        <Rectangle width="1920" height="96" color="0x0B0F16FF" />
+        <Rectangle width="1920" height="96" color="0x030303FF" />
         <Rectangle translation="[0, 95]" width="1920" height="2" color="0x1B2838FF" />
 
         <FocusableCard
@@ -55,16 +56,16 @@
             width="1500"
             height="44"
             font="font:MediumBoldSystemFont"
-            color="0xA0A9B7FF"
+            color="0x9E9EA8FF"
             text="Detalhes do Conteúdo" />
 
         <!-- Painel Hero de Metadados (X=72, Y=122, W=1776, H=340) -->
         <Group translation="[72, 122]">
-            <Rectangle width="1776" height="340" color="0x171D27FF" />
+            <Rectangle width="1776" height="340" color="0x121214FF" />
             <Rectangle translation="[2, 2]" width="1772" height="336" color="0x101E30FF" />
 
             <!-- Poster / Capa Lateral -->
-            <Rectangle translation="[28, 28]" width="210" height="284" color="0x10151EFF" />
+            <Rectangle translation="[28, 28]" width="210" height="284" color="0x121214FF" />
             <Poster
                 id="coverPoster"
                 translation="[30, 30]"
@@ -80,7 +81,7 @@
                 width="1460"
                 height="48"
                 font="font:LargeBoldSystemFont"
-                color="0xF5F8FCFF"
+                color="0xF7F7FAFF"
                 text="Título" />
 
             <Label
@@ -89,7 +90,7 @@
                 width="1460"
                 height="32"
                 font="font:SmallBoldSystemFont"
-                color="0x00E5FFFF"
+                color="0xEB040BFF"
                 text="FILME • 2026 • ★ 8.9" />
 
             <!-- Sinopse -->
@@ -100,7 +101,7 @@
                 height="96"
                 wrap="true"
                 font="font:SmallestSystemFont"
-                color="0xA0A9B7FF"
+                color="0x9E9EA8FF"
                 text="Carregando informações e sinopse do título selecionado..." />
 
             <!-- Linha de Botões de Ação Principal (Y=230) -->
@@ -113,7 +114,7 @@
                 titleText="▶ Assistir Agora"
                 subtitleText="Iniciar reprodução"
                 badgeText="PLAY"
-                accentColor="0x00E5FFFF" />
+                accentColor="0xEB040BFF" />
 
             <!-- Botão 1: Reiniciar do Início -->
             <FocusableCard
@@ -144,7 +145,7 @@
                 width="1776"
                 height="34"
                 font="font:SmallBoldSystemFont"
-                color="0x00E5FFFF"
+                color="0xEB040BFF"
                 text="TEMPORADAS &amp; EPISÓDIOS (Selecione a temporada à esquerda e o episódio à direita)" />
 
             <!-- Coluna de Temporadas (4 slots) -->
@@ -164,14 +165,14 @@
 
         <!-- Painel Inferior para Filmes (Ficha Técnica e Formato Roku) -->
         <Group id="vodTechInfoGroup" translation="[72, 486]" visible="true">
-            <Rectangle width="1776" height="220" color="0x171D27FF" />
+            <Rectangle width="1776" height="220" color="0x121214FF" />
             <Rectangle translation="[2, 2]" width="1772" height="216" color="0x0D1826FF" />
             <Label
                 translation="[32, 24]"
                 width="1700"
                 height="34"
                 font="font:SmallBoldSystemFont"
-                color="0x00E5FFFF"
+                color="0xEB040BFF"
                 text="FICHA TÉCNICA &amp; COMPATIBILIDADE DE REPRODUÇÃO ROKU" />
             <Label
                 id="vodTechDetailsLabel"
@@ -180,7 +181,7 @@
                 height="120"
                 wrap="true"
                 font="font:SmallestSystemFont"
-                color="0xA0A9B7FF"
+                color="0x9E9EA8FF"
                 text="Contêiner: MP4 / HLS • Retomada automática ativa a partir de 10 segundos assistidos." />
         </Group>
     </children>

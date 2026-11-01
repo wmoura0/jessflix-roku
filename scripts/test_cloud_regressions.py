@@ -35,6 +35,14 @@ def functions(file, names):
         if "seedDiskHome" in names and "ensureDiskCategory" not in names: names.append("ensureDiskCategory")
     if file == "source/services/DiskCatalog.brs" and any(n in names for n in ["DiskQuery", "DiskQuickPage", "DiskDecorateStore"]):
         if "DiskReadJson" not in names: names.append("DiskReadJson")
+    if file == "components/MainScene.brs" and "processCatalogQueue" in names and "catalogPageManifests" not in names:
+        names.append("catalogPageManifests")
+    if file == "source/services/DiskCatalog.brs" and "DiskQuery" in names and "DiskResolvePage" not in names:
+        names.append("DiskResolvePage")
+    if file == "components/MainScene.brs" and "navigateToView" in names and "updateFigmaChrome" not in names:
+        names.append("updateFigmaChrome")
+    if file == "components/screens/DetailScreen.brs" and "onDetailedInfoChanged" in names and "onAutoPlayMovieChanged" not in names:
+        names.append("onAutoPlayMovieChanged")
     source = (ROOT / file).read_text()
     result = []
     for name in names:
@@ -75,7 +83,7 @@ function PercentEncodeComponent(value as dynamic) as string
     return PercentEncodeBytes(bytes)
 end function
 """ + "\n".join((ROOT / path).read_text() for path in [
-        "source/utils/AppTheme.brs", "source/utils/PerfDiagnostics.brs", "source/models/CatalogModels.brs",
+        "source/utils/AppTheme.brs", "source/utils/FigmaUI.brs", "source/utils/PerfDiagnostics.brs", "source/models/CatalogModels.brs",
         "source/services/CatalogPolicy.brs", "source/services/NavigationIndex.brs",
     ])
 

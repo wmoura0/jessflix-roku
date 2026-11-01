@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<component name="RoundedPanel" extends="Group">
+ <interface>
+  <field id="panelWidth" type="float" value="145" onChange="layout"/>
+  <field id="panelHeight" type="float" value="48" onChange="layout"/>
+  <field id="radius" type="float" value="12" onChange="layout"/>
+  <field id="fillColor" type="color" value="0x121214FF" onChange="layout"/>
+ </interface>
+ <script type="text/brightscript" uri="pkg:/components/widgets/RoundedPanel.brs"/>
+ <children>
+  <Rectangle id="x"/><Rectangle id="y"/>
+  <Poster id="tl" uri="pkg:/images/figma/corner_tl.png"/>
+  <Poster id="tr" uri="pkg:/images/figma/corner_tr.png"/>
+  <Poster id="bl" uri="pkg:/images/figma/corner_bl.png"/>
+  <Poster id="br" uri="pkg:/images/figma/corner_br.png"/>
+ </children>
+</component>

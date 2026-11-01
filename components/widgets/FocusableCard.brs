@@ -59,6 +59,8 @@ sub onLayoutChanged()
     borderThickness = 2
     if m.top.isFocused then borderThickness = 4
 
+    m.iconPoster.loadWidth=Int(w)
+    m.iconPoster.loadHeight=Int(h)
     m.glowRect.width = w + 8
     m.glowRect.height = h + 8
 
@@ -164,7 +166,7 @@ sub onLayoutChanged()
         m.badgeLabel.translation = [0, 0]
         m.badgeLabel.width = badgeW
         m.badgeBg.color = "0x0C1A2BFF"
-        m.badgeLabel.color = "0x00E5FFFF"
+        m.badgeLabel.color = "0xEB040BFF"
         m.heroFooterLabel.visible = false
 
         if m.top.subtitleText = "" and h <= 84 then
@@ -185,6 +187,7 @@ sub onLayoutChanged()
     m.progressTrack.translation = [textLeftX, h - 16]
     m.progressTrack.width = w - textLeftX - 22
     updateProgressBar()
+    if m.top.figmaStyle<>"" then UiFocusableLayout()
 end sub
 
 sub onContentChanged()
@@ -236,11 +239,11 @@ sub onFocusVisualChanged()
 
     if focused then
         m.glowRect.visible = true
-        m.borderRect.color = "0x00E5FFFF"
+        m.borderRect.color = "0xEB040BFF"
         m.surfaceRect.color = "0x1A2633FF"
-        m.accentStripe.color = "0x00E5FFFF"
-        m.glyphBox.color = "0x00E5FF30"
-        m.glyphLabel.color = "0x00E5FFFF"
+        m.accentStripe.color = "0xEB040BFF"
+        m.glyphBox.color = "0xEB040B30"
+        m.glyphLabel.color = "0xEB040BFF"
         m.titleLabel.color = "0xFFFFFFFF"
         m.subtitleLabel.color = "0xCEE8FAFF"
         m.surfaceRect.translation = [4, 4]
@@ -250,17 +253,18 @@ sub onFocusVisualChanged()
         m.accentStripe.height = h - 8
     else
         m.glowRect.visible = false
-        m.borderRect.color = "0x171D27FF"
-        m.surfaceRect.color = "0x10151EFF"
+        m.borderRect.color = "0x121214FF"
+        m.surfaceRect.color = "0x121214FF"
         m.accentStripe.color = m.top.accentColor
-        m.glyphBox.color = "0x3EA6FF22"
+        m.glyphBox.color = "0xEB040B22"
         m.glyphLabel.color = m.top.accentColor
-        m.titleLabel.color = "0xF5F8FCFF"
-        m.subtitleLabel.color = "0xA0A9B7FF"
+        m.titleLabel.color = "0xF7F7FAFF"
+        m.subtitleLabel.color = "0x9E9EA8FF"
         m.surfaceRect.translation = [2, 2]
         m.surfaceRect.width = w - 4
         m.surfaceRect.height = h - 4
         m.accentStripe.translation = [2, 2]
         m.accentStripe.height = h - 4
     end if
+    if m.top.figmaStyle <> "" then UiFocusableLayout()
 end sub

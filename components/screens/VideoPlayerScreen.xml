@@ -40,10 +40,16 @@
             height="1080"
             enableUI="true" />
 
+        <Group id="previewOverlay" translation="[1120,155]" visible="false">
+      <Label id="previewChannelLabel" translation="[22,18]" width="540" height="35" font="font:SmallBoldSystemFont" color="0xF7F7FAFF" />
+      <Rectangle translation="[625,18]" width="116" height="38" color="0xEB040BFF" />
+      <Label translation="[625,18]" width="116" height="38" text="AO VIVO" horizAlign="center" font="font:SmallestBoldSystemFont" color="0xF7F7FAFF" />
+    </Group>
+
         <!-- Overlay Superior de Informações e Status do Stream -->
         <Group id="osdOverlay" visible="true">
-            <Rectangle width="1920" height="128" color="0x080A0FD8" />
-            <Rectangle translation="[0, 127]" width="1920" height="2" color="0x00E5FFFF" />
+            <Rectangle width="1920" height="128" color="0x030304D8" />
+            <Rectangle translation="[0, 127]" width="1920" height="2" color="0xEB040BFF" />
 
             <Poster
                 translation="[56, 28]"
@@ -58,7 +64,7 @@
                 width="1240"
                 height="40"
                 font="font:MediumBoldSystemFont"
-                color="0xF5F8FCFF"
+                color="0xF7F7FAFF"
                 text="Carregando reprodução..." />
 
             <Label
@@ -67,7 +73,7 @@
                 width="1240"
                 height="30"
                 font="font:SmallestSystemFont"
-                color="0x00E5FFFF"
+                color="0xEB040BFF"
                 text="Preparando buffer de vídeo..." />
 
             <Label
@@ -77,14 +83,14 @@
                 height="40"
                 horizAlign="right"
                 font="font:SmallBoldSystemFont"
-                color="0xF5F8FCFF"
+                color="0xF7F7FAFF"
                 text="00:00 / 00:00" />
         </Group>
 
         <!-- Painel Central de Erro / Recuperação Controlada (Visível apenas em falhas) -->
         <Group id="errorOverlay" visible="false">
             <Group id="errorFocusCatcher" focusable="true" />
-            <Rectangle width="1920" height="1080" color="0x080A0FE6" />
+            <Rectangle width="1920" height="1080" color="0x030304E6" />
             <Group translation="[460, 280]">
                 <Rectangle width="1000" height="480" color="0xEF5350FF" />
                 <Rectangle translation="[3, 3]" width="994" height="474" color="0x111E2FFF" />
@@ -105,7 +111,7 @@
                     height="140"
                     wrap="true"
                     font="font:SmallSystemFont"
-                    color="0xF5F8FCFF"
+                    color="0xF7F7FAFF"
                     text="Verifique sua conexão ou a compatibilidade do formato de mídia na Roku TV." />
 
                 <FocusableCard

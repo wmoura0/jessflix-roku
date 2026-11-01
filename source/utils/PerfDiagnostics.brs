@@ -45,3 +45,27 @@ sub CategoryTrace(eventName as string, kind as string, category as string, count
     end if
     print "[JESSFLIX_LOG][" + eventName + "] section=" + safeKind + " category=" + safeCategory + " count=" + count.ToStr() + " requestId=" + requestId.ToStr()
 end sub
+
+' Scope keys may contain a normalized username. Log only opaque fingerprints.
+sub CatalogStoreStaleTrace(reason as string, request as object, store as dynamic)
+    requestScope = BuildM3uScopeKey("https://scope.invalid/" + SafeToString(request.scopeKey, "missing"))
+    storeScope = "missing"
+    storeRevision = -1
+    if type(store) = "roAssociativeArray" then
+        storeScope = BuildM3uScopeKey("https://scope.invalid/" + SafeToString(store.scopeKey, "missing"))
+        storeRevision = SafeToInt(store.revision, -1)
+    end if
+    kind = "unknown"
+    for each allowed in ["live", "movies", "series", "favorites"]
+        if request.kind = allowed then kind = allowed
+    end for
+    category = SafeToString(request.categoryId, "all")
+    if category <> "all" and category <> "favorites" then
+        if Len(category) > 20 or not CreateObject("roRegex", "^[0-9]+$", "").IsMatch(category) then category = "opaque"
+    end if
+    mode = "unknown"
+    for each allowed in ["build", "page", "personal", "search"]
+        if request.mode = allowed then mode = allowed
+    end for
+    print "[JESSFLIX_LOG][CATALOG_STORE_STALE] reason=" + reason + " requestRevision=" + SafeToInt(request.revision, -1).ToStr() + " storeRevision=" + storeRevision.ToStr() + " requestScope=" + requestScope + " storeScope=" + storeScope + " mode=" + mode + " kind=" + kind + " category=" + category + " requestId=" + SafeToInt(request.requestId, 0).ToStr()
+end sub

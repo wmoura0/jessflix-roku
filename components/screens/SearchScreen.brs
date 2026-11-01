@@ -158,7 +158,7 @@ sub applySearchFilter()
         if tIdx = m.selectedFilterTab then
             m.tabs[tIdx].accentColor = "0x00E676FF"
         else
-            m.tabs[tIdx].accentColor = "0x3EA6FFFF"
+            m.tabs[tIdx].accentColor = "0xEB040BFF"
         end if
     end for
 
@@ -235,16 +235,28 @@ sub renderSearchResultsPage()
 end sub
 
 sub updateVisualFocus()
-    m.btnBack.isFocused = (m.focusZone = "top" and m.topIndex = 0 and not m.isKeyboardOpen)
-    m.searchInputCard.isFocused = (m.focusZone = "top" and m.topIndex = 1 and not m.isKeyboardOpen)
-    m.btnClearQuery.isFocused = (m.focusZone = "top" and m.topIndex = 2 and not m.isKeyboardOpen)
+    if m.top.figmaEnabled=true then
+        for i=0 to 5
+            col=i
+            if m.resIndex=5 then col=i-1
+            m.resSlots[i].translation=[380+col*290,495]
+            m.resSlots[i].visible=(i<m.visibleResults.Count() and col>=0 and col<5)
+        end for
+        UiFont(m.top.findNode("searchTitle"),46,true)
+        UiFont(m.top.findNode("searchSubtitle"),21)
+        UiFont(m.resultsStatusLabel,28,true)
+        UiFont(m.top.findNode("searchFilterTitle"),28,true)
+    end if
+    m.btnBack.isFocused = (m.focusZone = "top" and m.topIndex = 0 and not m.isKeyboardOpen and m.top.sidebarFocused<>true)
+    m.searchInputCard.isFocused = (m.focusZone = "top" and m.topIndex = 1 and not m.isKeyboardOpen and m.top.sidebarFocused<>true)
+    m.btnClearQuery.isFocused = (m.focusZone = "top" and m.topIndex = 2 and not m.isKeyboardOpen and m.top.sidebarFocused<>true)
 
     for i = 0 to 3
-        m.tabs[i].isFocused = (m.focusZone = "tabs" and m.tabIndex = i and not m.isKeyboardOpen)
+        m.tabs[i].isFocused = (m.focusZone = "tabs" and m.tabIndex = i and not m.isKeyboardOpen and m.top.sidebarFocused<>true)
     end for
 
     for i = 0 to 5
-        m.resSlots[i].isFocused = (m.focusZone = "results" and m.resIndex = i and i < m.visibleResults.Count() and not m.isKeyboardOpen)
+        m.resSlots[i].isFocused = (m.focusZone = "results" and m.resIndex = i and i < m.visibleResults.Count() and not m.isKeyboardOpen and m.top.sidebarFocused<>true)
     end for
 
     if m.isKeyboardOpen then
@@ -258,7 +270,30 @@ end sub
 
 function onKeyEvent(key as string, press as boolean) as boolean
     if not press then return false
+    if m.top.figmaEnabled=true and not m.isKeyboardOpen then
+        if key="left" and (m.focusZone="top" or (m.focusZone="tabs" and m.tabIndex=0) or (m.focusZone="results" and m.resIndex=0)) then
+            m.top.globalSidebarRequest=true
+            return true
+        end if
+    end if
     LogNavKey("search", key)
+    if m.top.figmaEnabled=true and not m.isKeyboardOpen and m.focusZone="results" then
+        if key="up" then
+            m.focusZone="tabs":updateVisualFocus():return true
+        else if key="down" then
+            pages=Int((m.totalResultsKnown+5)/6)
+            if m.resPage+1<pages then
+                m.resPage=m.resPage+1:m.resIndex=0:renderSearchResultsPage()
+            end if
+            updateVisualFocus():return true
+        end if
+    end if
+    if m.top.figmaEnabled=true and not m.isKeyboardOpen and m.focusZone="results" and (key="left" or key="right") then
+        if key="left" and m.resIndex>0 then m.resIndex=m.resIndex-1
+        if key="right" and m.resIndex+1<m.visibleResults.Count() then m.resIndex=m.resIndex+1
+        updateVisualFocus()
+        return true
+    end if
 
     if m.isKeyboardOpen then
         if key = "play" then
@@ -462,6 +497,9 @@ sub suspendSearch()
     destroySearchKeyboardNode()
     m.isKeyboardOpen = false
     m.keyboardOverlay.visible = false
+    for each slot in m.resSlots
+        slot.iconUri=""
+    end for
 end sub
 
 sub onSearchStatusChanged()

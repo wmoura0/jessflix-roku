@@ -1,0 +1,21 @@
+Retome a v1.6.0 no MESMO workspace. A Fase A já preservada deve permanecer intacta.
+
+Use os arquivos anexados desta entrega como fonte visual da Fase B:
+- JESSFLIX_FIGMA_SPEC.md
+- exportações PNG dos sete frames, quando anexadas
+
+A especificação foi extraída diretamente do arquivo Figma aprovado `JessFlix — UI Roku` (file key T2cE0F7TMquPKyqf5mZKPh), incluindo node IDs, medidas, tipografia, paleta e estrutura.
+
+Implemente fielmente os sete frames no Roku SceneGraph, usando escala proporcional 1920x1080 -> 1280x720 como base e adaptando somente limitações reais do Roku, D-pad, safe area e desempenho.
+
+Prioridades que prevalecem:
+1. Figma é a fonte de verdade visual.
+2. Sem sino/notificações.
+3. TV ao vivo: EPG visível abaixo do preview.
+4. Dados dos mockups são placeholders: usar catálogo/EPG/progresso/favoritos reais.
+5. Preservar integralmente Fase A e arquitetura anti-OOM.
+6. Não reintroduzir VOD/Séries globais em RAM.
+7. Documentar toda divergência inevitável como FIGMA_DEVIATION.
+8. Depois da Fase B, rodar todas as suítes e validações integradas previstas no prompt original v1.6.0.
+9. Somente então commit/push e relatório docs/V1_6_0_REPORT.md.
+10. Validação física no Roku continua pendente.

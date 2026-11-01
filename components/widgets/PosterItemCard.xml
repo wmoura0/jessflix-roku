@@ -1,114 +1,38 @@
-<?xml version="1.0" encoding="utf-8" ?>
-<!-- ==========================================================================
-     PosterItemCard.xml — Pôster Cinematográfico JessFlix (Paridade Fire TV)
-     - Proporção 2:3 elegante, sem bordas pesadas ou aparência de painel
-     - Halo suave em foco (card_focus_ring.png)
-     - Gradiente escuro no rodapé (poster_scrim.png) para leitura perfeita
-     ========================================================================== -->
+<?xml version='1.0' encoding='utf-8'?>
 <component name="PosterItemCard" extends="Group">
-    <interface>
-        <field id="cardWidth" type="float" value="276" onChange="onCardChanged" />
-        <field id="cardHeight" type="float" value="390" onChange="onCardChanged" />
-        <field id="titleText" type="string" value="" onChange="onCardChanged" />
-        <field id="metaText" type="string" value="" onChange="onCardChanged" />
-        <field id="ratingText" type="string" value="" onChange="onCardChanged" />
-        <field id="badgeText" type="string" value="FILME" onChange="onCardChanged" />
-        <field id="iconUri" type="string" value="" onChange="onCardChanged" />
-        <field id="isFocused" type="boolean" value="false" onChange="onFocusChanged" />
-    </interface>
-
-    <script type="text/brightscript" uri="pkg:/components/widgets/PosterItemCard.brs" />
-
-    <children>
-        <!-- Superfície base escura e sem borda -->
-        <Rectangle id="bgRect" width="276" height="390" color="0x111E2EFF" />
-
-        <!-- Placeholder elegante com monograma -->
-        <Label
-            id="placeholderGlyph"
-            translation="[0, 50]"
-            width="276"
-            height="220"
-            horizAlign="center"
-            vertAlign="center"
-            font="font:LargeBoldSystemFont"
-            color="0x253B55FF"
-            text="JF" />
-
-        <!-- Capa Real do Conteúdo (Sangria limpa em scaleToZoom) -->
-        <Poster
-            id="coverPoster"
-            translation="[0, 0]"
-            width="276"
-            height="390"
-            loadDisplayMode="scaleToZoom"
-            visible="false" />
-
-        <!-- Scrim de gradiente escuro na base do pôster para contraste de texto -->
-        <Poster
-            id="scrimPoster"
-            uri="pkg:/images/poster_scrim.png"
-            translation="[0, 240]"
-            width="276"
-            height="150"
-            loadDisplayMode="scaleToFit" />
-
-        <!-- Badge de Tipo (FILME / SÉRIE / AO VIVO) em pílula translúcida -->
-        <Rectangle id="badgeRect" translation="[12, 12]" width="84" height="24" color="0x080A0FCC">
-            <Label
-                id="badgeLabel"
-                width="84"
-                height="24"
-                horizAlign="center"
-                vertAlign="center"
-                font="font:SmallestBoldSystemFont"
-                color="0x00E5FFFF"
-                text="FILME" />
-        </Rectangle>
-
-        <!-- Pílula de Avaliação ★ -->
-        <Rectangle id="ratingBg" translation="[180, 12]" width="84" height="24" color="0x080A0FCC" visible="false">
-            <Label
-                id="ratingLabel"
-                width="84"
-                height="24"
-                horizAlign="center"
-                vertAlign="center"
-                font="font:SmallestBoldSystemFont"
-                color="0xFFB300FF"
-                text="" />
-        </Rectangle>
-
-        <!-- Título do Conteúdo -->
-        <Label
-            id="titleLabel"
-            translation="[14, 326]"
-            width="248"
-            height="32"
-            vertAlign="center"
-            font="font:SmallBoldSystemFont"
-            color="0xF5F8FCFF"
-            text="" />
-
-        <!-- Metadados (Ano / Gênero / Categoria) -->
-        <Label
-            id="metaLabel"
-            translation="[14, 356]"
-            width="248"
-            height="24"
-            vertAlign="center"
-            font="font:SmallestSystemFont"
-            color="0xA0A9B7FF"
-            text="" />
-
-        <!-- Moldura externa de foco ciano vibrante com brilho suave (visível somente quando focado) -->
-        <Poster
-            id="focusFrame"
-            uri="pkg:/images/card_focus_ring.png"
-            translation="[-6, -6]"
-            width="288"
-            height="402"
-            loadDisplayMode="scaleToFit"
-            visible="false" />
-    </children>
+  <interface>
+    <field id="cardWidth" type="float" value="276" onChange="onCardChanged" />
+    <field id="cardHeight" type="float" value="390" onChange="onCardChanged" />
+    <field id="titleText" type="string" value="" onChange="onCardChanged" />
+    <field id="metaText" type="string" value="" onChange="onCardChanged" />
+    <field id="ratingText" type="string" value="" onChange="onCardChanged" />
+    <field id="badgeText" type="string" value="FILME" onChange="onCardChanged" />
+    <field id="iconUri" type="string" value="" onChange="onCardChanged" />
+    <field id="isFocused" type="boolean" value="false" onChange="onFocusChanged" />
+    <field id="figmaStyle" type="string" value="" onChange="onCardChanged" />
+    <field id="progressRatio" type="float" value="-1" onChange="onCardChanged" />
+  </interface>
+  <script type="text/brightscript" uri="pkg:/components/widgets/PosterItemCard.brs" />
+  <children>
+    <RoundedPanel id="figmaOutline" visible="false" fillColor="0xEB040BFF" />
+    <RoundedPanel id="figmaSurface" visible="false" fillColor="0x121214FF" />
+    <Rectangle id="figmaArtwork" visible="false" color="0x29090EFF" />
+    <Rectangle id="bgRect" width="276" height="390" color="0x111E2EFF" />
+    <Label id="placeholderGlyph" translation="[0, 50]" width="276" height="220" horizAlign="center" vertAlign="center" font="font:LargeBoldSystemFont" color="0x253B55FF" text="JF" />
+    <Poster id="coverPoster" translation="[0, 0]" width="276" height="390" loadDisplayMode="scaleToZoom" visible="false" />
+    <Poster id="scrimPoster" uri="pkg:/images/poster_scrim.png" translation="[0, 240]" width="276" height="150" loadDisplayMode="scaleToFit" />
+    <Rectangle id="badgeRect" translation="[12, 12]" width="84" height="24" color="0x030304CC">
+      <Label id="badgeLabel" width="84" height="24" horizAlign="center" vertAlign="center" font="font:SmallestBoldSystemFont" color="0xEB040BFF" text="FILME" />
+    </Rectangle>
+    <RoundedPanel id="figmaHeartCircle" visible="false" panelWidth="38" panelHeight="38" radius="19" fillColor="0xEB040BFF" />
+    <Rectangle id="ratingBg" translation="[180, 12]" width="84" height="24" color="0x030304CC" visible="false">
+      <Label id="ratingLabel" width="84" height="24" horizAlign="center" vertAlign="center" font="font:SmallestBoldSystemFont" color="0xFFB300FF" text="" />
+    </Rectangle>
+    <Label id="titleLabel" translation="[14, 326]" width="248" height="32" vertAlign="center" font="font:SmallBoldSystemFont" color="0xF7F7FAFF" text="" />
+    <Label id="metaLabel" translation="[14, 356]" width="248" height="24" vertAlign="center" font="font:SmallestSystemFont" color="0x9E9EA8FF" text="" />
+    <Poster id="focusFrame" uri="pkg:/images/card_focus_ring.png" translation="[-6, -6]" width="288" height="402" loadDisplayMode="scaleToFit" visible="false" />
+    <Rectangle id="figmaProgressTrack" width="0" height="6" visible="false" color="0x29292EFF" />
+    <Rectangle id="figmaProgressFill" width="0" height="6" visible="false" color="0xEB040BFF" />
+  </children>
+  <script type="text/brightscript" uri="pkg:/source/utils/FigmaUI.brs" />
 </component>

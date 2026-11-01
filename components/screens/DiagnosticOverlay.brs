@@ -49,7 +49,7 @@ sub onDataChanged()
         if m.top.credsStatus = "ENCONTRADAS" then
             m.lblCreds.color = "0x00E676FF"
         else if m.top.credsStatus = "AUSENTES" then
-            m.lblCreds.color = "0xA0A9B7FF"
+            m.lblCreds.color = "0x9E9EA8FF"
         else
             m.lblCreds.color = "0xFFB300FF"
         end if
@@ -74,7 +74,7 @@ sub onDataChanged()
         else if m.top.serverStatus = "FALHA / TIMEOUT" then
             m.lblServer.color = "0xEF5350FF"
         else
-            m.lblServer.color = "0x3EA6FFFF"
+            m.lblServer.color = "0xEB040BFF"
         end if
     end if
 
@@ -103,35 +103,35 @@ end sub
 sub updateButtonFocus()
     ' Botão 0: Home Offline
     if m.focusIndex = 0 then
-        m.borderBtn0.color = "0x00E5FFFF"
+        m.borderBtn0.color = "0xEB040BFF"
         m.bgBtn0.color = "0x18314CFF"
         m.lblBtn0.color = "0xFFFFFFFF"
     else
-        m.borderBtn0.color = "0x171D27FF"
+        m.borderBtn0.color = "0x121214FF"
         m.bgBtn0.color = "0x111E2EFF"
-        m.lblBtn0.color = "0xA0A9B7FF"
+        m.lblBtn0.color = "0x9E9EA8FF"
     end if
 
     ' Botão 1: Configurações
     if m.focusIndex = 1 then
-        m.borderBtn1.color = "0x00E5FFFF"
+        m.borderBtn1.color = "0xEB040BFF"
         m.bgBtn1.color = "0x18314CFF"
         m.lblBtn1.color = "0xFFFFFFFF"
     else
-        m.borderBtn1.color = "0x171D27FF"
+        m.borderBtn1.color = "0x121214FF"
         m.bgBtn1.color = "0x111E2EFF"
-        m.lblBtn1.color = "0xA0A9B7FF"
+        m.lblBtn1.color = "0x9E9EA8FF"
     end if
 
     ' Botão 2: Fechar Painel
     if m.focusIndex = 2 then
-        m.borderBtn2.color = "0x00E5FFFF"
+        m.borderBtn2.color = "0xEB040BFF"
         m.bgBtn2.color = "0x18314CFF"
         m.lblBtn2.color = "0xFFFFFFFF"
     else
-        m.borderBtn2.color = "0x171D27FF"
+        m.borderBtn2.color = "0x121214FF"
         m.bgBtn2.color = "0x111E2EFF"
-        m.lblBtn2.color = "0xA0A9B7FF"
+        m.lblBtn2.color = "0x9E9EA8FF"
     end if
 end sub
 

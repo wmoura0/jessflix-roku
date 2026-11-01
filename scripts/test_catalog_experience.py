@@ -195,7 +195,7 @@ sub main()
     m.candidates = [{url: "https://example.test/fixture.m3u8", streamFormat: "hls", isLive: true}]
     onPreviewModeChanged()
     startCandidateStream(0)
-    check(m.rokuVideo.width = 720 and m.rokuVideo.focusCalls = 0, "preview uses same Video without stealing section focus")
+    check(m.rokuVideo.width = 765 and m.rokuVideo.focusCalls = 0, "preview uses same Video without stealing section focus")
     m.rokuVideo.content.title = "Retained content marker"
     m.top.previewMode = false
     onPreviewModeChanged()

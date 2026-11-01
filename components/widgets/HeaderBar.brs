@@ -28,7 +28,8 @@ sub init()
     ]
 
     m.clockTimer.observeField("fire", "updateClock")
-    m.clockTimer.control = "start"
+    m.top.observeField("visible", "onHeaderVisibilityChanged")
+    onHeaderVisibilityChanged()
     updateClock()
     onSyncStatusChanged()
     onFocusIndexChanged()
@@ -65,8 +66,8 @@ sub onSyncStatusChanged()
     if m.brandTagline = invalid or m.syncDot = invalid then return
     statusTxt = m.top.syncStatusText
     if m.top.isSyncing then
-        m.syncDot.color = "0x00E5FFFF"
-        m.brandTagline.color = "0x00E5FFFF"
+        m.syncDot.color = "0xEB040BFF"
+        m.brandTagline.color = "0xEB040BFF"
         if statusTxt <> "" then
             m.brandTagline.text = statusTxt
         else
@@ -74,11 +75,11 @@ sub onSyncStatusChanged()
         end if
     else if statusTxt <> "" then
         m.syncDot.color = "0x00E676FF"
-        m.brandTagline.color = "0xA0A9B7FF"
+        m.brandTagline.color = "0x9E9EA8FF"
         m.brandTagline.text = statusTxt
     else
-        m.syncDot.color = "0x64748BFF"
-        m.brandTagline.color = "0xA0A9B7FF"
+        m.syncDot.color = "0x777780FF"
+        m.brandTagline.color = "0x9E9EA8FF"
         m.brandTagline.text = "Sua TV & Streaming"
     end if
 end sub
@@ -88,14 +89,23 @@ sub onFocusIndexChanged()
     for i = 0 to 6
         if i = idx then
             m.navPills[i].visible = true
-            m.navLabels[i].color = "0x00E5FFFF"
+            m.navLabels[i].color = "0xEB040BFF"
         else
             m.navPills[i].visible = false
             if i = 0 then
                 m.navLabels[i].color = "0xFFFFFFFF"
             else
-                m.navLabels[i].color = "0xA0A9B7FF"
+                m.navLabels[i].color = "0x9E9EA8FF"
             end if
         end if
     end for
+end sub
+
+sub onHeaderVisibilityChanged()
+    m.clockTimer.control="stop"
+    if m.top.visible then m.clockTimer.control="start"
+    if type(m.clockTimeLabel.font)="roSGNode" then m.clockTimeLabel.font.size=28
+    if type(m.clockDateLabel.font)="roSGNode" then m.clockDateLabel.font.size=16
+    if type(m.top.findNode("searchGlyph").font)="roSGNode" then m.top.findNode("searchGlyph").font.size=42
+    if type(m.top.findNode("profileGlyph").font)="roSGNode" then m.top.findNode("profileGlyph").font.size=42
 end sub

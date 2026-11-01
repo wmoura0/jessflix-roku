@@ -6,8 +6,12 @@
 ' Render Thread.
 ' =============================================================================
 sub init()
+    m.figmaSidebar=m.top.findNode("globalSidebar")
+    m.globalHeader=m.top.findNode("globalHeader")
+    m.figmaSidebar.observeField("selectedIndex","onGlobalSidebarSelected")
+    m.figmaSidebar.observeField("dismiss","onGlobalSidebarDismissed")
     m.top.backgroundURI = ""
-    m.top.backgroundColor = "0x080A0FFF"
+    m.top.backgroundColor = "0x030304FF"
 
     ' Referências às Telas
     m.splashScreen = m.top.findNode("splashScreen")
@@ -157,6 +161,10 @@ sub init()
 
     m.sectionScreen.observeField("selectedItem", "onSectionItemSelected")
     m.sectionScreen.observeField("pageRequest", "onSectionPageRequest")
+    m.sectionScreen.observeField("globalSidebarRequest","onGlobalSidebarRequested")
+    m.homeScreen.observeField("globalSidebarRequest","onGlobalSidebarRequested")
+    m.searchScreen.observeField("globalSidebarRequest","onGlobalSidebarRequested")
+    m.settingsScreen.observeField("globalSidebarRequest","onGlobalSidebarRequested")
     m.sectionScreen.observeField("liveFocusRequest", "onLiveFocusRequest")
     m.videoPlayerScreen.observeField("previewStatus", "onLivePreviewStatus")
     m.sectionScreen.observeField("favoriteAction", "onFavoriteToggled")
@@ -720,6 +728,7 @@ sub navigateToView(viewName as string, pushCurrent = true as boolean)
     hideAllScreens()
     navCheckpoint("SCREEN_HIDE_COMPLETE", viewName)
     m.activeView = viewName
+    updateFigmaChrome()
     navCheckpoint("STATE_UPDATED", viewName)
     navCheckpoint("SCREEN_SHOW_BEGIN", viewName)
     navCheckpoint("FOCUS_RESTORE_BEGIN", viewName)
@@ -893,10 +902,13 @@ sub onHomeActionSelected()
         else
             openCatalogSection(sec, SafeToString(action.title, "Catálogo"))
         end if
-    else if aType = "open_item" then
+    else if aType = "open_item" or aType="play_item" then
         itemObj = action.item
         if itemObj <> invalid then
             openMediaItem(itemObj)
+            if aType="play_item" and m.activeView="detail" then
+                if NormalizeMediaTypeKey(SafeToString(itemObj.itemType,"movie"))="movie" then m.detailScreen.autoPlayMovie=true
+            end if
         end if
     end if
 end sub
@@ -1136,6 +1148,7 @@ sub openMediaItem(item as object, asPreview = false as boolean)
     m.detailScreen.scopeKey = m.scopeKey
     m.detailScreen.favoriteItems = m.favoritesList
     m.detailScreen.continueWatchingItems = m.continueWatchingList
+    m.detailScreen.autoPlayMovie=false
     m.detailScreen.detailedInfo = invalid
     m.detailScreen.detailsLoading = (m.activeSourceMode = "xtream")
     m.detailScreen.itemData = resolvedItem
@@ -1688,6 +1701,7 @@ sub onXtreamTaskResponse()
         end if
         if m.diskFailures <> invalid then m.diskFailures.Delete(reqType + ":" + activeOp.catId)
         m.diskCatalogs = resp.diskCatalogs
+        if type(m.diskPageStatsCache) = "roAssociativeArray" then m.diskPageStatsCache.Delete(resp.diskManifest.prefix)
         kind = "movies"
         if reqType = "series_list" then kind = "series"
         CategoryTrace("CATEGORY_DISK_READY", kind, activeOp.catId, SafeToInt(resp.diskManifest.totalAvailable, 0), respToken)
@@ -2273,21 +2287,21 @@ end sub
 
 sub updateExitModalFocus()
     if m.exitFocusIndex = 0 then
-        m.exitCancelBorder.color = "0x00E5FFFF"
+        m.exitCancelBorder.color = "0xEB040BFF"
         m.exitCancelBg.color = "0x18314CFF"
         m.exitCancelLabel.color = "0xFFFFFFFF"
 
-        m.exitConfirmBorder.color = "0x171D27FF"
+        m.exitConfirmBorder.color = "0x121214FF"
         m.exitConfirmBg.color = "0x2B161EFF"
         m.exitConfirmLabel.color = "0xEF5350FF"
 
         if m.btnExitCancel <> invalid then m.btnExitCancel.setFocus(true)
     else
-        m.exitCancelBorder.color = "0x171D27FF"
-        m.exitCancelBg.color = "0x10151EFF"
-        m.exitCancelLabel.color = "0xA0A9B7FF"
+        m.exitCancelBorder.color = "0x121214FF"
+        m.exitCancelBg.color = "0x121214FF"
+        m.exitCancelLabel.color = "0x9E9EA8FF"
 
-        m.exitConfirmBorder.color = "0x00E5FFFF"
+        m.exitConfirmBorder.color = "0xEB040BFF"
         m.exitConfirmBg.color = "0x4A1822FF"
         m.exitConfirmLabel.color = "0xFFFFFFFF"
 
@@ -2390,9 +2404,13 @@ sub processCatalogQueue()
     end if
     livePage = false
     if interactive <> invalid then livePage = interactive.mode = "page" and interactive.kind = "live"
+    diskPage = false
+    if interactive <> invalid then
+        diskPage = interactive.mode = "page" and (interactive.kind = "movies" or interactive.kind = "series") and m.activeSourceMode = "xtream" and type(m.diskCatalogs) = "roArray"
+    end if
     needsBuild = m.catalogDirty
     if m.catalogBuiltScope <> m.scopeKey then m.catalogBuiltRevision = invalid
-    if livePage then
+    if livePage or diskPage then
         needsBuild = false
     else if interactive <> invalid and m.catalogBuiltRevision <> invalid then
         ' The last completed snapshot serves the waiting page before maintenance.
@@ -2419,6 +2437,33 @@ sub processCatalogQueue()
         operation.liveDirect = true
         operation.liveRevision = SafeToInt(m.liveDataRevision, 0)
     end if
+    if diskPage then
+        ' Self-contained per RUN. No media arrays or dependency on an earlier worker store.
+        operation.diskDirect = true
+        operation.diskCatalogs = catalogPageManifests(operation.kind, operation.categoryId)
+        operation.hidden = m.hiddenCategories
+        operation.categories = m.vodCategories
+        if operation.kind = "series" then operation.categories = m.seriesCategories
+        operation.favoriteIds = {}
+        mediaType = "movie"
+        if operation.kind = "series" then mediaType = "series"
+        for each reference in m.favoritesList
+            if NormalizeMediaTypeKey(SafeToString(reference.itemType, "live")) = mediaType then
+                operation.favoriteIds[mediaType + ":" + SafeToString(reference.id, "")] = true
+            end if
+        end for
+        operation.catalogGeneration = SafeToInt(m.catalogGeneration, 0)
+        ' Scalar page counts preserve fast paging across independent Task RUNs.
+        operation.diskPolicyKey = BuildM3uScopeKey("https://policy.invalid/" + FormatJson({category: operation.categoryId, adult: CatalogCategoryMap(operation.categories), hidden: m.hiddenCategories[operation.kind]}))
+        operation.diskPageStats = {}
+        if type(m.diskPageStatsCache) <> "roAssociativeArray" then m.diskPageStatsCache = {}
+        for each manifest in operation.diskCatalogs
+            cached = m.diskPageStatsCache[manifest.prefix]
+            if cached <> invalid then
+                if cached.policyKey = operation.diskPolicyKey then operation.diskPageStats[manifest.prefix] = cached.stats
+            end if
+        end for
+    end if
     if operation.priority = invalid then operation.priority = "maintenance"
     if operation.mode = "build" then operation.homeProjection = m.homeProjectionSnapshot
     if operation.mode = "build" or operation.mode = "personal" then
@@ -2428,9 +2473,9 @@ sub processCatalogQueue()
     m.catalogRequestCounter = m.catalogRequestCounter + 1
     operation.requestId = m.catalogRequestCounter
     operation.revision = m.catalogRevision
-    if operation.mode <> "build" and not livePage and m.catalogBuiltRevision <> invalid then operation.revision = m.catalogBuiltRevision
+    if operation.mode <> "build" and not livePage and not diskPage and m.catalogBuiltRevision <> invalid then operation.revision = m.catalogBuiltRevision
     operation.scopeKey = m.scopeKey
-    m.catalogActiveOperation = {liveRevision: operation.liveRevision, priority: operation.priority, revision: operation.revision, liveDirect: operation.liveDirect, requestId: operation.requestId, clientRequestId: operation.clientRequestId, mode: operation.mode, kind: operation.kind, categoryId: operation.categoryId, navEpoch: operation.navEpoch, catalogGeneration: SafeToInt(m.catalogGeneration, 0), page: operation.page}
+    m.catalogActiveOperation = {diskPolicyKey: operation.diskPolicyKey, diskDirect: operation.diskDirect, liveRevision: operation.liveRevision, priority: operation.priority, revision: operation.revision, liveDirect: operation.liveDirect, requestId: operation.requestId, clientRequestId: operation.clientRequestId, mode: operation.mode, kind: operation.kind, categoryId: operation.categoryId, navEpoch: operation.navEpoch, catalogGeneration: SafeToInt(m.catalogGeneration, 0), page: operation.page}
     print "[JESSFLIX_LOG][CATALOG_QUEUE_DISPATCH] mode=" + operation.mode + " kind=" + SafeToString(operation.kind, "") + " category=" + SafeToString(operation.categoryId, "all") + " requestId=" + operation.requestId.ToStr() + " priority=" + SafeToString(operation.priority, "maintenance") + " revision=" + operation.revision.ToStr()
     m.catalogBusy = true
     if m.catalogWatchdog <> invalid then
@@ -2554,6 +2599,20 @@ sub onCatalogResponse()
                     data.totalCount = 0
                 end if
             end if
+            if type(m.continueWatchingList)="roArray" then
+                for each item in data.items
+                    item.progressRatio=-1.0
+                    for each record in m.continueWatchingList
+                        same=SafeToString(record.id,"")=SafeToString(item.id,"")
+                        if pageKind="series" then same=SafeToString(record.seriesId,"")=SafeToString(item.id,"")
+                        if same and NormalizeMediaTypeKey(SafeToString(record.itemType,"movie"))=NormalizeMediaTypeKey(SafeToString(item.itemType,"movie")) then
+                            duration=SafeToInt(record.durationSecs,0)
+                            if duration>0 then item.progressRatio=SafeToInt(record.positionSecs,0)/duration
+                            exit for
+                        end if
+                    end for
+                end for
+            end if
             data.kind = pageKind
             data.categoryId = pageCategory
             data.navigationGeneration = response.navEpoch
@@ -2592,6 +2651,18 @@ sub onCatalogResponse()
                     processCatalogQueue()
                     return
                 end if
+            end if
+            if type(data.diskPageStats) = "roAssociativeArray" then
+                ' Drop evicted prefixes; at most the existing bounded manifest cache survives.
+                nextStats = {}
+                for each manifest in m.diskCatalogs
+                    existing = m.diskPageStatsCache[manifest.prefix]
+                    if existing <> invalid then nextStats[manifest.prefix] = existing
+                    stats = data.diskPageStats[manifest.prefix]
+                    if stats <> invalid then nextStats[manifest.prefix] = {policyKey: operation.diskPolicyKey, stats: stats}
+                end for
+                m.diskPageStatsCache = nextStats
+                data.Delete("diskPageStats")
             end if
             m.sectionScreen.pageResponse = data
             if not data.isLoading then m.pendingSectionPage = invalid
@@ -2900,4 +2971,84 @@ sub ensureDiskTypes(filter as string, retry = false as boolean)
     end if
     if filter <> "series" and filter <> "Séries" then ensureDiskCategory("movies", "all")
     if filter <> "movie" and filter <> "Filmes" then ensureDiskCategory("series", "all")
+end sub
+
+' Select scalar manifest metadata only. Disk IO remains exclusively in Tasks.
+function catalogPageManifests(kind as string, category as string) as object
+    manifests = []
+    exact = invalid
+    broad = invalid
+    for each entry in m.diskCatalogs
+        if entry.kind = kind then
+            if entry.categoryId = "all" then return [entry]
+            if entry.categoryId = category then exact = entry
+            if entry.filterIgnored = true then broad = entry
+            manifests.Push(entry)
+        end if
+    end for
+    if exact <> invalid then return [exact]
+    if broad <> invalid then return [broad]
+    return manifests
+end function
+
+sub updateFigmaChrome()
+    if m.figmaSidebar=invalid then return
+    visible=m.activeView="home" or m.activeView="section" or m.activeView="search" or m.activeView="settings"
+    m.figmaSidebar.visible=visible
+    m.globalHeader.visible=visible
+    index=0
+    if m.activeView="section" then
+        kinds={live:1,movies:2,series:3,favorites:4,playlists:4}
+        if kinds.DoesExist(m.currentSectionKey) then index=kinds[m.currentSectionKey]
+    else if m.activeView="search" then
+        index=5
+    else if m.activeView="settings" then
+        index=6
+    end if
+    m.figmaSidebar.activeIndex=index
+    if visible then
+        node=navigationNode(m.activeView)
+        if node<>invalid then node.sidebarFocused=false
+    end if
+    if visible then print "[JESSFLIX_LOG][UI_SCREEN_READY] view="+m.activeView
+end sub
+sub onGlobalSidebarRequested()
+    if m.figmaSidebar=invalid then return
+    if not m.figmaSidebar.visible then return
+    node=navigationNode(m.activeView)
+    if node<>invalid then node.sidebarFocused=true
+    m.figmaSidebar.callFunc("restoreSidebarFocus")
+end sub
+sub onGlobalSidebarDismissed()
+    node=navigationNode(m.activeView)
+    if node<>invalid then node.sidebarFocused=false
+    if m.activeView="home" then
+        m.homeScreen.callFunc("restoreFocus")
+    else if m.activeView="section" then
+        m.sectionScreen.callFunc("restoreFocus")
+    else if m.activeView="search" then
+        m.searchScreen.callFunc("restoreSearchLeafFocus")
+    else if m.activeView="settings" then
+        m.settingsScreen.callFunc("restoreFocus")
+    end if
+    m.figmaSidebar.callFunc("renderSidebar")
+end sub
+sub onGlobalSidebarSelected()
+    index=m.figmaSidebar.selectedIndex
+    if index=0 then
+        navigateToView("home",m.activeView<>"home")
+    else if index=1 then
+        openCatalogSection("live","TV ao vivo")
+    else if index=2 then
+        openCatalogSection("movies","Filmes")
+    else if index=3 then
+        openCatalogSection("series","Séries")
+    else if index=4 then
+        openCatalogSection("favorites","Minha Lista")
+    else if index=5 then
+        navigateToView("search",m.activeView<>"search")
+    else if index=6 then
+        navigateToView("settings",m.activeView<>"settings")
+    end if
+    m.figmaSidebar.callFunc("renderSidebar")
 end sub

@@ -67,9 +67,11 @@ sub init()
     ' row 1 reservado; navegação salta diretamente para os trilhos
     ' row >= 2 = Trilhos dinâmicos
     m.focusRow = 0
+    if m.top.figmaEnabled=true then m.focusRow=1
     m.focusCol = 0
 
     m.top.observeField("focusedChild", "onTopFocusChanged")
+    m.top.observeField("visible", "onHomeVisibilityChanged")
 
     rebuildDynamicRowsLayout()
     refreshFocusVisuals()
@@ -97,6 +99,10 @@ sub updateHeaderCounters()
     info = m.top.accountInfo
     if info = invalid or type(info) <> "roAssociativeArray" then return
 
+    if m.heroScope<>info.scopeKey then
+        m.heroFeaturedItem=invalid
+        m.heroScope=info.scopeKey
+    end if
     m.sourceMode = SafeToString(info.activeSourceMode, "none")
     m.isLoadingCatalog = (info.isLoading = true)
     m.catalogError = SafeToString(info.errorMessage, "")
@@ -166,6 +172,10 @@ sub updateHeaderCounters()
 end sub
 
 sub updateHeroSpotlight()
+    if m.top.figmaEnabled=true and m.heroFeaturedItem<>invalid then
+        if m.top.visible then m.heroBackdropPoster.uri=SafeToString(m.heroFeaturedItem.backdropUrl,SafeToString(m.heroFeaturedItem.cover,SafeToString(m.heroFeaturedItem.iconUrl,"")))
+        return
+    end if
     ' Prioriza o item atualmente selecionado em foco, senão o primeiro filme recente, série ou canal
     spotlight = invalid
     if m.focusRow >= 2 then
@@ -207,7 +217,7 @@ sub updateHeroSpotlight()
 
         plot = SafeToString(spotlight.plot, "")
         if plot = "" then
-            plot = "Disponível no catálogo da sua conta ativa com alta definição e reprodução instantânea."
+            plot = ""
         end if
         m.heroPlotLabel.text = plot
 
@@ -302,7 +312,7 @@ sub rebuildDynamicRowsLayout()
     movSlice = []
     if movSource <> invalid and type(movSource) = "roArray" then
         for each mIt in movSource
-            if movSlice.Count() >= 6 then exit for
+            if movSlice.Count() >= 5 then exit for
             if type(mIt) = "roAssociativeArray" then movSlice.Push(mIt)
         end for
     end if
@@ -330,7 +340,7 @@ sub rebuildDynamicRowsLayout()
     serSlice = []
     if serSource <> invalid and type(serSource) = "roArray" then
         for each sIt in serSource
-            if serSlice.Count() >= 6 then exit for
+            if serSlice.Count() >= 5 then exit for
             if type(sIt) = "roAssociativeArray" then serSlice.Push(sIt)
         end for
     end if
@@ -362,15 +372,18 @@ sub rebuildDynamicRowsLayout()
         if m.isLoadingCatalog then m.stateBannerHeader.text = "Sincronizando catálogo..."
     end if
 
+    UiHomeLayout()
 end sub
 
 function getTotalMaxFocusRow() as integer
+    if m.top.figmaEnabled=true and m.dynamicRows.Count()=0 then return 1
     if m.dynamicRows.Count() = 0 then return 0
     return 1 + m.dynamicRows.Count()
 end function
 
 function getMaxColForRow(rowIdx as integer) as integer
     if rowIdx = 0 then return 6 ' HeaderBar: 7 botões
+    if rowIdx=1 and m.top.figmaEnabled=true then return 1
     if rowIdx = 1 then return 0 ' Reserved row: no primary hero action'
     dynIdx = rowIdx - 2
     if dynIdx >= 0 and dynIdx < m.dynamicRows.Count() then
@@ -385,7 +398,8 @@ end function
 sub clampCurrentFocus()
     maxRow = getTotalMaxFocusRow()
     if m.focusRow > maxRow then m.focusRow = maxRow
-    if m.focusRow < 0 or m.focusRow = 1 then m.focusRow = 0
+    if m.focusRow<0 then m.focusRow=0
+    if m.focusRow=1 and m.top.figmaEnabled<>true then m.focusRow=0
 
     maxC = getMaxColForRow(m.focusRow)
     if m.focusCol > maxC then m.focusCol = maxC
@@ -419,6 +433,12 @@ sub updateViewportScroll()
 end sub
 
 sub refreshFocusVisuals()
+    if m.top.figmaEnabled=true then
+        m.top.findNode("heroWatch").isEnabled=(m.heroFeaturedItem<>invalid)
+        m.top.findNode("heroInfo").isEnabled=(m.heroFeaturedItem<>invalid)
+        m.top.findNode("heroWatch").isFocused=(m.focusRow=1 and m.focusCol=0 and m.top.sidebarFocused<>true)
+        m.top.findNode("heroInfo").isFocused=(m.focusRow=1 and m.focusCol=1 and m.top.sidebarFocused<>true)
+    end if
     ' 0. HeaderBar (row = 0)
     if m.focusRow = 0 then
         m.headerBar.focusedButtonIndex = m.focusCol
@@ -432,7 +452,7 @@ sub refreshFocusVisuals()
         targetRow = dIdx + 2
         for cIdx = 0 to rObj.cards.Count() - 1
             cardNode = rObj.cards[cIdx]
-            cardNode.isFocused = (m.focusRow = targetRow and m.focusCol = cIdx)
+            cardNode.isFocused = (m.focusRow = targetRow and m.focusCol = cIdx and m.top.sidebarFocused<>true)
         end for
     end for
 end sub
@@ -516,6 +536,7 @@ end sub
 function onKeyEvent(key as string, press as boolean) as boolean
     if not press then return false
     LogNavKey("home", key)
+    if UiHomeKey(key) then return true
 
     if key = "right" then
         maxCol = getMaxColForRow(m.focusRow)
@@ -546,7 +567,7 @@ function onKeyEvent(key as string, press as boolean) as boolean
     else if key = "up" then
         if m.focusRow > 0 then
             prevRow = m.focusRow - 1
-            if prevRow = 1 then prevRow = 0
+            if prevRow = 1 and m.top.figmaEnabled<>true then prevRow = 0
             maxCol = getMaxColForRow(prevRow)
             if m.focusCol > maxCol then m.focusCol = maxCol
             m.focusRow = prevRow
@@ -570,6 +591,7 @@ sub restoreFocus()
     if not m.top.visible or m.homeFocusCatcher = invalid then return
     if m.modelPending then onHomeModelChanged()
     clampCurrentFocus()
+    if m.top.figmaEnabled=true and m.focusRow=0 then m.focusRow=1
     m.homeFocusCatcher.setFocus(true)
     refreshFocusVisuals()
 end sub
@@ -585,4 +607,21 @@ sub onHomeModelChanged()
     m.modelPending = false
     onHomeDataChanged()
     PerfEnd("PERF_HOME_RENDER", timer)
+end sub
+
+sub onHomeVisibilityChanged()
+    if m.top.visible then
+        if m.modelPending then
+            onHomeModelChanged()
+        else
+            onHomeDataChanged()
+        end if
+    else
+        m.heroBackdropPoster.uri=""
+        for each cards in [m.cwCards,m.movCards,m.serCards]
+            for each card in cards
+                card.iconUri=""
+            end for
+        end for
+    end if
 end sub

@@ -309,12 +309,14 @@ function DiskQuery(store as object, request as object) as object
     query = LCase(SafeToString(request.query, ""))
     for each currentKind in kinds
         for each manifest in DiskPreferredFiles(store.disk, currentKind, category)
+            pageStats = {pages: [], total: 0}
             for index = 0 to manifest.pages - 1
                 rows = DiskReadJson(manifest.prefix + "_" + index.ToStr() + ".json")
                 if type(rows) <> "roArray" then
                     result.cacheMiss = true
                     return result
                 end if
+                countInPage = 0
                 for each row in rows
                     matches = (category = "all" or category = row[2] or personal or searching or category = "favorites")
                     media = "movie"
@@ -336,11 +338,17 @@ function DiskQuery(store as object, request as object) as object
                                 result.favoriteIds[key] = store.favoriteIds[key] = true
                             end if
                             result.totalCount = result.totalCount + 1
+                            countInPage = countInPage + 1
                         end if
                     end if
                 end for
                 rows = invalid
+                if store.capturePageStats = true then
+                    pageStats.pages.Push(countInPage)
+                    pageStats.total = pageStats.total + countInPage
+                end if
             end for
+            if store.capturePageStats = true then store.generatedPageStats[manifest.prefix] = pageStats
         end for
     end for
     result.residentCount = result.items.Count()
@@ -554,7 +562,7 @@ function DiskQuickPage(store as object, request as object) as dynamic
         if store.diskMissing <> invalid then
             if store.diskMissing[manifest.prefix] = true then return {items: [], totalCount: 0, page: 0, cacheMiss: true, favoriteIds: {}}
         end if
-        if category <> "all" and (manifest.categoryId <> category or manifest.filterIgnored = true) then return invalid
+        if category <> "all" and (manifest.categoryId <> category or manifest.filterIgnored = true) and store.diskStatsCategory <> category then return invalid
         if store.diskStats[manifest.prefix] = invalid then return invalid
         total = total + store.diskStats[manifest.prefix].total
     end for
@@ -579,7 +587,7 @@ function DiskQuickPage(store as object, request as object) as dynamic
                     return result
                 end if
                 for each row in rows
-                    if DiskRowAllowed(store, row, kind, false) then
+                    if (category = "all" or row[2] = category) and DiskRowAllowed(store, row, kind, false) then
                         if skip > 0 then
                             skip = skip - 1
                         else
@@ -630,5 +638,55 @@ function DiskMemoryPage(store as object, request as object, items as object) as 
         key = item.itemType + ":" + item.id
         result.favoriteIds[key] = store.favoriteIds[key] = true
     end for
+    return result
+end function
+
+' Build only policy/favorite maps and manifest metadata; no resident catalog/index.
+function DiskResolvePage(request as object) as object
+    manifests = request.diskCatalogs
+    if type(manifests) <> "roArray" then manifests = []
+    categories = request.categories
+    if type(categories) <> "roArray" then categories = []
+    hidden = request.hidden
+    if type(hidden) <> "roAssociativeArray" then hidden = {}
+    adult = CatalogCategoryMap(categories)
+    context = {disk: manifests, hidden: hidden, diskAdultMaps: {}, favoriteIds: {}}
+    context.diskAdultMaps[request.kind] = adult
+    if type(request.favoriteIds) = "roAssociativeArray" then context.favoriteIds = request.favoriteIds
+    ' Counts belong to this exact manifest prefix/category/policy, not to m.store.
+    context.generatedPageStats = {}
+    context.capturePageStats = request.categoryId <> "favorites"
+    statsReady = type(request.diskPageStats) = "roAssociativeArray"
+    if statsReady then
+        for each manifest in manifests
+            if request.diskPageStats[manifest.prefix] = invalid then statsReady = false
+        end for
+    end if
+    if statsReady and request.categoryId <> "favorites" then
+        context.diskStats = request.diskPageStats
+        context.diskStatsCategory = request.categoryId
+    end if
+    CategoryTrace("DISK_PAGE_CONTEXT_READY", request.kind, request.categoryId, manifests.Count(), request.requestId)
+    CategoryTrace("CATEGORY_PAGE_READ", request.kind, request.categoryId, -1, request.requestId)
+    CategoryTrace("DISK_PAGE_READ", request.kind, request.categoryId, -1, request.requestId)
+    result = DiskNavigationPage(context, request)
+    size = SafeToInt(request.pageSize, 8)
+    if size < 1 or size > 8 then size = 8
+    last = Int((result.totalCount + size - 1) / size) - 1
+    if last < 0 then last = 0
+    if result.cacheMiss <> true and SafeToInt(request.page, 0) > last then
+        adjusted = {}
+        for each field in request
+            adjusted[field] = request[field]
+        end for
+        adjusted.page = last
+        result = DiskNavigationPage(context, adjusted)
+    end if
+    if result.cacheMiss <> true and context.generatedPageStats.Count() > 0 then result.diskPageStats = context.generatedPageStats
+    if result.cacheMiss = true then
+        CategoryTrace("CACHE_INVALID", request.kind, request.categoryId, -1, request.requestId)
+    else
+        CategoryTrace("DISK_PAGE_READY", request.kind, request.categoryId, result.items.Count(), request.requestId)
+    end if
     return result
 end function

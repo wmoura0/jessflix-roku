@@ -6,6 +6,8 @@
 ' =============================================================================
 sub init()
     m.rokuVideo = m.top.findNode("rokuVideo")
+    m.previewOverlay=m.top.findNode("previewOverlay")
+    m.previewChannelLabel=m.top.findNode("previewChannelLabel")
     m.osdOverlay = m.top.findNode("osdOverlay")
     m.osdTitleLabel = m.top.findNode("osdTitleLabel")
     m.osdSubtitleLabel = m.top.findNode("osdSubtitleLabel")
@@ -83,6 +85,7 @@ sub onPlaybackRequestChanged()
     isLive = (itemType = "live")
 
     m.osdTitleLabel.text = title
+    if m.previewChannelLabel<>invalid then m.previewChannelLabel.text=title
     m.osdSubtitleLabel.text = "Conectando ao stream..."
     if isLive then
         m.osdTimeLabel.text = "AO VIVO"
@@ -440,10 +443,11 @@ sub onPreviewModeChanged()
     if m.rokuVideo = invalid then return
     m.osdOverlay.visible = false
     m.errorOverlay.visible = false
+    if m.previewOverlay<>invalid then m.previewOverlay.visible=m.top.previewMode
     if m.top.previewMode then
-        m.rokuVideo.translation = [1120, 162]
-        m.rokuVideo.width = 720
-        m.rokuVideo.height = 405
+        m.rokuVideo.translation = [1120, 155]
+        m.rokuVideo.width = 765
+        m.rokuVideo.height = 420
         m.rokuVideo.enableUI = false
     else
         m.rokuVideo.translation = [0, 0]

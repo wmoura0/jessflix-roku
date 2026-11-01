@@ -209,6 +209,7 @@ sub onDetailedInfoChanged()
         if gen <> "" then extraLine = extraLine + "   •   Gênero: " + gen
         m.vodTechDetailsLabel.text = extraLine + Chr(10) + "Regras de Progresso: Salva posição automaticamente a partir de 10s assistidos e conclui ao atingir 96%."
     end if
+    if m.top.autoPlayMovie=true then onAutoPlayMovieChanged()
 end sub
 
 sub populateSeasonsAndEpisodesUI()
@@ -226,7 +227,7 @@ sub populateSeasonsAndEpisodesUI()
             if sIdx = m.seasonIndex then
                 slot.accentColor = "0x00E676FF"
             else
-                slot.accentColor = "0x3EA6FFFF"
+                slot.accentColor = "0xEB040BFF"
             end if
         else
             slot.visible = false
@@ -340,7 +341,7 @@ sub refreshFavoriteButtonState()
         m.btnToggleFav.titleText = "☆ Adicionar aos Favoritos"
         m.btnToggleFav.subtitleText = "Pressione OK ou [*] para salvar"
         m.btnToggleFav.badgeText = "FAVORITO"
-        m.btnToggleFav.accentColor = "0x3EA6FFFF"
+        m.btnToggleFav.accentColor = "0xEB040BFF"
     end if
 end sub
 
@@ -635,6 +636,7 @@ sub restoreFocus()
 end sub
 
 sub suspendDetails()
+    m.top.autoPlayMovie=false
     ' No network callbacks may mutate hidden details; MainScene also validates target/epoch.
 end sub
 
@@ -643,6 +645,7 @@ sub onDetailStatusChanged()
 end sub
 
 sub releaseDetails()
+    m.top.autoPlayMovie=false
     m.playbackMetadata = invalid
     m.seasonsData = []
     m.episodesMap = {}
@@ -651,4 +654,16 @@ sub releaseDetails()
     m.top.detailedInfo = invalid
     m.top.itemData = invalid
     m.coverPoster.uri = ""
+end sub
+
+' The Hero's watch button reuses the same validated/resume-aware detail playback path.
+sub onAutoPlayMovieChanged()
+    if m.top.autoPlayMovie<>true or not m.top.visible then return
+    item=m.top.itemData
+    if item=invalid then return
+    if NormalizeMediaTypeKey(SafeToString(item.itemType,"movie"))<>"movie" then return
+    if m.top.detailsLoading=true and SafeToString(item.containerExtension,"")="" then return
+    m.top.autoPlayMovie=false
+    m.top.detailsLoading=false
+    triggerPlayback(false)
 end sub

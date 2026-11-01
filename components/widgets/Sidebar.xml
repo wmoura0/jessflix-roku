@@ -1,0 +1,34 @@
+<?xml version='1.0' encoding='utf-8'?>
+<component name="Sidebar" extends="Group">
+  <interface>
+    <field id="activeIndex" type="integer" value="0" onChange="renderSidebar" />
+    <field id="selectedIndex" type="integer" alwaysNotify="true" />
+    <field id="dismiss" type="boolean" alwaysNotify="true" />
+    <function name="restoreSidebarFocus" />
+    <function name="renderSidebar" />
+  </interface>
+  <script type="text/brightscript" uri="pkg:/components/widgets/Sidebar.brs" />
+  <children>
+    <Rectangle width="330" height="1080" color="0x030303FF" />
+    <Label translation="[40,40]" width="115" height="56" text="Jess" color="0xF7F7FAFF" font="font:LargeBoldSystemFont" id="logoJess" />
+    <Label translation="[143,40]" width="95" height="56" text="Flix" color="0xEB040BFF" font="font:LargeBoldSystemFont" id="logoFlix" />
+    <Poster id="activePill" uri="pkg:/images/figma/active.png" translation="[24,170]" width="282" height="62" blendColor="0xEB040BFF" />
+    <Rectangle id="focusLine" translation="[24,170]" width="4" height="62" color="0xF7F7FAFF" visible="false" />
+    <Label id="nav0" translation="[78,180]" width="210" height="29" text="Início" font="font:SmallSystemFont" />
+    <Label id="nav1" translation="[78,252]" width="210" height="29" text="TV ao vivo" font="font:SmallSystemFont" />
+    <Label id="nav2" translation="[78,324]" width="210" height="29" text="Filmes" font="font:SmallSystemFont" />
+    <Label id="nav3" translation="[78,396]" width="210" height="29" text="Séries" font="font:SmallSystemFont" />
+    <Label id="nav4" translation="[78,468]" width="210" height="29" text="Minha Lista" font="font:SmallSystemFont" />
+    <Label id="nav5" translation="[78,540]" width="210" height="29" text="Buscar" font="font:SmallSystemFont" />
+    <Label id="nav6" translation="[78,612]" width="210" height="29" text="Configurações" font="font:SmallSystemFont" />
+    <RoundedPanel id="navIcon0" translation="[48,187]" panelWidth="16" panelHeight="16" radius="5" fillColor="0x9E9EA8FF" />
+    <RoundedPanel id="navIcon1" translation="[48,259]" panelWidth="16" panelHeight="16" radius="5" fillColor="0x9E9EA8FF" />
+    <RoundedPanel id="navIcon2" translation="[48,331]" panelWidth="16" panelHeight="16" radius="5" fillColor="0x9E9EA8FF" />
+    <RoundedPanel id="navIcon3" translation="[48,403]" panelWidth="16" panelHeight="16" radius="5" fillColor="0x9E9EA8FF" />
+    <RoundedPanel id="navIcon4" translation="[48,475]" panelWidth="16" panelHeight="16" radius="5" fillColor="0x9E9EA8FF" />
+    <RoundedPanel id="navIcon5" translation="[48,547]" panelWidth="16" panelHeight="16" radius="5" fillColor="0x9E9EA8FF" />
+    <RoundedPanel id="navIcon6" translation="[48,619]" panelWidth="16" panelHeight="16" radius="5" fillColor="0x9E9EA8FF" />
+    <Rectangle translation="[0,790]" width="330" height="290" color="0x1F0004FF" />
+    <Rectangle translation="[-25,920]" width="390" height="4" rotation="0.6108652" color="0xEB040BFF" />
+  </children>
+</component>

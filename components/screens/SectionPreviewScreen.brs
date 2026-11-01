@@ -47,7 +47,10 @@ sub init()
         m.top.findNode("catSlot4"),
         m.top.findNode("catSlot5"),
         m.top.findNode("catSlot6"),
-        m.top.findNode("catSlot7")
+        m.top.findNode("catSlot7"),
+        m.top.findNode("catSlot8"),
+        m.top.findNode("catSlot9"),
+        m.top.findNode("catSlot10")
     ]
 
     m.posterSlots = [
@@ -137,6 +140,10 @@ sub syncGridModeDimensions()
         m.gridColsCount = 1
         m.gridRowsCount = 8
     end if
+    if m.top.figmaEnabled = true and m.usePosterGrid then
+        m.gridColsCount=6:m.gridRowsCount=2
+        if m.currentSectionKey="favorites" then m.gridColsCount=5
+    end if
     m.livePreviewGroup.visible = isLive
     for i = 0 to 7
         if isLive then
@@ -151,6 +158,7 @@ sub syncGridModeDimensions()
     end for
     m.posterGridContainer.visible = m.usePosterGrid
     m.channelGridContainer.visible = (not m.usePosterGrid)
+    UiSectionLayout()
 end sub
 
 sub onFavoritesChanged()
@@ -199,7 +207,7 @@ sub clampGridFocusAfterChange()
         return
     end if
 
-    pageSize = m.gridColsCount * m.gridRowsCount
+    pageSize = SectionPageSize()
     totalPages = Int((totalFiltered + pageSize - 1) / pageSize)
     if m.itemPage >= totalPages then m.itemPage = totalPages - 1
     if m.itemPage < 0 then m.itemPage = 0
@@ -400,10 +408,10 @@ sub renderSidebar()
     m.sidebarHeaderLabel.text = "CATEGORIAS (" + totalCats.ToStr() + ")"
 
     activeId = SafeToString(m.activeFilterCatObj.id, "all")
-    for i = 0 to 7
+    for i = 0 to m.catSlots.Count()-1
         slot = m.catSlots[i]
         catIdx = m.catOffset + i
-        if catIdx < totalCats then
+        if catIdx < totalCats and i < SectionCategoryCapacity() then
             cObj = m.allCategories[catIdx]
             cId = SafeToString(cObj.categoryId, SafeToString(cObj.id, ""))
             slot.visible = true
@@ -414,7 +422,11 @@ sub renderSidebar()
                 slot.accentColor = "0x00E676FF"
             else
                 slot.subtitleText = "Pressione OK para filtrar"
-                slot.accentColor = "0x3EA6FFFF"
+                slot.accentColor = "0xEB040BFF"
+            end if
+            if m.top.figmaEnabled=true then
+                slot.subtitleText=""
+                slot.isSelected=(cId=activeId)
             end if
             slot.badgeText = ""
         else
@@ -432,7 +444,7 @@ sub renderGrid()
     syncGridModeDimensions()
     totalItems = m.filteredItems.Count()
     if m.paged = true then totalItems = m.totalItems
-    pageSize = m.gridColsCount * m.gridRowsCount
+    pageSize = SectionPageSize()
     totalPages = Int((totalItems + pageSize - 1) / pageSize)
     if totalPages < 1 then totalPages = 1
     if m.itemPage >= totalPages then m.itemPage = totalPages - 1
@@ -479,7 +491,8 @@ sub renderGrid()
                 cSlot.iconUri = ""
                 pSlot.titleText = itemTitle
                 pSlot.iconUri = itemIcon
-                pSlot.metaText = SafeToString(it.groupTitle, itemSub)
+                pSlot.metaText = SafeToString(it.year, SafeToString(it.releaseDate,""))
+                if it.progressRatio<>invalid then pSlot.progressRatio=it.progressRatio
                 pSlot.badgeText = baseBadge
                 if isFav then
                     pSlot.ratingText = "★"
@@ -493,13 +506,18 @@ sub renderGrid()
                 cSlot.titleText = itemTitle
                 cSlot.iconUri = itemIcon
                 cSlot.subtitleText = itemSub
-                if m.currentSectionKey = "live" then cSlot.subtitleText = ""
+                if m.currentSectionKey = "live" then
+                    cSlot.subtitleText = ""
+                    number=(m.itemPage*SectionPageSize()+i+1).ToStr()
+                    if Len(number)<3 then number=Right("000"+number,3)
+                    cSlot.itemNumber=number
+                end if
                 if isFav then
                     cSlot.badgeText = "★ " + baseBadge
                     cSlot.accentColor = "0x00E676FF"
                 else
                     cSlot.badgeText = baseBadge
-                    cSlot.accentColor = "0x3EA6FFFF"
+                    cSlot.accentColor = "0xEB040BFF"
                 end if
             end if
         else
@@ -516,6 +534,7 @@ sub renderGrid()
             m.detailBodyLabel.text = "Aguarde alguns instantes enquanto os canais, filmes e séries são organizados."
         else if m.currentSectionKey = "favorites" then
             m.detailTitleLabel.text = "Nenhum favorito salvo nesta categoria"
+            if m.top.figmaEnabled=true then m.detailTitleLabel.text="Sua lista está vazia."
             m.detailBodyLabel.text = "Para favoritar qualquer canal, filme ou série, destaque o item e pressione [*] no controle remoto Roku."
         else if m.catalogError <> "" then
             m.detailTitleLabel.text = "Falha ao carregar lista"
@@ -525,6 +544,7 @@ sub renderGrid()
             m.detailBodyLabel.text = "Selecione outra categoria à esquerda ou configure/atualize sua lista em Configurações."
         end if
     end if
+    if m.top.figmaEnabled=true then print "[JESSFLIX_LOG][UI_GRID_PUBLISHED] section="+m.currentSectionKey+" count="+m.visibleItems.Count().ToStr()
     PerfEnd("PERF_PAGE_RENDER", timer)
 end sub
 
@@ -616,34 +636,35 @@ sub applyCategoryFilter(catObj as object)
 end sub
 
 sub updateVisualFocus()
+    if m.top.figmaEnabled=true then m.top.findNode("btnSearch").isFocused=(m.focusZone="top" and m.topPillIndex=1 and m.top.sidebarFocused<>true)
     if m.focusZone = "top" and m.topPillIndex = 0 then
-        m.backPillBorder.color = "0x00E5FFFF"
+        m.backPillBorder.color = "0xEB040BFF"
         m.backPillBg.color = "0x18314CFF"
         m.backPillLabel.color = "0xFFFFFFFF"
     else
-        m.backPillBorder.color = "0x171D27FF"
-        m.backPillBg.color = "0x10151EFF"
-        m.backPillLabel.color = "0xF5F8FCFF"
+        m.backPillBorder.color = "0x121214FF"
+        m.backPillBg.color = "0x121214FF"
+        m.backPillLabel.color = "0xF7F7FAFF"
     end if
 
     if m.focusZone = "top" and m.topPillIndex = 1 then
-        m.searchPillBorder.color = "0x00E5FFFF"
+        m.searchPillBorder.color = "0xEB040BFF"
         m.searchPillBg.color = "0x18314CFF"
         m.searchPillLabel.color = "0xFFFFFFFF"
     else
-        m.searchPillBorder.color = "0x171D27FF"
-        m.searchPillBg.color = "0x10151EFF"
-        m.searchPillLabel.color = "0x00E5FFFF"
+        m.searchPillBorder.color = "0x121214FF"
+        m.searchPillBg.color = "0x121214FF"
+        m.searchPillLabel.color = "0xEB040BFF"
     end if
 
-    for i = 0 to 7
+    for i = 0 to m.catSlots.Count()-1
         slotIdx = m.catOffset + i
-        m.catSlots[i].isFocused = (m.focusZone = "sidebar" and m.catIndex = slotIdx)
+        m.catSlots[i].isFocused = (m.focusZone = "sidebar" and m.catIndex = slotIdx and m.top.sidebarFocused<>true)
     end for
 
     activeGridIndex = (m.gridRow * m.gridColsCount) + m.gridCol
     for i = 0 to 7
-        isFoc = (m.focusZone = "grid" and activeGridIndex = i and i < m.visibleItems.Count())
+        isFoc = (m.focusZone = "grid" and activeGridIndex = i and i < m.visibleItems.Count() and m.top.sidebarFocused<>true)
         m.posterSlots[i].isFocused = (m.usePosterGrid and isFoc)
         m.itemSlots[i].isFocused = ((not m.usePosterGrid) and isFoc)
 
@@ -671,6 +692,7 @@ end sub
 function onKeyEvent(key as string, press as boolean) as boolean
     if not press then return false
     LogNavKey("section", key)
+    if UiSectionKey(key) then return true
 
     if key = "back" then
         m.top.navigateBack = true
@@ -725,8 +747,8 @@ function onKeyEvent(key as string, press as boolean) as boolean
         else if key = "down" then
             if m.catIndex + 1 < totalCats then
                 m.catIndex = m.catIndex + 1
-                if m.catIndex >= m.catOffset + 8 then
-                    m.catOffset = m.catIndex - 7
+                if m.catIndex >= m.catOffset + SectionCategoryCapacity() then
+                    m.catOffset = m.catIndex - SectionCategoryCapacity()+1
                     renderSidebar()
                 end if
                 updateVisualFocus()
@@ -754,7 +776,7 @@ function onKeyEvent(key as string, press as boolean) as boolean
         visCount = m.visibleItems.Count()
         totalItems = m.filteredItems.Count()
         if m.paged = true then totalItems = m.totalItems
-        pageSize = m.gridColsCount * m.gridRowsCount
+        pageSize = SectionPageSize()
         totalPages = Int((totalItems + pageSize - 1) / pageSize)
         if totalPages < 1 then totalPages = 1
 
@@ -872,6 +894,14 @@ sub suspendPreview()
 end sub
 
 sub onSectionVisibilityChanged()
+    if m.top.visible=false then
+        for each card in m.posterSlots
+            card.iconUri=""
+        end for
+        for each card in m.itemSlots
+            card.iconUri=""
+        end for
+    end if
     if not m.top.visible then suspendPreview()
 end sub
 
@@ -879,6 +909,7 @@ sub scheduleLiveSelection(item as object)
     nextId = SafeToString(item.id, "")
     if nextId = m.top.focusedLiveId then return
     m.liveFocusedItem = item
+    if m.top.figmaEnabled=true then m.top.findNode("liveChannelName").text=SafeToString(item.title,"")
     LogFocusChanged("live", nextId)
     m.top.focusedLiveId = nextId
     m.liveEpgEntries = []
@@ -920,6 +951,7 @@ sub onEpgDataChanged()
 end sub
 
 sub renderLiveEpg()
+    UiEpgRows()
     display = EpgPresentation(m.liveEpgEntries, CreateObject("roDateTime").AsSeconds())
     m.top.findNode("epgCurrentLabel").text = display.currentTitle
     m.top.findNode("epgTimeLabel").text = display.timeText
@@ -1008,7 +1040,7 @@ sub requestCurrentPage()
     m.top.pageRequest = {
         requestId: m.pageRequestId, allowGlobal: m.allowGlobal = true, kind: m.currentSectionKey,
         categoryId: SafeToString(m.activeFilterCatObj.id, "all"),
-        page: m.itemPage, pageSize: m.gridColsCount * m.gridRowsCount
+        page: m.itemPage, pageSize: SectionPageSize()
     }
     m.allowGlobal = false
     CategoryTrace("CATEGORY_PAGE_REQUEST", m.currentSectionKey, SafeToString(m.activeFilterCatObj.id, "all"), -1, m.pageRequestId)

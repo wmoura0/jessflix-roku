@@ -1,0 +1,27 @@
+{
+  "fileKey": "T2cE0F7TMquPKyqf5mZKPh",
+  "sourceFrame": {"width": 1920, "height": 1080},
+  "rokuLogicalTarget": {"width": 1280, "height": 720, "scale": 0.6666667},
+  "fontFamily": "Inter",
+  "fontStyles": ["Regular", "Medium", "Semi Bold", "Bold"],
+  "palette": {
+    "background": "#030303",
+    "primaryText": "#F7F7FA",
+    "accentRed": "#EB040B",
+    "secondaryText": "#9E9EA8",
+    "surface": "#121214",
+    "surfaceAlt": "#29292E",
+    "wineDark": "#1F0004"
+  },
+  "frames": [
+    {"name":"Home","nodeId":"2:2","sidebar":[0,0,330,1080],"hero":[330,0,1590,505],"continueCards":{"size":[340,160],"y":575,"x":[365,735,1105,1475]},"movieCards":{"size":[275,150],"y":805,"x":[365,665,965,1265,1565]}},
+    {"name":"TV ao vivo","nodeId":"2:78","categories":[355,155,300,850],"channels":[675,155,420,850],"previewEpg":[1120,155,765,850]},
+    {"name":"Filmes","nodeId":"2:193","pill":{"y":150,"h":48,"w":145,"x":[380,545,710,875,1040,1205,1370]},"poster":{"w":210,"h":310,"x":[380,625,870,1115,1360,1605],"y":[230,590]}},
+    {"name":"Séries","nodeId":"2:282","pill":{"y":150,"h":48,"w":170,"x":[380,570,760,950,1140]},"poster":{"w":210,"h":310,"x":[380,625,870,1115,1360,1605],"y":[230,590]}},
+    {"name":"Minha Lista","nodeId":"2:367","pill":{"y":150,"h":48,"w":160,"x":[380,560,740]},"poster":{"w":245,"h":325,"x":[380,665,950,1235,1520],"y":[235,605]}},
+    {"name":"Buscar","nodeId":"2:460","searchField":[380,160,1450,70],"popularPill":{"y":325,"w":170,"h":48,"x":[380,570,760,950,1140,1330,1520]},"suggestionCard":{"y":495,"w":265,"h":165,"x":[380,670,960,1250,1540]}},
+    {"name":"Configurações","nodeId":"2:521","settingsPanel":[380,160,1100,760],"exitButton":[1510,820,320,72],"rowsY":[28,160,292,424,556]}
+  ],
+  "staticRasterAssetsInFigma": [],
+  "assetPolicy": "Posters, backdrops, channel logos and media artwork are runtime data, not static Figma assets."
+}

@@ -80,9 +80,9 @@ sub main()
  for i=1 to 20
   markCatalogDirty(false)
  end for
+ check(m.catalogTask.request.diskDirect=true,"disk PAGE dispatches before any maintenance rebuild")
  tickWorker()
- check(m.catalogTask.request.mode="page","after one necessary rebuild PAGE overtakes dirty maintenance")
- tickWorker()
+ check(m.catalogTask.request.mode="build","disk PAGE completes before dirty maintenance")
  check(m.visibleItems.Count()>0 and m.totalItems=451,"50000 VOD server: selected 451-item disk category publishes posters")
  drain()
  openSection("series","2")
@@ -95,10 +95,9 @@ sub main()
  requestCurrentPage():onSectionPageRequest()
  m.store.revision=-1
  tickWorker()
- check(m.catalogStaleRetries=1,"stale retry budget counts only real store mismatches")
- check(m.catalogTask.request.mode="build","store mismatch schedules rebuild/retry without category error")
+ check(SafeToInt(m.catalogStaleRetries,0)=0,"disk PAGE never consumes stale retry budget for volatile index")
  drain()
- check(m.visibleItems.Count()>0,"stale retry preserves selected series publication")
+ check(m.visibleItems.Count()>0,"invalid index revision cannot prevent selected disk series publication")
  ' A manifest still exists but its page vanished. Auto reload once, then real failure if still missing.
  m.files.Delete("series-2")
  requestCurrentPage():onSectionPageRequest()
@@ -113,8 +112,10 @@ end sub
 BUDGET='''
 sub main()
  setup():m.liveStreams=[]
+ ' Legacy in-memory/M3U index still has a bounded stale retry protocol.
+ m.activeSourceMode="m3u"
+ m.vodStreams=[{id:"1",title:"Fixture",categoryId:"1",itemType:"movie"}]
  openSection("movies")
- deliver("movies","1",1)
  drain()
  m.top=m.sectionScreen
  requestCurrentPage():onSectionPageRequest()

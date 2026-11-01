@@ -33,7 +33,7 @@
         <Group id="loginFocusCatcher" focusable="true" />
 
         <!-- Fundo escuro oficial JessFlix (#070F18) -->
-        <Rectangle width="1920" height="1080" color="0x080A0FFF" />
+        <Rectangle width="1920" height="1080" color="0x030304FF" />
 
         <!-- Cabeçalho de Identidade Visual -->
         <Group translation="[72, 24]">
@@ -47,7 +47,7 @@
                 width="1150"
                 height="34"
                 font="font:MediumBoldSystemFont"
-                color="0xF5F8FCFF"
+                color="0xF7F7FAFF"
                 text="Gerenciar Fonte da Lista — JessFlix" />
             <Label
                 id="lanHintLabel"
@@ -55,13 +55,13 @@
                 width="1700"
                 height="24"
                 font="font:SmallestSystemFont"
-                color="0xA0A9B7FF"
+                color="0x9E9EA8FF"
                 text="Configure URL M3U ou conta Xtream. A fonte anterior é preservada caso uma nova URL falhe na validação." />
         </Group>
 
         <!-- Barra Global de Status / Validação / Erro (Y=96) -->
         <Group translation="[72, 96]">
-            <Rectangle id="statusBoxBorder" width="1776" height="62" color="0x171D27FF" />
+            <Rectangle id="statusBoxBorder" width="1776" height="62" color="0x121214FF" />
             <Rectangle id="statusBoxBg" translation="[2, 2]" width="1772" height="58" color="0x0C1726FF" />
             <Label
                 id="statusLabel"
@@ -71,13 +71,13 @@
                 wrap="true"
                 vertAlign="center"
                 font="font:SmallestBoldSystemFont"
-                color="0x00E5FFFF"
+                color="0xEB040BFF"
                 text="Informe sua URL M3U à esquerda ou Servidor/Usuário/Senha à direita (mesma fonte do Fire TV)." />
         </Group>
 
         <!-- PAINEL ESQUERDO: LISTA M3U / M3U8 DIRETA (X=72, Y=174, W=872, H=846) -->
         <Group translation="[72, 174]">
-            <Rectangle width="872" height="846" color="0x171D27FF" />
+            <Rectangle width="872" height="846" color="0x121214FF" />
             <Rectangle translation="[2, 2]" width="868" height="842" color="0x111E2FFF" />
 
             <Label
@@ -85,7 +85,7 @@
                 width="800"
                 height="36"
                 font="font:MediumBoldSystemFont"
-                color="0x00E5FFFF"
+                color="0xEB040BFF"
                 text="Opção A — Lista M3U / M3U8 por URL" />
 
             <Label
@@ -94,7 +94,7 @@
                 height="44"
                 wrap="true"
                 font="font:SmallestSystemFont"
-                color="0xA0A9B7FF"
+                color="0x9E9EA8FF"
                 text="Carrega automaticamente TV ao vivo, Filmes, Séries (Temporadas/Episódios) e logotipos." />
 
             <!-- Item 0: Nome da Lista -->
@@ -103,7 +103,7 @@
                 width="800"
                 height="24"
                 font="font:SmallestBoldSystemFont"
-                color="0xA0A9B7FF"
+                color="0x9E9EA8FF"
                 text="1. NOME DA LISTA (Pressione OK para editar)" />
             <FocusableCard
                 id="fieldM3uName"
@@ -120,7 +120,7 @@
                 width="800"
                 height="24"
                 font="font:SmallestBoldSystemFont"
-                color="0x00E5FFFF"
+                color="0xEB040BFF"
                 text="2. URL DA LISTA M3U / M3U8 (Pressione OK para digitar)" />
             <FocusableCard
                 id="fieldM3uUrl"
@@ -130,7 +130,7 @@
                 titleText="(Pressione OK para digitar a URL http://... da sua lista)"
                 subtitleText="Aceita links .m3u, .m3u8 e get.php?username=...&amp;type=m3u_plus"
                 badgeText="URL M3U"
-                accentColor="0x00E5FFFF" />
+                accentColor="0xEB040BFF" />
 
             <!-- Item 2: Validar e Carregar Lista M3U -->
             <FocusableCard
@@ -141,10 +141,10 @@
                 titleText="▶ Validar e Carregar Lista M3U"
                 subtitleText="Valida a lista antes de substituir a configuração salva"
                 badgeText="ATIVAR"
-                accentColor="0x00E5FFFF" />
+                accentColor="0xEB040BFF" />
 
             <!-- Divisor -->
-            <Rectangle translation="[36, 552]" width="800" height="2" color="0x171D27FF" />
+            <Rectangle translation="[36, 552]" width="800" height="2" color="0x121214FF" />
 
             <!-- Item 3: Remover Fonte Salva -->
             <FocusableCard
@@ -170,7 +170,7 @@
 
         <!-- PAINEL DIREITO: SERVIDOR XTREAM / CONVERSÃO M3U GET.PHP (X=976, Y=174, W=872, H=846) -->
         <Group translation="[976, 174]">
-            <Rectangle width="872" height="846" color="0x171D27FF" />
+            <Rectangle width="872" height="846" color="0x121214FF" />
             <Rectangle translation="[2, 2]" width="868" height="842" color="0x111E2FFF" />
 
             <Label
@@ -178,7 +178,7 @@
                 width="800"
                 height="36"
                 font="font:MediumBoldSystemFont"
-                color="0x3EA6FFFF"
+                color="0xEB040BFF"
                 text="Opção B — Mesma Conta do Fire TV (Servidor + Login)" />
 
             <Label
@@ -187,7 +187,7 @@
                 height="44"
                 wrap="true"
                 font="font:SmallestSystemFont"
-                color="0xA0A9B7FF"
+                color="0x9E9EA8FF"
                 text="Informe Servidor/DNS, Usuário e Senha para conectar via API Xtream ou gerar a lista M3U (get.php)." />
 
             <!-- Item 5: Servidor -->
@@ -196,7 +196,7 @@
                 width="800"
                 height="24"
                 font="font:SmallestBoldSystemFont"
-                color="0xA0A9B7FF"
+                color="0x9E9EA8FF"
                 text="1. SERVIDOR / DNS (ex: http://servidor.dominio)" />
             <FocusableCard
                 id="fieldServer"
@@ -213,7 +213,7 @@
                 width="800"
                 height="24"
                 font="font:SmallestBoldSystemFont"
-                color="0xA0A9B7FF"
+                color="0x9E9EA8FF"
                 text="2. USUÁRIO" />
             <FocusableCard
                 id="fieldUser"
@@ -230,7 +230,7 @@
                 width="800"
                 height="24"
                 font="font:SmallestBoldSystemFont"
-                color="0xA0A9B7FF"
+                color="0x9E9EA8FF"
                 text="3. SENHA (Oculta e protegida)" />
             <FocusableCard
                 id="fieldPass"
@@ -260,7 +260,7 @@
                 titleText="▶ Conectar via API Xtream (Padrão Fire TV)"
                 subtitleText="Autentica em player_api.php e sincroniza Canais, Filmes e Séries"
                 badgeText="XTREAM"
-                accentColor="0x3EA6FFFF" />
+                accentColor="0xEB040BFF" />
 
             <!-- Item 10: Gerar e Carregar como Lista M3U (get.php) -->
             <FocusableCard
@@ -271,7 +271,7 @@
                 titleText="▶ Carregar como Lista M3U Completa (get.php)"
                 subtitleText="Monta a URL M3U oficial do servidor e baixa a lista completa"
                 badgeText="M3U GET"
-                accentColor="0x00E5FFFF" />
+                accentColor="0xEB040BFF" />
         </Group>
 
         <!-- OVERLAY MODAL DE TECLADO ON-SCREEN DINÂMICO -->
@@ -281,7 +281,7 @@
             <Group id="kbButtonsFocusCatcher" focusable="true" />
 
             <Group translation="[240, 96]">
-                <Rectangle width="1440" height="868" color="0x00E5FFFF" />
+                <Rectangle width="1440" height="868" color="0xEB040BFF" />
                 <Rectangle translation="[3, 3]" width="1434" height="862" color="0x0E1B2BFF" />
 
                 <Label
@@ -290,7 +290,7 @@
                     width="1344"
                     height="40"
                     font="font:MediumBoldSystemFont"
-                    color="0x00E5FFFF"
+                    color="0xEB040BFF"
                     text="Editar Campo" />
 
                 <Label
@@ -298,7 +298,7 @@
                     width="1344"
                     height="28"
                     font="font:SmallestSystemFont"
-                    color="0xA0A9B7FF"
+                    color="0x9E9EA8FF"
                     text="Digite no teclado Roku. Desça com [Baixo] até 'Confirmar' (ou pressione [Play/Pause]). [Voltar] cancela sem apagar." />
 
                 <!-- Ponto de montagem dinâmico: <Keyboard> é criado ao abrir e destruído ao fechar -->

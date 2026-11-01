@@ -27,6 +27,10 @@ sub init()
 
     refreshDiagnosticPanel()
     updateVisualFocus()
+    if m.top.figmaEnabled=true then
+        m.figmaGroup=0
+        UiSettingsMain()
+    end if
 end sub
 
 sub onTopFocusChanged()
@@ -34,6 +38,11 @@ sub onTopFocusChanged()
 end sub
 
 sub restoreFocus()
+    if m.top.figmaEnabled=true and m.inFigmaDetails<>true then
+        UiSettingsMain()
+        m.settingsFocusCatcher.setFocus(true)
+        return
+    end if
     updateVisualFocus()
     focusSelectedOption()
 end sub
@@ -134,7 +143,7 @@ sub refreshDiagnosticPanel()
     end if
 
     lines = [
-        "• Aplicativo: JessFlix Roku TV v1.5.5 (SceneGraph FHD 1920x1080)",
+        "• Aplicativo: JessFlix Roku TV v1.6.0 (SceneGraph FHD 1920x1080)",
         "• Dispositivo Roku: " + modelName + " (Roku OS " + osVer + ")  •  Rede LAN: " + localIp,
         "• Fonte Ativa: " + sourceLabel,
         "• Endereço Sanitizado: " + srvSanitized,
@@ -200,6 +209,9 @@ end sub
 
 function onKeyEvent(key as string, press as boolean) as boolean
     if not press then return false
+    if m.top.figmaEnabled=true then
+        if UiSettingsKey(key) then return true
+    end if
 
     if key = "back" then
         m.top.navigateBack = true

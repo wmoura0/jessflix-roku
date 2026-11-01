@@ -475,7 +475,7 @@ sub main()
     onPlaybackRequestChanged()
     content = m.rokuVideo.content
     onPreviewModeChanged()
-    check(m.rokuVideo.width = 720, "preview uses small existing Video")
+    check(m.rokuVideo.width = 765, "preview uses small existing Video")
     m.top.previewMode = false
     m.rokuVideo.control = "unchanged"
     onPreviewModeChanged()

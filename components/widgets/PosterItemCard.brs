@@ -26,7 +26,7 @@ sub onCoverLoadStatus()
     st = m.coverPoster.loadStatus
     if st = "failed" then
         m.coverPoster.visible = false
-        m.placeholderGlyph.visible = true
+        m.placeholderGlyph.visible = (m.top.figmaStyle="")
     else if st = "ready" then
         m.coverPoster.visible = true
         m.placeholderGlyph.visible = false
@@ -39,6 +39,8 @@ sub onCardChanged()
     if w <= 0 then w = 276
     if h <= 0 then h = 390
 
+    m.coverPoster.loadWidth=Int(w)
+    m.coverPoster.loadHeight=Int(h)
     m.bgRect.width = w
     m.bgRect.height = h
 
@@ -131,12 +133,13 @@ sub onFocusChanged()
     if m.top.isFocused then
         m.focusFrame.visible = true
         m.titleLabel.color = "0xFFFFFFFF"
-        m.metaLabel.color = "0x00E5FFFF"
-        m.badgeLabel.color = "0x00E5FFFF"
+        m.metaLabel.color = "0xEB040BFF"
+        m.badgeLabel.color = "0xEB040BFF"
     else
         m.focusFrame.visible = false
-        m.titleLabel.color = "0xF5F8FCFF"
-        m.metaLabel.color = "0xA0A9B7FF"
-        m.badgeLabel.color = "0xA0A9B7FF"
+        m.titleLabel.color = "0xF7F7FAFF"
+        m.metaLabel.color = "0x9E9EA8FF"
+        m.badgeLabel.color = "0x9E9EA8FF"
     end if
+    if m.top.figmaStyle <> "" then UiPosterLayout()
 end sub

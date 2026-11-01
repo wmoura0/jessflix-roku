@@ -1,219 +1,83 @@
-<?xml version="1.0" encoding="utf-8" ?>
-<!-- ==========================================================================
-     HomeScreen.xml — Tela Inicial Cinematográfica do JessFlix Roku
-     - Billboard Hero Panorâmico no topo estilo Netflix/Prime Video
-     - Trilhos horizontais proporcionais com pôsteres 2:3 sem caixas pesadas
-     - Menu superior unificado no HeaderBar
-     ========================================================================== -->
+<?xml version='1.0' encoding='utf-8'?>
 <component name="HomeScreen" extends="Group">
-    <interface>
-        <field id="homeModel" type="assocarray" onChange="onHomeModelChanged" />
-        <function name="restoreFocus" />
-        <field id="selectedAction" type="assocarray" alwaysNotify="true" />
-        <field id="favoriteAction" type="assocarray" alwaysNotify="true" />
-        <field id="accountInfo" type="assocarray" onChange="updateHeaderCounters" />
-        <field id="continueWatchingItems" type="array" />
-        <field id="favoriteItems" type="array" />
-        <field id="recentMovies" type="array" />
-        <field id="recentSeries" type="array" />
-        <field id="liveHighlights" type="array" />
-        <field id="recentItems" type="array" />
-    </interface>
-
-    <script type="text/brightscript" uri="pkg:/source/utils/AppTheme.brs" />
-    <script type="text/brightscript" uri="pkg:/source/utils/UrlSanitizer.brs" />
-    <script type="text/brightscript" uri="pkg:/source/models/CatalogModels.brs" />
-    <script type="text/brightscript" uri="pkg:/source/utils/PerfDiagnostics.brs" />
-    <script type="text/brightscript" uri="pkg:/components/screens/HomeScreen.brs" />
-
-    <children>
-        <Group id="homeFocusCatcher" focusable="true" />
-
-        <!-- Fundo contínuo escuro e elegante (#070F18) -->
-        <Rectangle width="1920" height="1080" color="0x080A0FFF" />
-
-        <!-- Cabeçalho Superior Fixo Integrado -->
-        <HeaderBar id="headerBar" translation="[0, 0]" />
-
-        <!-- Janela de Conteúdo com Rolagem Vertical Suave -->
-        <Group id="viewportContainer" translation="[0, 96]" clippingRect="[-12, 0, 1944, 984]">
-            <Group id="contentScrollGroup" translation="[0, 0]">
-
-                <!-- HERO BILLBOARD CINEMATOGRÁFICO (Top: 0..420) -->
-                <Group id="heroBillboardGroup" translation="[0, 0]">
-                    <!-- Backdrop / Imagem de fundo panorâmica do conteúdo em destaque -->
-                    <Poster
-                        id="heroBackdropPoster"
-                        translation="[720, 0]"
-                        width="1200"
-                        height="440"
-                        loadDisplayMode="scaleToZoom" />
-
-                    <!-- Vignette Horizontal (esquerda opaca para legibilidade dos textos) -->
-                    <Poster
-                        id="heroVignetteLeft"
-                        uri="pkg:/images/vignette_hero_left.png"
-                        translation="[640, 0]"
-                        width="1280"
-                        height="440"
-                        loadDisplayMode="scaleToFit" />
-
-                    <!-- Vignette Vertical (fusão inferior suave com os trilhos) -->
-                    <Poster
-                        id="heroVignetteBottom"
-                        uri="pkg:/images/vignette_bottom.png"
-                        translation="[0, 180]"
-                        width="1920"
-                        height="260"
-                        loadDisplayMode="scaleToFit" />
-
-                    <!-- Coluna de Metadados do Hero à esquerda -->
-                    <Group translation="[72, 40]">
-                        <Rectangle id="heroBadgeBg" translation="[0, 0]" width="112" height="28" color="0x00E5FF22">
-                            <Label
-                                id="heroBadgeLabel"
-                                width="112"
-                                height="28"
-                                horizAlign="center"
-                                vertAlign="center"
-                                font="font:SmallestBoldSystemFont"
-                                color="0x00E5FFFF"
-                                text="DESTAQUE" />
-                        </Rectangle>
-
-                        <Label
-                            id="heroTitleLabel"
-                            translation="[0, 42]"
-                            width="760"
-                            height="56"
-                            font="font:LargeBoldSystemFont"
-                            color="0xFFFFFFFF"
-                            text="Bem-vindo ao JessFlix" />
-
-                        <Label
-                            id="heroMetaLabel"
-                            translation="[0, 104]"
-                            width="760"
-                            height="28"
-                            font="font:SmallSystemFont"
-                            color="0xA0A9B7FF"
-                            text="Sua TV ao vivo, Filmes e Séries em um só lugar" />
-
-                        <Label
-                            id="heroPlotLabel"
-                            translation="[0, 138]"
-                            width="720"
-                            height="76"
-                            wrap="true"
-                            font="font:SmallSystemFont"
-                            color="0xBACBD8FF"
-                            text="Navegue pelas categorias abaixo ou use o menu superior para acessar todo o seu catálogo com reprodução instantânea." />
-
-                        <!-- Botão de Ação Primária do Hero (Assistir / Abrir) -->
-
-
-                        <!-- Botão Secundário do Hero (Minha Lista / Detalhes) -->
-
-                    </Group>
-                </Group>
-
-                <!-- TRILHO DINÂMICO 1: CONTINUAR ASSISTINDO (Cards 16:9) -->
-                <Group id="cwRowGroup" translation="[72, 330]" visible="false">
-                    <Label
-                        translation="[0, 0]"
-                        width="900"
-                        height="32"
-                        font="font:SmallBoldSystemFont"
-                        color="0xF5F8FCFF"
-                        text="Continuar assistindo" />
-                    <Label
-                        id="cwCountLabel"
-                        translation="[1276, 4]"
-                        width="500"
-                        height="24"
-                        horizAlign="right"
-                        font="font:SmallestSystemFont"
-                        color="0xA0A9B7FF"
-                        text="" />
-                    <FocusableCard id="cwCard0" translation="[0, 42]" cardWidth="426" cardHeight="150" visible="false" />
-                    <FocusableCard id="cwCard1" translation="[450, 42]" cardWidth="426" cardHeight="150" visible="false" />
-                    <FocusableCard id="cwCard2" translation="[900, 42]" cardWidth="426" cardHeight="150" visible="false" />
-                    <FocusableCard id="cwCard3" translation="[1350, 42]" cardWidth="426" cardHeight="150" visible="false" />
-                </Group>
-
-                <!-- TRILHO DINÂMICO 2: MEUS FAVORITOS -->
-
-
-                <!-- TRILHO DINÂMICO 3: FILMES RECENTES (Pôsteres 2:3) -->
-                <Group id="moviesRowGroup" translation="[72, 330]" visible="false">
-                    <Label
-                        id="moviesRowTitleLabel"
-                        translation="[0, 0]"
-                        width="1200"
-                        height="32"
-                        font="font:SmallBoldSystemFont"
-                        color="0xF5F8FCFF"
-                        text="Filmes — Lançamentos" />
-                    <PosterItemCard id="movCard0" translation="[0, 42]" cardWidth="276" cardHeight="390" visible="false" />
-                    <PosterItemCard id="movCard1" translation="[300, 42]" cardWidth="276" cardHeight="390" visible="false" />
-                    <PosterItemCard id="movCard2" translation="[600, 42]" cardWidth="276" cardHeight="390" visible="false" />
-                    <PosterItemCard id="movCard3" translation="[900, 42]" cardWidth="276" cardHeight="390" visible="false" />
-                    <PosterItemCard id="movCard4" translation="[1200, 42]" cardWidth="276" cardHeight="390" visible="false" />
-                    <PosterItemCard id="movCard5" translation="[1500, 42]" cardWidth="276" cardHeight="390" visible="false" />
-                </Group>
-
-                <!-- TRILHO DINÂMICO 4: SÉRIES EM DESTAQUE (Pôsteres 2:3) -->
-                <Group id="seriesRowGroup" translation="[72, 330]" visible="false">
-                    <Label
-                        id="seriesRowTitleLabel"
-                        translation="[0, 0]"
-                        width="1200"
-                        height="32"
-                        font="font:SmallBoldSystemFont"
-                        color="0xF5F8FCFF"
-                        text="Séries — Lançamentos" />
-                    <PosterItemCard id="serCard0" translation="[0, 42]" cardWidth="276" cardHeight="390" visible="false" />
-                    <PosterItemCard id="serCard1" translation="[300, 42]" cardWidth="276" cardHeight="390" visible="false" />
-                    <PosterItemCard id="serCard2" translation="[600, 42]" cardWidth="276" cardHeight="390" visible="false" />
-                    <PosterItemCard id="serCard3" translation="[900, 42]" cardWidth="276" cardHeight="390" visible="false" />
-                    <PosterItemCard id="serCard4" translation="[1200, 42]" cardWidth="276" cardHeight="390" visible="false" />
-                    <PosterItemCard id="serCard5" translation="[1500, 42]" cardWidth="276" cardHeight="390" visible="false" />
-                </Group>
-
-                <!-- TRILHO DINÂMICO 5: CANAIS AO VIVO EM DESTAQUE -->
-
-
-                <!-- PAINEL ELEGANTE DE STATUS / RECONEXÃO (Apenas quando não há itens carregados) -->
-                <Group id="stateBannerGroup" translation="[72, 330]" visible="false">
-                    <Label
-                        id="stateBannerHeader"
-                        translation="[0, 0]"
-                        width="1600"
-                        height="32"
-                        font="font:SmallBoldSystemFont"
-                        color="0xF5F8FCFF"
-                        text="Status da Lista" />
-                    <FocusableCard
-                        id="stateCard0"
-                        translation="[0, 42]"
-                        cardWidth="876"
-                        cardHeight="130"
-                        glyphText="↻"
-                        titleText="Carregando..."
-                        subtitleText=""
-                        badgeText="CONEXÃO" />
-                    <FocusableCard
-                        id="stateCard1"
-                        translation="[900, 42]"
-                        cardWidth="876"
-                        cardHeight="130"
-                        glyphText="⚙"
-                        titleText="Configurações &amp; Fonte"
-                        subtitleText="Verificar ou atualizar credenciais salvas"
-                        badgeText="AJUSTES" />
-                </Group>
-
-            </Group>
+  <interface>
+    <field id="homeModel" type="assocarray" onChange="onHomeModelChanged" />
+    <function name="restoreFocus" />
+    <field id="selectedAction" type="assocarray" alwaysNotify="true" />
+    <field id="favoriteAction" type="assocarray" alwaysNotify="true" />
+    <field id="accountInfo" type="assocarray" onChange="updateHeaderCounters" />
+    <field id="continueWatchingItems" type="array" />
+    <field id="favoriteItems" type="array" />
+    <field id="recentMovies" type="array" />
+    <field id="recentSeries" type="array" />
+    <field id="liveHighlights" type="array" />
+    <field id="recentItems" type="array" />
+    <field type="boolean" value="true" id="figmaEnabled" />
+    <field type="boolean" alwaysNotify="true" id="globalSidebarRequest" />
+    <field id="figmaView" type="string" value="home" />
+    <field id="sidebarFocused" type="boolean" value="false" onChange="onSidebarFocusChanged" />
+  </interface>
+  <script type="text/brightscript" uri="pkg:/source/utils/AppTheme.brs" />
+  <script type="text/brightscript" uri="pkg:/source/utils/UrlSanitizer.brs" />
+  <script type="text/brightscript" uri="pkg:/source/models/CatalogModels.brs" />
+  <script type="text/brightscript" uri="pkg:/source/utils/PerfDiagnostics.brs" />
+  <script type="text/brightscript" uri="pkg:/components/screens/HomeScreen.brs" />
+  <children>
+    <Rectangle translation="[0,0]" width="1920" height="1080" color="0x030304FF" />
+    <Group focusable="true" id="homeFocusCatcher" />
+    <HeaderBar visible="false" id="headerBar" />
+    <Group clippingRect="[330,0,1590,1080]" id="viewportContainer">
+      <Group id="contentScrollGroup">
+        <Group translation="[330,0]" id="heroBillboardGroup">
+          <Rectangle translation="[0,0]" width="1590" height="505" color="0x090503FF" />
+          <Rectangle translation="[820,0]" width="770" height="505" color="0x401405FF" />
+          <Poster translation="[820,0]" width="770" height="505" loadDisplayMode="scaleToZoom" id="heroBackdropPoster" />
+          <Poster translation="[0,0]" width="1590" height="505" visible="false" id="heroVignetteLeft" />
+          <Poster visible="false" id="heroVignetteBottom" />
+          <Label translation="[54,60]" width="260" height="22" text="JESSFLIX" color="0xEB040BFF" font="font:SmallSystemFont" id="heroBadgeLabel" />
+          <Label translation="[54,105]" width="700" height="68" text="JessFlix" color="0xF7F7FAFF" font="font:SmallSystemFont" id="heroTitleLabel" />
+          <Label translation="[54,184]" width="720" height="24" text="" color="0xF7F7FAFF" font="font:SmallSystemFont" id="heroMetaLabel" />
+          <Label translation="[54,230]" width="690" height="50" text="" color="0xF7F7FAFF" font="font:SmallSystemFont" id="heroPlotLabel" wrap="true" maxLines="2" />
+          <FocusableCard translation="[54,330]" cardWidth="230" cardHeight="62" figmaStyle="button" titleText="▶ Assistir agora" id="heroWatch" isPrimary="true" />
+          <FocusableCard translation="[304,330]" cardWidth="260" cardHeight="62" figmaStyle="button" titleText="ⓘ Mais informações" id="heroInfo" />
+          <Rectangle translation="[54,420]" width="22" height="7" color="0xEB040BFF" />
+          <Rectangle translation="[88,420]" width="22" height="7" color="0x29292EFF" />
+          <Rectangle translation="[122,420]" width="22" height="7" color="0x29292EFF" />
+          <Rectangle translation="[156,420]" width="22" height="7" color="0x29292EFF" />
         </Group>
-    </children>
+        <Group translation="[365,525]" visible="false" id="cwRowGroup">
+          <Label translation="[0,0]" width="1200" height="34" text="Continuar assistindo" color="0xF7F7FAFF" font="font:SmallSystemFont" id="cwTitle" />
+          <FocusableCard translation="[0,50]" cardWidth="340" cardHeight="160" figmaStyle="landscape" titleText="" id="cwCard0" />
+          <FocusableCard translation="[370,50]" cardWidth="340" cardHeight="160" figmaStyle="landscape" titleText="" id="cwCard1" />
+          <FocusableCard translation="[740,50]" cardWidth="340" cardHeight="160" figmaStyle="landscape" titleText="" id="cwCard2" />
+          <FocusableCard translation="[1110,50]" cardWidth="340" cardHeight="160" figmaStyle="landscape" titleText="" id="cwCard3" />
+          <Label translation="[1000,0]" width="450" height="30" text="" color="0xF7F7FAFF" font="font:SmallSystemFont" id="cwCountLabel" />
+        </Group>
+        <Group translation="[365,755]" visible="false" id="moviesRowGroup">
+          <Label translation="[0,0]" width="1200" height="34" text="Novos Filmes" color="0xF7F7FAFF" font="font:SmallSystemFont" id="moviesRowTitleLabel" />
+          <PosterItemCard translation="[0,50]" cardWidth="275" cardHeight="150" figmaStyle="landscape" titleText="" id="movCard0" />
+          <PosterItemCard translation="[300,50]" cardWidth="275" cardHeight="150" figmaStyle="landscape" titleText="" id="movCard1" />
+          <PosterItemCard translation="[600,50]" cardWidth="275" cardHeight="150" figmaStyle="landscape" titleText="" id="movCard2" />
+          <PosterItemCard translation="[900,50]" cardWidth="275" cardHeight="150" figmaStyle="landscape" titleText="" id="movCard3" />
+          <PosterItemCard translation="[1200,50]" cardWidth="275" cardHeight="150" figmaStyle="landscape" titleText="" id="movCard4" />
+          <PosterItemCard translation="[1500,50]" cardWidth="275" cardHeight="150" figmaStyle="landscape" titleText="" id="movCard5" />
+        </Group>
+        <Group translation="[365,985]" visible="false" id="seriesRowGroup">
+          <Label translation="[0,0]" width="1200" height="34" text="Séries em Destaque" color="0xF7F7FAFF" font="font:SmallSystemFont" id="seriesRowTitleLabel" />
+          <PosterItemCard translation="[0,50]" cardWidth="275" cardHeight="150" figmaStyle="landscape" titleText="" id="serCard0" />
+          <PosterItemCard translation="[300,50]" cardWidth="275" cardHeight="150" figmaStyle="landscape" titleText="" id="serCard1" />
+          <PosterItemCard translation="[600,50]" cardWidth="275" cardHeight="150" figmaStyle="landscape" titleText="" id="serCard2" />
+          <PosterItemCard translation="[900,50]" cardWidth="275" cardHeight="150" figmaStyle="landscape" titleText="" id="serCard3" />
+          <PosterItemCard translation="[1200,50]" cardWidth="275" cardHeight="150" figmaStyle="landscape" titleText="" id="serCard4" />
+          <PosterItemCard translation="[1500,50]" cardWidth="275" cardHeight="150" figmaStyle="landscape" titleText="" id="serCard5" />
+        </Group>
+        <Group translation="[365,525]" id="stateBannerGroup">
+          <Label translation="[0,0]" width="1400" height="50" text="" color="0xF7F7FAFF" font="font:SmallSystemFont" id="stateBannerHeader" />
+          <FocusableCard translation="[0,60]" cardWidth="500" cardHeight="90" figmaStyle="pill" titleText="" id="stateCard0" />
+          <FocusableCard translation="[530,60]" cardWidth="500" cardHeight="90" figmaStyle="pill" titleText="" id="stateCard1" />
+        </Group>
+      </Group>
+    </Group>
+  </children>
+  <script type="text/brightscript" uri="pkg:/source/utils/FigmaUI.brs" />
 </component>
