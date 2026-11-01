@@ -104,8 +104,13 @@ sub drain()
   m.catalogTask.state="DONE"
   onCatalogResponse()
  end for
- check(not m.catalogBusy and m.catalogQueue.Count()=0 and not m.catalogDirty,"worker queue settles without lost requests or rebuild loop")
+ check(not m.catalogBusy and m.catalogQueue.Count()=0 and (not m.catalogDirty or m.activeView<>"home"),"worker queue settles without lost requests or rebuild loop")
  if m.sectionScreen.pageResponse<>invalid then onPageResponse()
+end sub
+sub refreshFixtureHome()
+ origin=m.activeView
+ m.activeView="home":processCatalogQueue():drain()
+ m.activeView=origin
 end sub
 sub deliver(kind as string, category as string, count as integer, hit=false as boolean)
  prefix=kind+"-"+category
@@ -135,12 +140,13 @@ sub main()
  check(m.xtreamQueue.Count()=0,"Live never uses category downloads or disk paging")
  openSection("movies")
  drain()
- check(m.itemsHeaderLabel.text="Carregando categoria...","cache miss shows loading, never confirmed empty")
+ check(m.sectionScreen.lastMethod="showCategoryLoading" or m.itemsHeaderLabel.text="Carregando categoria...","cache miss shows loading without publishing an empty response")
  check(m.xtreamQueue.Count()=1 and m.xtreamQueue[0].catId="1","50000-server-VOD scenario requests only selected real category")
  deliver("movies","1",350)
  drain()
  check(m.visibleItems.Count()=4 and m.totalItems=350 and m.posterSlots[0].visible,"350-item movie category reaches pageResponse and poster card fields")
- check(m.catalogViews.recentMovies.Count()>0,"movie seed completion populates Home projection")
+ refreshFixtureHome()
+ check(m.catalogViews.recentMovies.Count()>0,"movie seed completion populates Home projection on return")
  before=m.catalogRevision
  deliver("movies","1",350,true)
  drain()
@@ -151,6 +157,7 @@ sub main()
  drain()
  check(m.visibleItems.Count()=4 and m.totalItems=21000 and m.visibleItems[0].itemType="series","21000 series paginate into series cards, not episodes")
  check(m.vodStreams.Count()=0 and m.seriesList.Count()=0 and m.maxRows<=64,"VOD/series pools stay empty with bounded disk read buffers")
+ refreshFixtureHome()
  previous=FormatJson(m.catalogViews.recentSeries)
  previousMovies=FormatJson(m.catalogViews.recentMovies)
  for cycle=1 to 100

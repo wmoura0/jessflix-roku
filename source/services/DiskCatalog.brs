@@ -15,6 +15,10 @@ function DiskCatalogDownload(url as string, path as string, timeoutMs as integer
         if not transfer.AsyncGetToFile(path) then return {isOk: false, httpCode: 0}
         redirect = ""
         while clock.TotalMilliseconds() < timeoutMs
+            if m.top.cancelRequested=true then
+                transfer.AsyncCancel()
+                return {isOk:false,httpCode:0,cancelled:true}
+            end if
             event = wait(250, port)
             stat = fs.Stat(path)
             if stat <> invalid then
@@ -69,7 +73,7 @@ function DiskCompactRow(raw as object, kind as string, secrets = invalid as dyna
             end if
         end for
     end if
-    return [id, SafeToString(raw.name, ""), SafeToString(raw.category_id, "0"), poster, SafeToString(raw.container_extension, ""), SafeToInt(raw.added, 0)]
+    return [id, SafeToString(raw.name, SafeToString(raw.title,"")), SafeToString(raw.category_id, "0"), poster, SafeToString(raw.container_extension, ""), SafeToInt(raw.added, 0)]
 end function
 
 function DiskHydrate(row as object, kind as string) as object
@@ -99,6 +103,20 @@ sub DiskFlush(state as object)
         print "[JESSFLIX_LOG][CATEGORY_STORAGE_FAILED]"
         state.failed = true
         return
+    end if
+    if state.policyContext<>invalid then
+        count=0
+        for each row in state.batch
+            if DiskRowAllowed(state.policyContext,row,state.kind,false) then
+                range=state.categoryRanges[row[2]]
+                if range=invalid then range={first:state.pages,last:state.pages,count:0}
+                range.last=state.pages:range.count=range.count+1
+                state.categoryRanges[row[2]]=range
+                if state.categoryId="all" or row[2]=state.categoryId then count=count+1
+            end if
+        end for
+        state.policyStats.pages.Push(count)
+        state.policyStats.total=state.policyStats.total+count
     end if
     state.pages = state.pages + 1
     state.batch = []
@@ -177,10 +195,27 @@ end sub
 function DiskBuildFile(path as string, prefix as string, kind as string, category as string, secrets = invalid as dynamic) as dynamic
     state = DiskParserState(prefix, kind, category)
     state.secrets = secrets
+    if m.top<>invalid then
+        policy=m.top.compactPolicy
+        if type(policy)="roAssociativeArray" then
+            if policy.kind=kind and policy.categoryId=category then
+                state.policyContext={hidden:policy.hidden,diskAdultMaps:{}}
+                state.policyContext.diskAdultMaps[kind]=policy.adult
+                state.policyStats={pages:[],total:0}
+                state.categoryRanges={}
+                state.rangePolicyKey=SafeToString(policy.rangeKey,"")
+                state.policyKey=policy.key
+            end if
+        end if
+    end if
     offset = 0
     fileSize = DiskFileSize(path)
     if fileSize < 0 then return invalid
     while offset < fileSize and not state.failed
+        if m.top<>invalid then
+            if m.top.cancelRequested=true then state.failed=true
+        end if
+        if state.failed then exit while
         length = fileSize - offset
         if length > 65536 then length = 65536
         bytes = DiskReadBytes(path, offset, length)
@@ -206,6 +241,12 @@ function DiskBuildFile(path as string, prefix as string, kind as string, categor
     if state.mismatch then print "[JESSFLIX_LOG][CATEGORY_FILTER_IGNORED] retained_on_disk_only=true"
     if state.count > 5000 then print "[JESSFLIX_LOG][CATEGORY_RESPONSE_OVERSIZED] compact_disk_fallback=true"
     manifest = {version: 153, kind: kind, categoryId: category, prefix: prefix, pages: state.pages, totalAvailable: state.count, bytes: state.bytes, filterIgnored: state.mismatch, residentCount: 0}
+    if state.policyStats<>invalid then
+        manifest.pageStats=state.policyStats
+        manifest.policyKey=state.policyKey
+        manifest.categoryRanges=state.categoryRanges
+        manifest.rangePolicyKey=state.rangePolicyKey
+    end if
     if not DiskWrite(prefix + "_manifest.json", FormatJson(manifest)) then
         DiskDelete(manifest)
         return invalid
@@ -311,7 +352,7 @@ function DiskQuery(store as object, request as object) as object
         if request.filterType="series" then kinds=["series"]
         if request.filterType="live" then kinds=[]
     end if
-    query = LCase(SafeToString(request.query, ""))
+    query = SearchNormalize(SafeToString(request.query, ""))
     cursor = request.searchCursor
     block = 0
     blocksRead = 0
@@ -329,6 +370,7 @@ function DiskQuery(store as object, request as object) as object
                 if readBlock then
                 rows = DiskReadJson(manifest.prefix + "_" + index.ToStr() + ".json")
                 if type(rows) <> "roArray" then
+                    result.missingKind=currentKind
                     result.cacheMiss = true
                     return result
                 end if
@@ -343,7 +385,7 @@ function DiskQuery(store as object, request as object) as object
                     if personal and category = "Filmes" and currentKind <> "movies" then matches = false
                     if personal and category = "Séries" and currentKind <> "series" then matches = false
                     if searching then
-                        matches = (query = "" or Instr(1, LCase(row[1]), query) > 0)
+                        matches = (query = "" or Instr(1, SearchNormalize(row[1]), query) > 0)
                         filter = SafeToString(request.filterType, "all")
                         if filter <> "all" and filter <> media then matches = false
                     end if
@@ -508,7 +550,7 @@ end function
 
 function DiskSearchPage(store as object, request as object) as object
     memory = []
-    query = LCase(SafeToString(request.query, ""))
+    query = SearchNormalize(SafeToString(request.query, ""))
     filter = SafeToString(request.filterType, "all")
     for each entry in store.search
         if filter = "all" or filter = entry.kind then
@@ -670,6 +712,11 @@ end function
 function DiskResolvePage(request as object) as object
     manifests = request.diskCatalogs
     if type(manifests) <> "roArray" then manifests = []
+    for each manifest in manifests
+        if manifest.pages<0 or (manifest.pages=0 and manifest.totalAvailable>0) then
+            return {items:[],totalCount:0,page:0,favoriteIds:{},cacheMiss:true}
+        end if
+    end for
     categories = request.categories
     if type(categories) <> "roArray" then categories = []
     hidden = request.hidden
@@ -694,12 +741,14 @@ function DiskResolvePage(request as object) as object
     CategoryTrace("DISK_PAGE_CONTEXT_READY", request.kind, request.categoryId, manifests.Count(), request.requestId)
     CategoryTrace("CATEGORY_PAGE_READ", request.kind, request.categoryId, -1, request.requestId)
     CategoryTrace("DISK_PAGE_READ", request.kind, request.categoryId, -1, request.requestId)
-    result = DiskNavigationPage(context, request)
+    result=invalid
+    if context.diskStats=invalid then result=DiskRangePage(context,request)
+    if result=invalid then result = DiskNavigationPage(context, request)
     size = SafeToInt(request.pageSize, 8)
     if size < 1 or size > 8 then size = 8
     last = Int((result.totalCount + size - 1) / size) - 1
     if last < 0 then last = 0
-    if result.cacheMiss <> true and SafeToInt(request.page, 0) > last then
+    if result.cacheMiss <> true and SafeToInt(request.page, 0) > last and SafeToInt(result.page,0)<>last then
         adjusted = {}
         for each field in request
             adjusted[field] = request[field]
@@ -711,6 +760,7 @@ function DiskResolvePage(request as object) as object
     if result.cacheMiss = true then
         CategoryTrace("CACHE_INVALID", request.kind, request.categoryId, -1, request.requestId)
     else
+        if manifests.Count()>0 then print "[JESSFLIX_LOG][CATEGORY_CACHE_VALID] kind="+request.kind
         CategoryTrace("DISK_PAGE_READY", request.kind, request.categoryId, result.items.Count(), request.requestId)
     end if
     return result
@@ -721,6 +771,7 @@ end function
 function DiskResolveLocal(request as object) as object
     searching = request.mode = "search"
     if searching then print "[JESSFLIX_LOG][SEARCH_DISK_RESOLVE_START]"
+    if searching then print "[JESSFLIX_LOG][SEARCH_SCAN_START]"
     manifests = request.diskCatalogs
     if type(manifests) <> "roArray" then manifests = []
     hidden = request.hidden
@@ -743,7 +794,7 @@ function DiskResolveLocal(request as object) as object
     page = SafeToInt(request.page,0)
     if page < 0 then page = 0
     skip = page * size
-    query = LCase(SafeToString(request.query,""))
+    query = SearchNormalize(SafeToString(request.query,""))
     filter = SafeToString(request.filterType,"all")
     category = SafeToString(request.categoryId,"all")
     memoryPage = []
@@ -757,7 +808,7 @@ function DiskResolveLocal(request as object) as object
             key = media + ":" + SafeToString(item.id,"")
             matches = false
             if searching then
-                text = LCase(SafeToString(item.title,"") + " " + SafeToString(item.groupTitle,SafeToString(item.subtitle,"")))
+                text = SearchNormalize(SafeToString(item.title,SafeToString(item.name,"")) + " " + SafeToString(item.groupTitle,SafeToString(item.subtitle,"")))
                 matches = (filter = "all" or filter = media) and (query = "" or Instr(1,text,query)>0)
                 if CategoryIsHidden(hidden,kind,SafeToString(item.categoryId,"0")) then matches = false
             else
@@ -824,7 +875,9 @@ function DiskResolveLocal(request as object) as object
     result.page = page
     result.residentCount = merged.Count()
     result.pendingNetwork = false
-    result.localOnly = searching
+    result.localOnly = searching and request.globalSearch<>true
+    result.indexPending=request.indexPending
+    result.searchFailed=request.indexFailed=true
     result.favoriteIds = {}
     for each item in merged
         key = NormalizeMediaTypeKey(SafeToString(item.itemType,"live")) + ":" + SafeToString(item.id,"")
@@ -837,4 +890,73 @@ end function
 ' Numeric ID and hashed scope prevent credentials/path data in snapshot names.
 function DiskFavoritePath(scope as string, media as string, id as string) as string
     return "tmp:/jf_fav_" + BuildM3uScopeKey("https://favorite.invalid/"+scope) + "_" + media + "_" + SafeToInt(id,0).ToStr() + ".json"
+end function
+
+' Descriptor validity includes every compact block, not just the manifest marker.
+function DiskManifestValid(entry as object) as boolean
+    if entry.pages=0 and entry.totalAvailable>0 then return false
+    fs=CreateObject("roFileSystem")
+    if not fs.Exists(entry.prefix+"_manifest.json") then return false
+    for index=0 to entry.pages-1
+        if not fs.Exists(entry.prefix+"_"+index.ToStr()+".json") then return false
+    end for
+    return true
+end function
+
+function SearchNormalize(text as string) as string
+    text=LCase(text.Trim())
+    if m.searchAccentRegex=invalid then m.searchAccentRegex=CreateObject("roRegex","[áàâãäéèêëíìîïóòôõöúùûüç]","")
+    if not m.searchAccentRegex.IsMatch(text) then return text
+    accents=["á","à","â","ã","ä","é","è","ê","ë","í","ì","î","ï","ó","ò","ô","õ","ö","ú","ù","û","ü","ç"]
+    plain=["a","a","a","a","a","e","e","e","e","i","i","i","i","o","o","o","o","o","u","u","u","u","c"]
+    for index=0 to accents.Count()-1
+        text=text.Replace(accents[index],plain[index])
+    end for
+    return text
+end function
+
+' One scalar range per category, created during compact parsing. No ID/item index.
+function DiskRangePage(store as object,request as object) as dynamic
+    category=SafeToString(request.categoryId,"all")
+    if category="all" or category="favorites" or store.disk.Count()<>1 then return invalid
+    manifest=store.disk[0]
+    if type(manifest.categoryRanges)<>"roAssociativeArray" or request.diskRangePolicyKey=invalid then return invalid
+    if manifest.rangePolicyKey<>request.diskRangePolicyKey then return invalid
+    range=manifest.categoryRanges[category]
+    size=SafeToInt(request.pageSize,8)
+    if size<1 or size>8 then size=8
+    total=0
+    if range<>invalid then total=range.count
+    page=SafeToInt(request.page,0):last=Int((total+size-1)/size)-1
+    if last<0 then last=0
+    if page>last then page=last
+    if page<0 then page=0
+    result={items:[],totalCount:total,page:page,favoriteIds:{},residentCount:0}
+    if range=invalid then return result
+    skip=page*size
+    for index=range.first to range.last
+        rows=DiskReadJson(manifest.prefix+"_"+index.ToStr()+".json")
+        if type(rows)<>"roArray" then
+            result.cacheMiss=true
+            return result
+        end if
+        for each row in rows
+            if row[2]=category and DiskRowAllowed(store,row,request.kind,false) then
+                if skip>0 then
+                    skip=skip-1
+                else
+                    item=DiskHydrate(row,request.kind)
+                    result.items.Push(item)
+                    key=item.itemType+":"+item.id
+                    result.favoriteIds[key]=store.favoriteIds[key]=true
+                    if result.items.Count()=size then
+                        result.residentCount=result.items.Count()
+                        return result
+                    end if
+                end if
+            end if
+        end for
+    end for
+    result.residentCount=result.items.Count()
+    return result
 end function

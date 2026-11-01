@@ -3,6 +3,8 @@
 ' do <Keyboard> e restauração determinística de foco folha (searchFocusCatcher).
 ' =============================================================================
 sub init()
+    m.searchDebounce=m.top.findNode("searchDebounce")
+    m.searchDebounce.observeField("fire","requestSearchPage")
     m.queryGeneration = 0
     m.remoteSearch = true
     m.searchRequestId = 0
@@ -78,6 +80,7 @@ end sub
 
 sub destroySearchKeyboardNode()
     if m.activeSearchKeyboard <> invalid then
+        m.activeSearchKeyboard.unobserveField("text")
         m.activeSearchKeyboard.setFocus(false)
         m.activeSearchKeyboard = invalid
     end if
@@ -91,6 +94,7 @@ end sub
 sub openSearchKeyboardModal()
     destroySearchKeyboardNode()
 
+    m.keyboardInitialQuery=m.queryText
     m.isKeyboardOpen = true
     m.kbFocusZone = "keyboard"
     m.kbBtnIndex = 0
@@ -101,6 +105,7 @@ sub openSearchKeyboardModal()
         kbNode.text = m.queryText
         m.searchKeyboardMount.appendChild(kbNode)
         m.activeSearchKeyboard = kbNode
+        kbNode.observeField("text","onSearchDraftChanged")
     end if
 
     m.keyboardOverlay.visible = true
@@ -129,8 +134,10 @@ sub closeSearchKeyboard(applyChanges as boolean)
 
     if applyChanges then
         m.queryText = nextQuery
-        applySearchFilter()
+    else
+        m.queryText=SafeToString(m.keyboardInitialQuery,m.queryText)
     end if
+    applySearchFilter()
 
     restoreSearchLeafFocus()
     updateVisualFocus()
@@ -165,7 +172,12 @@ sub applySearchFilter()
     if m.remoteSearch = true then
         m.resPage = 0
         m.resIndex = 0
-        requestSearchPage()
+        if m.top.figmaEnabled=true then
+            m.searchDebounce.control="stop"
+            m.searchDebounce.control="start"
+        else
+            requestSearchPage()
+        end if
         return
     end if
     m.filteredItems = []
@@ -490,12 +502,25 @@ sub onSearchResponse()
     if response.localOnly = true then m.resultsStatusLabel.text = "Busca no catálogo disponível neste dispositivo • " + response.totalCount.ToStr() + " resultados"
     if response.partial = true then m.resultsStatusLabel.text = "Buscando nos arquivos locais... " + response.totalCount.ToStr() + " encontrados"
     if response.pendingNetwork = true then m.resultsStatusLabel.text = "Preparando busca completa... resultados disponíveis em atualização."
-    if response.searchFailed = true then m.resultsStatusLabel.text = "Busca parcial • confirme a busca novamente para tentar completar."
+    if response.indexPending="series" then
+        m.resultsStatusLabel.text="Preparando busca de séries..."
+    else if response.indexPending="movies" then
+        m.resultsStatusLabel.text="Preparando busca de filmes..."
+    else if response.partial=true then
+        m.resultsStatusLabel.text="Buscando no catálogo..."
+    else if response.searchFailed=true then
+        m.resultsStatusLabel.text="Não foi possível preparar a busca. Verifique a conexão ou atualize a fonte."
+    else if response.totalCount=0 and m.queryText<>"" then
+        m.resultsStatusLabel.text="Nenhum resultado encontrado."
+    end if
+    if m.queryText="" then m.resultsStatusLabel.text="Digite um título para buscar no catálogo."
     if m.resIndex >= m.visibleResults.Count() then m.resIndex = 0
     updateVisualFocus()
 end sub
 
 sub suspendSearch()
+    if m.isKeyboardOpen then m.queryText=SafeToString(m.keyboardInitialQuery,m.queryText)
+    m.searchDebounce.control="stop"
     destroySearchKeyboardNode()
     m.isKeyboardOpen = false
     m.keyboardOverlay.visible = false
@@ -506,4 +531,14 @@ end sub
 
 sub onSearchStatusChanged()
     if m.top.visible then m.resultsStatusLabel.text = SanitizeErrorMessage(m.top.statusMessage)
+end sub
+
+' Observer belongs only to the mounted Keyboard, and is removed on destruction.
+sub onSearchDraftChanged()
+    if not m.isKeyboardOpen or not m.top.visible or m.activeSearchKeyboard=invalid then return
+    m.queryText=m.activeSearchKeyboard.text.Trim()
+    m.queryGeneration=SafeToInt(m.queryGeneration,0)+1
+    m.resPage=0:m.resIndex=0
+    m.searchDebounce.control="stop"
+    m.searchDebounce.control="start"
 end sub

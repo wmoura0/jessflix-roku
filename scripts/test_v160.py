@@ -33,7 +33,7 @@ sub settleRestarted()
   if not m.catalogBusy then exit for
   runRestarted()
  end for
- check(not m.catalogBusy and m.catalogQueue.Count()=0 and not m.catalogDirty,"restarted Task queue settles without build/page/stale loop")
+ check(not m.catalogBusy and m.catalogQueue.Count()=0 and (not m.catalogDirty or m.activeView<>"home"),"restarted Task queue settles without build/page/stale loop")
 end sub
 sub seedFixture(kind as string, category as string, count as integer)
  prefix=kind+"-"+category
@@ -56,12 +56,12 @@ sub main()
  prepare()
  seedFixture("movies","228",25)
  ' First RUN builds revision 17; the following PAGE must not depend on its store.
- m.catalogRevision=17:m.catalogDirty=true
+ m.catalogRevision=17:m.catalogDirty=true:m.activeView="home"
  processCatalogQueue()
  check(m.catalogTask.request.mode="build","reproduce BUILD revision=17")
  runRestarted()
  check(m.catalogBuiltRevision=17,"BUILD -> DONE acknowledged")
- m.store=invalid
+ m.store=invalid:m.activeView="section"
  before=m.xtreamQueue.Count()
  m.favoritesList=[{itemType:"movie",id:"10000"},{itemType:"series",id:"10000"}]
  openSection("movies","228")

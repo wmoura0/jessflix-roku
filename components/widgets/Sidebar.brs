@@ -36,6 +36,8 @@ function onKeyEvent(key as string,press as boolean) as boolean
         if m.cursor<6 then m.cursor=m.cursor+1
     else if key="OK" then
         m.top.selectedIndex=m.cursor
+    else if key="back" and m.top.myListMode=true then
+        m.top.backRequested=true
     else if key="right" or key="back" then
         m.top.dismiss=true
     else

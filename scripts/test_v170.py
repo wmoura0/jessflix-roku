@@ -18,6 +18,11 @@ sub main()
  seedFixture("movies","228",2300):seedFixture("series","275",120)
  m.searchScreen=fakeNode("search"):m.activeView="search"
  m.searchScreen.searchRequest={requestId:51,queryGeneration:1,query:"Fixture",filterType:"movie",page:0}
+ m.searchIndexes=ParseJson(FormatJson(m.diskCatalogs))
+ for each manifest in m.searchIndexes
+  manifest.categoryId="all"
+ end for
+ m.searchIndexScope=m.scopeKey:m.searchIndexGeneration=m.catalogGeneration:m.searchIndexFailures={}
  m.catalogDirty=true
  onSearchPageRequest()
  check(m.catalogTask.request.mode="search" and m.catalogTask.request.localDirect=true,"search bypasses dirty maintenance with explicit context")
@@ -194,8 +199,8 @@ end sub
 '''
 
 def audit():
- assert 'out\\jessflix_roku_v1.7.0.zip' in (ROOT/'scripts/deploy_roku.ps1').read_text()
- assert '$OutputZipName = "jessflix_roku_v1.7.0.zip"' in (ROOT/'scripts/package_roku.ps1').read_text()
+ assert 'out\\jessflix_roku_v1.7.1.zip' in (ROOT/'scripts/deploy_roku.ps1').read_text()
+ assert '$OutputZipName = "jessflix_roku_v1.7.1.zip"' in (ROOT/'scripts/package_roku.ps1').read_text()
  header=(ROOT/'components/widgets/HeaderBar.xml').read_text()
  assert 'searchGlyph' not in header and 'profileGlyph' not in header
  settings=ET.parse(ROOT/'components/screens/SettingsScreen.xml').getroot()
@@ -208,7 +213,7 @@ def audit():
 def main():
  p=argparse.ArgumentParser();p.add_argument('--brs',required=True);a=p.parse_args();audit()
  with tempfile.TemporaryDirectory() as tmp:
-  source=prior.source()+one('components/MainScene.brs','onSearchPageRequest')
+  source=prior.source()+one('components/MainScene.brs','onSearchPageRequest')+one('components/MainScene.brs','ensureSearchIndexes')
   for name,case in [('search',SEARCH),('favorites',FAVORITES),('ui',UI)]:runner.run(a.brs,'v170-'+name,source+case,Path(tmp))
   opening=source+one('components/MainScene.brs','buildSectionPayload')+one('components/MainScene.brs','openCatalogSection')
   runner.run(a.brs,'v170-open',opening+OPEN,Path(tmp))

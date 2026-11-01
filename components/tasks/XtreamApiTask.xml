@@ -8,6 +8,11 @@
      ========================================================================== -->
 <component name="XtreamApiTask" extends="Task">
     <interface>
+        <field id="cleanupDescriptors" type="array" />
+        <field id="compactPolicy" type="assocarray" />
+        <field id="diskDescriptors" type="array" />
+        <field id="searchIndex" type="boolean" value="false" />
+        <field id="cancelRequested" type="boolean" value="false" />
         <field id="catalogGeneration" type="integer" value="0" />
         <field id="requestToken" type="integer" value="0" />
         <field id="requestType" type="string" value="auth" />

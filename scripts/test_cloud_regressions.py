@@ -35,10 +35,11 @@ def functions(file, names):
         if "seedDiskHome" in names and "ensureDiskCategory" not in names: names.append("ensureDiskCategory")
     if file == "source/services/DiskCatalog.brs" and any(n in names for n in ["DiskQuery", "DiskQuickPage", "DiskDecorateStore"]):
         if "DiskReadJson" not in names: names.append("DiskReadJson")
-    if file == "components/MainScene.brs" and "processCatalogQueue" in names and "catalogPageManifests" not in names:
+    if file == "components/MainScene.brs" and any(n in names for n in ["processCatalogQueue","onSectionPageRequest"]) and "catalogPageManifests" not in names:
         names.append("catalogPageManifests")
     if file == "source/services/DiskCatalog.brs" and "DiskQuery" in names and "DiskResolvePage" not in names:
         names.append("DiskResolvePage")
+        names.append("DiskRangePage")
         names.append("DiskResolveLocal")
         names.append("DiskFavoritePath")
     if file == "components/MainScene.brs" and "navigateToView" in names and "updateFigmaChrome" not in names:
@@ -47,6 +48,14 @@ def functions(file, names):
         names.append("onAutoPlayMovieChanged")
     if file == "components/MainScene.brs" and "onScreenNavigateBack" in names and "onGlobalSidebarRequested" not in names:
         names.append("onGlobalSidebarRequested")
+    if file == "components/MainScene.brs":
+        if any(n in names for n in ["navigateToView","onSectionPageRequest"]) and "prioritizeInteractiveCategory" not in names: names.append("prioritizeInteractiveCategory")
+        if "onSearchPageRequest" in names and "ensureSearchIndexes" not in names: names.append("ensureSearchIndexes")
+        if any(n in names for n in ["processCatalogQueue","onSearchPageRequest"]):
+            for n in ["searchIndexPending","searchIndexFailed"]:
+                if n not in names:names.append(n)
+    if file == "source/services/DiskCatalog.brs":
+        if any(n in names for n in ["DiskQuery","DiskResolveLocal","DiskSearchPage"]) and "SearchNormalize" not in names:names.append("SearchNormalize")
     source = (ROOT / file).read_text()
     result = []
     for name in names:
@@ -594,7 +603,7 @@ end sub
         ])
         modal = re.sub(r"(?ms)^sub navCheckpoint\(.*?^end sub", 'sub navCheckpoint(stage as string, destination as string)\nend sub', modal)
         focus_node = FOCUS_TEST[FOCUS_TEST.index("function focusNode"):FOCUS_TEST.index("sub refreshDiagnosticPanel")]
-        run(args.brs, "modal", ASSERT + modal + focus_node + MODAL_TEST, directory)
+        run(args.brs, "modal", ASSERT + functions("source/models/CatalogModels.brs", ["SafeToString"]) + modal + focus_node + MODAL_TEST, directory)
 
 
 if __name__ == "__main__":

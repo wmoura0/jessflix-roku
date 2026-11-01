@@ -10,6 +10,7 @@ sub init()
     m.contentScrollGroup = m.top.findNode("contentScrollGroup")
 
     m.heroBackdropPoster = m.top.findNode("heroBackdropPoster")
+    m.heroBackdropPoster.observeField("loadStatus","onHeroArtworkStatus")
     m.heroBadgeLabel = m.top.findNode("heroBadgeLabel")
     m.heroTitleLabel = m.top.findNode("heroTitleLabel")
     m.heroMetaLabel = m.top.findNode("heroMetaLabel")
@@ -172,13 +173,10 @@ sub updateHeaderCounters()
 end sub
 
 sub updateHeroSpotlight()
-    if m.top.figmaEnabled=true and m.heroFeaturedItem<>invalid then
-        if m.top.visible then m.heroBackdropPoster.uri=SafeToString(m.heroFeaturedItem.backdropUrl,SafeToString(m.heroFeaturedItem.cover,SafeToString(m.heroFeaturedItem.iconUrl,"")))
-        return
-    end if
     ' Prioriza o item atualmente selecionado em foco, senão o primeiro filme recente, série ou canal
     spotlight = invalid
-    if m.focusRow >= 2 then
+    if m.top.figmaEnabled=true then spotlight=m.heroFeaturedItem
+    if spotlight=invalid and m.focusRow >= 2 then
         dynIdx = m.focusRow - 2
         if dynIdx >= 0 and dynIdx < m.dynamicRows.Count() then
             rObj = m.dynamicRows[dynIdx]
@@ -197,45 +195,60 @@ sub updateHeroSpotlight()
         end if
     end if
 
-    m.heroFeaturedItem = spotlight
+    applyHeroItem(spotlight)
+end sub
 
-    if spotlight <> invalid then
-        title = SafeToString(spotlight.title, SafeToString(spotlight.name, "JessFlix"))
-        m.heroTitleLabel.text = title
-
-        badge = SafeToString(spotlight.badge, "DESTAQUE")
-        m.heroBadgeLabel.text = badge
-
-        meta = []
-        rating = SafeToString(spotlight.rating, "")
-        if rating <> "" and rating <> "0" then meta.Push("★ " + rating)
-        grp = SafeToString(spotlight.groupTitle, SafeToString(spotlight.genre, ""))
-        if grp <> "" then meta.Push(grp)
-        ext = SafeToString(spotlight.containerExtension, "")
-        if ext <> "" then meta.Push(UCase(ext))
-        m.heroMetaLabel.text = meta.Join("   •   ")
-
-        plot = SafeToString(spotlight.plot, "")
-        if plot = "" then
-            plot = ""
-        end if
-        m.heroPlotLabel.text = plot
-
-        bgUri = SafeToString(spotlight.cover, SafeToString(spotlight.iconUrl, ""))
-        if bgUri <> "" and (Left(LCase(bgUri), 7) = "http://" or Left(LCase(bgUri), 8) = "https://") then
-            m.heroBackdropPoster.uri = bgUri
-            m.heroBackdropPoster.visible = true
-        else
-            m.heroBackdropPoster.visible = false
-        end if
-
-
+' One handler owns identity, artwork, metadata and actions. No image-only updates.
+sub applyHeroItem(item as dynamic)
+    m.heroFeaturedItem=item
+    m.heroBackdropPoster.visible=false
+    m.heroTitleLabel.text="JessFlix"
+    m.heroBadgeLabel.text="DESTAQUE"
+    m.heroMetaLabel.text=""
+    m.heroPlotLabel.text=""
+    m.top.findNode("heroWatch").isEnabled=(item<>invalid)
+    m.top.findNode("heroInfo").isEnabled=(item<>invalid)
+    if item=invalid then
+        m.heroArtworkUri=""
+        m.heroBackdropPoster.uri=""
+        return
+    end if
+    m.heroTitleLabel.text=SafeToString(item.title,SafeToString(item.name,"JessFlix"))
+    meta=[]
+    for each field in ["year","genre","duration"]
+        value=SafeToString(item[field],"")
+        if value<>"" then meta.Push(value)
+    end for
+    rating=SafeToString(item.rating,"")
+    if rating<>"" and rating<>"0" then meta.Push(rating)
+    m.heroMetaLabel.text=meta.Join(" • ")
+    m.heroMetaLabel.visible=meta.Count()>0
+    m.heroPlotLabel.text=SafeToString(item.plot,SafeToString(item.synopsis,""))
+    m.heroPlotLabel.visible=m.heroPlotLabel.text<>""
+    uri=SafeToString(item.backdropUrl,"")
+    if uri="" then uri=SafeToString(item.backdrop,"")
+    if uri="" then uri=SafeToString(item.landscapeUrl,"")
+    horizontal=uri<>""
+    if not horizontal then uri=SafeToString(item.cover,SafeToString(item.iconUrl,""))
+    if horizontal then
+        m.heroBackdropPoster.translation=[0,0]
+        m.heroBackdropPoster.width=1590:m.heroBackdropPoster.height=505
+        m.heroBackdropPoster.loadWidth=1024:m.heroBackdropPoster.loadHeight=576
+        m.heroBackdropPoster.loadDisplayMode="scaleToZoom"
     else
-        m.heroBadgeLabel.text = "JESSFLIX"
-        m.heroTitleLabel.text = "Sua TV & Catálogo de Streaming"
-        m.heroMetaLabel.text = "Canais ao Vivo • Filmes • Séries"
-        m.heroPlotLabel.text = "Conecte sua lista M3U ou credenciais Xtream Codes para assistir em alta resolução na sua Roku TV."
-        m.heroBackdropPoster.visible = false
+        m.heroBackdropPoster.translation=[900,0]
+        m.heroBackdropPoster.width=690:m.heroBackdropPoster.height=505
+        m.heroBackdropPoster.loadWidth=280:m.heroBackdropPoster.loadHeight=420
+        m.heroBackdropPoster.loadDisplayMode="scaleToFit"
+    end if
+    valid=Left(LCase(uri),7)="http://" or Left(LCase(uri),8)="https://"
+    m.heroArtworkUri=""
+    if valid then m.heroArtworkUri=uri
+    if valid and m.top.visible and m.scrollY<505 then
+        m.heroBackdropPoster.uri=uri
+        onHeroArtworkStatus()
+    else
+        m.heroBackdropPoster.uri=""
     end if
 end sub
 
@@ -640,4 +653,10 @@ sub onHomeVisibilityChanged()
             end for
         end for
     end if
+end sub
+
+sub onHeroArtworkStatus()
+    ready=m.heroBackdropPoster.loadStatus="ready"
+    current=m.heroBackdropPoster.uri=m.heroArtworkUri and m.heroArtworkUri<>""
+    m.heroBackdropPoster.visible=ready and current and m.top.visible and m.scrollY<505
 end sub

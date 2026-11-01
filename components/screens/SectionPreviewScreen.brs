@@ -228,7 +228,7 @@ end sub
 function buildDefaultRealCategories(secKey as string) as object
     if secKey = "favorites" then
         return [
-            { id: "all", name: "Todos os Favoritos", categoryId: "all", categoryName: "Todos os Favoritos" },
+            { id: "all", name: "Todos", categoryId: "all", categoryName: "Todos" },
             { id: "Canais", name: "Canais", categoryId: "Canais", categoryName: "Canais" },
             { id: "Filmes", name: "Filmes", categoryId: "Filmes", categoryName: "Filmes" },
             { id: "Séries", name: "Séries", categoryId: "Séries", categoryName: "Séries" }
@@ -871,6 +871,7 @@ end function
 sub restoreFocus()
     if not m.top.visible or m.sectionFocusCatcher = invalid then return
     m.sectionFocusCatcher.setFocus(true)
+    if m.currentSectionKey="favorites" and m.focusZone="sidebar" then m.preserveFilterFocus=true
     if m.paged = true then requestCurrentPage()
     if m.currentSectionKey = "live" and m.liveFocusedItem <> invalid then
         m.epgDebounce.control = "start"
@@ -1037,6 +1038,7 @@ end sub
 sub requestCurrentPage()
     if m.paged <> true or not m.top.visible then return
     m.pageRequestId = m.pageRequestId + 1
+    if m.currentSectionKey="movies" or m.currentSectionKey="series" then m.firstVisibleClock=PerfStart()
     m.top.pageRequest = {
         requestId: m.pageRequestId, allowGlobal: m.allowGlobal = true, kind: m.currentSectionKey,
         categoryId: SafeToString(m.activeFilterCatObj.id, "all"),
@@ -1065,7 +1067,8 @@ sub onPageResponse()
     m.itemPage = data.page
     m.pageFavoriteIds = data.favoriteIds
     clampGridFocusAfterChange()
-    if m.filteredItems.Count() > 0 and m.focusZone = "sidebar" then m.focusZone = "grid"
+    if m.filteredItems.Count() > 0 and m.focusZone = "sidebar" and m.preserveFilterFocus<>true and m.top.sidebarFocused<>true then m.focusZone = "grid"
+    m.preserveFilterFocus=false
     m.itemsHeaderLabel.text = SafeToString(m.activeFilterCatObj.name, "Itens") + " (" + m.totalItems.ToStr() + ")"
     m.applyingPage = true
     renderGrid()
@@ -1084,6 +1087,10 @@ sub onPageResponse()
     end if
     CategoryTrace("CATEGORY_PAGE_PUBLISHED", m.currentSectionKey, currentCategory, m.visibleItems.Count(), m.pageRequestId)
     if m.currentSectionKey = "live" then CategoryTrace("LIVE_PAGE_PUBLISHED", m.currentSectionKey, currentCategory, m.visibleItems.Count(), m.pageRequestId)
+    if m.visibleItems.Count()>0 and m.firstVisibleClock<>invalid then
+        print "[JESSFLIX_LOG][CATEGORY_FIRST_VISIBLE_MS] ms="+m.firstVisibleClock.TotalMilliseconds().ToStr()
+        m.firstVisibleClock=invalid
+    end if
     updateVisualFocus()
 end sub
 

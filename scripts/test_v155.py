@@ -49,7 +49,7 @@ sub main()
  tickWorker()
  check(m.sectionScreen.lastMethod<>"showCategoryError","Live never reports a recoverable internal update as category error")
  check(m.totalItems=1952 and m.visibleItems.Count()=8,"2177 loaded, 1952 visible: category 20 publishes eight Live cards across VOD/series revisions")
- check(m.itemSlots[0].visible and m.catalogTask.request.mode="build","interactive Live completes before background maintenance")
+ check(m.itemSlots[0].visible and not m.catalogBusy and m.catalogDirty,"interactive Live completes while background maintenance stays deferred")
  check(m.homeSeeds.movies.pending="" and m.homeSeeds.series.pending="","in-flight seeds finish without starting another chain off Home")
  check(m.xtreamQueue.Count()=0,"no background seed starts while user is in Live")
  check(m.vodStreams.Count()=0 and m.seriesList.Count()=0,"global 50000/21000 server datasets never enter resident pools")
@@ -82,7 +82,7 @@ sub main()
  end for
  check(m.catalogTask.request.diskDirect=true,"disk PAGE dispatches before any maintenance rebuild")
  tickWorker()
- check(m.catalogTask.request.mode="build","disk PAGE completes before dirty maintenance")
+ check(not m.catalogBusy and m.catalogDirty,"disk PAGE completes while dirty maintenance is deferred off Home")
  check(m.visibleItems.Count()>0 and m.totalItems=451,"50000 VOD server: selected 451-item disk category publishes posters")
  drain()
  openSection("series","2")
@@ -93,6 +93,7 @@ sub main()
  ' Genuine store revision mismatch is recoverable, unlike account/navigation staleness.
  m.top=m.sectionScreen
  requestCurrentPage():onSectionPageRequest()
+ if m.store=invalid then m.store={}
  m.store.revision=-1
  tickWorker()
  check(SafeToInt(m.catalogStaleRetries,0)=0,"disk PAGE never consumes stale retry budget for volatile index")
@@ -120,7 +121,8 @@ sub main()
  m.top=m.sectionScreen
  requestCurrentPage():onSectionPageRequest()
  for attempt=1 to 3
-  m.store.revision=-1
+  if m.store=invalid then m.store={}
+ m.store.revision=-1
   tickWorker()
   if attempt<=2 then
    check(m.catalogTask.request.mode="build","recoverable stale uses a bounded rebuild")

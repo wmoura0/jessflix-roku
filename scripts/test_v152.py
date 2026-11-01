@@ -57,6 +57,8 @@ def main():
  for path in (ROOT/'components').rglob('*.brs'):
   body=path.read_text()
   for match in re.finditer(r'(?ms)^(?:sub|function) (\w+)\(.*?^end (?:sub|function)',body):
-   if 'observeField(' in match[0]:assert match[1]=='init', (path,match[1])
- print('PASS: all observers registered exclusively in init; no registration during 100-cycle paths')
+   if re.search(r'\.observeField\(',match[0]):
+    dynamic_keyboard=path.name=='SearchScreen.brs' and match[1]=='openSearchKeyboardModal' and 'kbNode.observeField("text","onSearchDraftChanged")' in match[0] and 'm.activeSearchKeyboard.unobserveField("text")' in body
+    assert match[1]=='init' or dynamic_keyboard,(path,match[1])
+ print('PASS: screen observers stay in init; dynamic Keyboard observer has explicit teardown; no registration during 100-cycle navigation paths')
 if __name__=='__main__':main()

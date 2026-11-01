@@ -52,15 +52,16 @@ sub UiSectionLayout()
         m.itemsHeaderLabel.height=24
         m.itemsPageLabel.translation = [900,900]
         if m.currentSectionKey = "favorites" then
-            cats.translation=[60,115]
-            items.translation=[60,180]
-            m.itemsHeaderLabel.translation=[0,870]
-            m.itemsPageLabel.translation=[900,870]
+            cats.translation=[380,140]
+            items.translation=[380,210]
+            m.itemsHeaderLabel.translation=[0,850]
+            m.itemsPageLabel.translation=[900,850]
             m.sectionSubtitleLabel.visible=false
         end if
     end if
     m.sectionSubtitleLabel.visible=m.currentSectionKey<>"favorites"
     m.sectionTitleLabel.translation=[45,42]
+    if m.currentSectionKey="favorites" then m.sectionTitleLabel.translation=[380,42]
     m.sectionSubtitleLabel.translation=[47,98]
     m.top.findNode("detailTitleLabel").visible=false
     m.top.findNode("detailBodyLabel").visible=false
@@ -92,7 +93,7 @@ sub UiSectionLayout()
         end if
         cols = 4 : w = 255 : h = 445 : gap = 365 : rowGap = 450
         if m.currentSectionKey = "favorites" then
-            cols = 4 : w = 240 : h = 420 : gap = 440 : rowGap = 435
+            cols = 4 : w = 240 : h = 420 : gap = 360 : rowGap = 425
         end if
         m.posterSlots[i].translation = [(i mod cols)*gap,Int(i/cols)*rowGap]
         m.posterSlots[i].cardWidth = w
@@ -112,6 +113,10 @@ end sub
 function UiSectionKey(key as string) as boolean
     if m.top.figmaEnabled <> true then return false
     if m.focusZone="top" then m.focusZone="sidebar"
+    if m.currentSectionKey="favorites" and key="left" and m.focusZone="sidebar" and m.catIndex=0 then
+        m.top.globalSidebarRequest=true
+        return true
+    end if
     if m.currentSectionKey="favorites" and m.focusZone="sidebar" then
         if key="left" or key="right" then
             if key="left" and m.catIndex>0 then m.catIndex=m.catIndex-1

@@ -1,6 +1,8 @@
 <?xml version='1.0' encoding='utf-8'?>
 <component name="Sidebar" extends="Group">
   <interface>
+    <field id="myListMode" type="boolean" value="false" />
+    <field id="backRequested" type="boolean" alwaysNotify="true" />
     <field id="activeIndex" type="integer" value="0" onChange="renderSidebar" />
     <field id="selectedIndex" type="integer" alwaysNotify="true" />
     <field id="dismiss" type="boolean" alwaysNotify="true" />

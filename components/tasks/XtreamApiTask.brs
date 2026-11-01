@@ -428,6 +428,11 @@ end function
 sub executeDiskCatalog(url as string, scope as string, reqType as string, category as string, token as integer, timeoutMs as integer, force as boolean)
     kind = "movies"
     if reqType = "series_list" then kind = "series"
+    if type(m.top.cleanupDescriptors)="roArray" then
+        for each obsolete in m.top.cleanupDescriptors
+            DiskDelete(obsolete)
+        end for
+    end if
     if type(m.pendingDiskPrefix) = "roString" or type(m.pendingDiskPrefix) = "String" then
         if m.pendingDiskPrefix <> "" then
             fs = CreateObject("roFileSystem")
@@ -441,30 +446,17 @@ sub executeDiskCatalog(url as string, scope as string, reqType as string, catego
         end if
     end if
     m.pendingDiskPrefix = ""
-    if m.diskScope <> scope or m.diskGeneration <> SafeToInt(m.top.catalogGeneration, 0) then
-        if type(m.diskCache) = "roArray" then
-            for each old in m.diskCache
-                DiskDelete(old)
-            end for
-        end if
-        fs = CreateObject("roFileSystem")
-        leftovers = fs.Find("tmp:/", "jf_153_")
-        if leftovers <> invalid then
-            for each file in leftovers
-                if Left(file, 5) = "tmp:/" then
-                    fs.Delete(file)
-                else
-                    fs.Delete("tmp:/" + file)
-                end if
-            end for
-        end if
-        m.diskScope = scope
-        m.diskGeneration = SafeToInt(m.top.catalogGeneration, 0)
-        m.diskCache = []
+    ' Every RUN receives descriptors explicitly. Never purge another RUN's files.
+    if type(m.top.diskDescriptors)="roArray" then
+        m.diskCache=m.top.diskDescriptors
+    else if type(m.diskCache)<>"roArray" then
+        m.diskCache=[]
     end if
+    m.diskScope=scope
+    m.diskGeneration=SafeToInt(m.top.catalogGeneration,0)
     validCache = []
     for each entry in m.diskCache
-        if CreateObject("roFileSystem").Exists(entry.prefix + "_manifest.json") then validCache.Push(entry)
+        if DiskManifestValid(entry) then validCache.Push(entry)
     end for
     m.diskCache = validCache
     response = {requestToken: token, requestType: reqType, categoryId: category, isSuccess: false, httpCode: 0, message: "Não foi possível preparar a categoria em armazenamento temporário. Tente novamente."}
@@ -489,13 +481,20 @@ sub executeDiskCatalog(url as string, scope as string, reqType as string, catego
     print "[JESSFLIX_LOG][CATEGORY_LOAD_START] kind=" + kind
     prefix = "tmp:/jf_153_" + BuildM3uScopeKey("https://cache.invalid/" + scope + kind + category) + "_" + token.ToStr()
     m.pendingDiskPrefix = prefix
+    if m.top.searchIndex=true then prefix="tmp:/jf_search_"+BuildM3uScopeKey("https://cache.invalid/"+scope+kind)+"_"+token.ToStr()
+    m.pendingDiskPrefix=prefix
     rawPath = prefix + "_download.json"
     downloaded = DiskCatalogDownload(url, rawPath, timeoutMs)
     response.httpCode = downloaded.httpCode
+    response.cancelled = m.top.cancelRequested=true
     CategoryTrace("CATEGORY_REQUEST_COMPLETE", kind, category, -1, token)
     if downloaded.isOk then
         CategoryTrace("CATEGORY_PARSE", kind, category, -1, token)
         manifest = DiskBuildFile(rawPath, prefix, kind, category, [m.top.username, m.top.password])
+        if manifest<>invalid and m.top.cancelRequested=true then
+            DiskDelete(manifest)
+            manifest=invalid
+        end if
         if manifest <> invalid then
             m.diskCache = DiskCachePut(m.diskCache, manifest)
             response.isSuccess = true
@@ -507,5 +506,6 @@ sub executeDiskCatalog(url as string, scope as string, reqType as string, catego
     CreateObject("roFileSystem").Delete(rawPath)
     m.pendingDiskPrefix = ""
     print "[JESSFLIX_LOG][TASK_PAYLOAD_RELEASED] disk_descriptor_only=true"
+    response.cancelled=m.top.cancelRequested=true
     m.top.response = response
 end sub

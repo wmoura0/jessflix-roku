@@ -28,6 +28,8 @@ function fakeNode(id as string) as object
         id: id, text: "", visible: false, focusCalls: 0, methodCalls: 0, previewMode: false,
         observeField: sub(field as string, callback as string)
         end sub,
+        unobserveField: sub(field as string)
+        end sub,
         callFunc: function(name as string) as dynamic
             m.methodCalls = m.methodCalls + 1
             m.lastMethod = name

@@ -23,6 +23,7 @@
   <script type="text/brightscript" uri="pkg:/source/services/CatalogPolicy.brs" />
   <script type="text/brightscript" uri="pkg:/components/screens/SearchScreen.brs" />
   <children>
+    <Timer id="searchDebounce" duration="0.3" repeat="false" />
     <Rectangle translation="[0,0]" width="1920" height="1080" color="0x030304FF" />
     <Group focusable="true" id="searchFocusCatcher" />
     <Label translation="[380,42]" width="700" height="56" text="Buscar" color="0xF7F7FAFF" font="font:SmallSystemFont" id="searchTitle" />

@@ -15,9 +15,9 @@ $projectRoot = Split-Path -Parent $PSScriptRoot
 $packageScript = Join-Path $PSScriptRoot "package_roku.ps1"
 
 # 1. Empacota e valida antes de enviar
-& $packageScript -ProjectRoot $projectRoot -OutputZipName "jessflix_roku_v1.7.0.zip"
+& $packageScript -ProjectRoot $projectRoot -OutputZipName "jessflix_roku_v1.7.1.zip"
 
-$zipPath = Join-Path $projectRoot "out\jessflix_roku_v1.7.0.zip"
+$zipPath = Join-Path $projectRoot "out\jessflix_roku_v1.7.1.zip"
 
 Write-Host "[DEPLOY] Enviando comando Home keypress via ECP para preparar a Roku TV ($RokuIp)..." -ForegroundColor Yellow
 try {
@@ -27,7 +27,7 @@ try {
     Write-Warning "Não foi possível acionar a porta ECP 8060. Verifique se o IP está correto."
 }
 
-Write-Host "[DEPLOY] Enviando pacote jessflix_roku_v1.7.0.zip para http://${RokuIp}/plugin_install ..." -ForegroundColor Cyan
+Write-Host "[DEPLOY] Enviando pacote jessflix_roku_v1.7.1.zip para http://${RokuIp}/plugin_install ..." -ForegroundColor Cyan
 & curl.exe --user "rokudev:${DevPassword}" --digest -s -S `
     -F "mysubmit=Install" `
     -F "archive=@${zipPath}" `
