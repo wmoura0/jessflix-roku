@@ -487,6 +487,8 @@ sub onSearchResponse()
     m.applyingSearchPage = true
     renderSearchResultsPage()
     m.applyingSearchPage = false
+    if response.localOnly = true then m.resultsStatusLabel.text = "Busca no catálogo disponível neste dispositivo • " + response.totalCount.ToStr() + " resultados"
+    if response.partial = true then m.resultsStatusLabel.text = "Buscando nos arquivos locais... " + response.totalCount.ToStr() + " encontrados"
     if response.pendingNetwork = true then m.resultsStatusLabel.text = "Preparando busca completa... resultados disponíveis em atualização."
     if response.searchFailed = true then m.resultsStatusLabel.text = "Busca parcial • confirme a busca novamente para tentar completar."
     if m.resIndex >= m.visibleResults.Count() then m.resIndex = 0

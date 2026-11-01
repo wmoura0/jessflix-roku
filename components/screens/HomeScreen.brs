@@ -254,13 +254,14 @@ sub populatePosterCardsRow(cardsArray as object, sourceArray as dynamic, maxSlot
             it = backing[i]
             card.visible = true
             card.titleText = SafeToString(it.title, SafeToString(it.name, "Sem título"))
-            card.iconUri = SafeToString(it.iconUrl, SafeToString(it.cover, ""))
+            if m.top.figmaEnabled<>true then card.iconUri = SafeToString(it.iconUrl, SafeToString(it.cover, ""))
             metaTxt = SafeToString(it.groupTitle, SafeToString(it.genre, SafeToString(it.subtitle, "")))
             card.metaText = metaTxt
             card.ratingText = SafeToString(it.rating, "")
             card.badgeText = SafeToString(it.badge, defaultBadge)
         else
             card.visible = false
+            card.iconUri = ""
         end if
     end for
 end sub
@@ -294,7 +295,7 @@ sub rebuildDynamicRowsLayout()
                 item = history[i]
                 card.titleText = SafeToString(item.title, "Continuar")
                 card.subtitleText = "Continuar em " + FormatDurationSeconds(SafeToInt(item.positionSecs, 0))
-                card.iconUri = SafeToString(item.iconUrl, "")
+                if m.top.figmaEnabled<>true then card.iconUri = SafeToString(item.iconUrl, "")
                 card.progressRatio = item.progressRatio
                 card.badgeText = "RETOMAR"
                 cards.Push(card)
@@ -430,6 +431,21 @@ sub updateViewportScroll()
     end if
 
     m.contentScrollGroup.translation = [0, -m.scrollY]
+    if m.top.figmaEnabled=true then
+        for each row in m.dynamicRows
+            inWindow = m.top.visible and row.topY+row.height > m.scrollY and row.topY < m.scrollY+1080
+            for i=0 to row.cards.Count()-1
+                uri=""
+                if inWindow then uri=SafeToString(row.items[i].iconUrl,"")
+                row.cards[i].iconUri=uri
+            end for
+        end for
+        if m.scrollY>=505 then
+            m.heroBackdropPoster.uri=""
+        else
+            updateHeroSpotlight()
+        end if
+    end if
 end sub
 
 sub refreshFocusVisuals()

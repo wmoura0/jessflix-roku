@@ -108,6 +108,7 @@ sub init()
     m.pendingPassword = ""
 
     m.favoritesList = []
+    m.favoriteAttempted = {}
     m.continueWatchingList = []
     m.savedPlaylists = []
     m.deviceInfoSummary = {
@@ -815,6 +816,12 @@ sub onScreenNavigateBack(event = invalid as dynamic)
     print "[JESSFLIX_LOG][NAV_BACK_REQUEST] view=" + m.activeView
     if type(m.navStack) <> "roArray" then m.navStack = []
     if m.activeView = "home" then return
+    if m.activeView="section" or m.activeView="search" or m.activeView="settings" then
+        m.navStack=[]
+        navigateToView("home",false)
+        onGlobalSidebarRequested()
+        return
+    end if
     while m.navStack.Count() > 0
         previous = m.navStack.Pop()
         if previous <> m.activeView and navigationNode(previous) <> invalid then
@@ -1413,6 +1420,7 @@ sub clearAllActiveSessionState()
     m.m3uCategories = []
     m.savedPlaylists = []
     m.favoritesList = []
+    m.favoriteAttempted = {}
     m.continueWatchingList = []
     m.loginScreen.hasActiveCatalog = false
     syncInMemoryPersistenceToScreens()
@@ -1530,6 +1538,7 @@ sub processNextXtreamQueueItem()
     m.xtreamTask.password = credentials.password
     m.xtreamTask.categoryId = op.catId
     m.xtreamTask.targetId = op.targetId
+    m.xtreamTask.favoriteScopeKey = m.scopeKey
     m.xtreamTask.forceRefresh = op.forceRefresh
     print "[JESSFLIX_LOG][XTREAM_REQUEST_DISPATCHED] requestId=" + token.ToStr() + " type=" + op.reqType
     refreshHomeDynamicData()
@@ -1619,6 +1628,11 @@ sub onXtreamTaskResponse()
         end if
     end if
 
+    if activeOp.catId="favorite" and (reqType="vod_info" or reqType="series_info") then
+        if m.activeView="section" and m.currentSectionKey="favorites" and activeOp.navEpoch=m.navigationEpoch then m.sectionScreen.callFunc("requestCurrentPage")
+        processNextXtreamQueueItem()
+        return
+    end if
     if resp.isSuccess <> true then
         if reqType = "vod_streams" or reqType = "series_list" then
             if m.diskFailures = invalid then m.diskFailures = {}
@@ -1756,6 +1770,7 @@ sub onXtreamTaskResponse()
                 m.vodCategories = []
                 m.seriesCategories = []
                 m.favoritesList = []
+                m.favoriteAttempted = {}
                 m.continueWatchingList = []
                 m.xtreamCategoryCache = {}
                 m.xtreamCategoryCacheOrder = []
@@ -2199,7 +2214,7 @@ function buildSettingsStateSnapshot() as object
         srvSanitized = SanitizeUrl(m.activeM3uUrl)
     else if m.activeSourceMode = "xtream" and m.currentAccount.isAuthenticated = true then
         sourceLabel = "Servidor Xtream Codes"
-        usrStr = SafeToString(m.currentAccount.username, "Autenticado")
+        usrStr = "Conta autenticada"
         accLabel = usrStr + " (" + SafeToString(m.currentAccount.status, "Ativo") + ")"
         srvSanitized = SanitizeUrl(SafeToString(m.currentAccount.serverUrl, ""))
     end if
@@ -2404,19 +2419,25 @@ sub processCatalogQueue()
     end if
     livePage = false
     if interactive <> invalid then livePage = interactive.mode = "page" and interactive.kind = "live"
+    personalPage = false
+    searchPage = false
+    if interactive <> invalid then
+        searchPage = interactive.mode = "search"
+        personalPage = interactive.mode = "page" and interactive.kind = "favorites"
+    end if
     diskPage = false
     if interactive <> invalid then
         diskPage = interactive.mode = "page" and (interactive.kind = "movies" or interactive.kind = "series") and m.activeSourceMode = "xtream" and type(m.diskCatalogs) = "roArray"
     end if
     needsBuild = m.catalogDirty
     if m.catalogBuiltScope <> m.scopeKey then m.catalogBuiltRevision = invalid
-    if livePage or diskPage then
+    if livePage or diskPage or searchPage or personalPage then
         needsBuild = false
     else if interactive <> invalid and m.catalogBuiltRevision <> invalid then
         ' The last completed snapshot serves the waiting page before maintenance.
         needsBuild = m.catalogBuiltRevision < SafeToInt(interactive.requiredRevision, 0)
     end if
-    if not livePage and m.activeXtreamOp <> invalid and m.isXtreamTaskBusy = true then
+    if not livePage and not searchPage and not personalPage and m.activeXtreamOp <> invalid and m.isXtreamTaskBusy = true then
         if m.activeXtreamOp.reqType = "vod_streams" or m.activeXtreamOp.reqType = "series_list" then return
     end if
     if needsBuild then
@@ -2464,6 +2485,22 @@ sub processCatalogQueue()
             end if
         end for
     end if
+    if searchPage or personalPage then
+        ' Explicit context on every RUN; never depend on a prior worker's m.store.
+        operation.localDirect = true
+        operation.live = m.liveStreams
+        operation.liveCategories = m.liveCategories
+        operation.vodCategories = m.vodCategories
+        operation.seriesCategories = m.seriesCategories
+        operation.hidden = m.hiddenCategories
+        operation.favorites = m.favoritesList
+        operation.favoriteAttempted = m.favoriteAttempted
+        operation.diskCatalogs = m.diskCatalogs
+        if m.activeSourceMode <> "xtream" then
+            operation.movies = m.vodStreams
+            operation.series = m.seriesList
+        end if
+    end if
     if operation.priority = invalid then operation.priority = "maintenance"
     if operation.mode = "build" then operation.homeProjection = m.homeProjectionSnapshot
     if operation.mode = "build" or operation.mode = "personal" then
@@ -2473,7 +2510,7 @@ sub processCatalogQueue()
     m.catalogRequestCounter = m.catalogRequestCounter + 1
     operation.requestId = m.catalogRequestCounter
     operation.revision = m.catalogRevision
-    if operation.mode <> "build" and not livePage and not diskPage and m.catalogBuiltRevision <> invalid then operation.revision = m.catalogBuiltRevision
+    if operation.mode <> "build" and not livePage and not diskPage and not searchPage and not personalPage and m.catalogBuiltRevision <> invalid then operation.revision = m.catalogBuiltRevision
     operation.scopeKey = m.scopeKey
     m.catalogActiveOperation = {diskPolicyKey: operation.diskPolicyKey, diskDirect: operation.diskDirect, liveRevision: operation.liveRevision, priority: operation.priority, revision: operation.revision, liveDirect: operation.liveDirect, requestId: operation.requestId, clientRequestId: operation.clientRequestId, mode: operation.mode, kind: operation.kind, categoryId: operation.categoryId, navEpoch: operation.navEpoch, catalogGeneration: SafeToInt(m.catalogGeneration, 0), page: operation.page}
     print "[JESSFLIX_LOG][CATALOG_QUEUE_DISPATCH] mode=" + operation.mode + " kind=" + SafeToString(operation.kind, "") + " category=" + SafeToString(operation.categoryId, "all") + " requestId=" + operation.requestId.ToStr() + " priority=" + SafeToString(operation.priority, "maintenance") + " revision=" + operation.revision.ToStr()
@@ -2510,6 +2547,7 @@ sub onCatalogResponse()
     m.catalogActiveOperation = invalid
     print "[JESSFLIX_LOG][CATALOG_QUEUE_COMPLETE] mode=" + response.mode + " kind=" + SafeToString(operation.kind, "") + " category=" + SafeToString(operation.categoryId, "all") + " requestId=" + response.requestId.ToStr() + " priority=" + SafeToString(operation.priority, "interactive") + " revision=" + response.revision.ToStr()
     if response.scopeKey <> m.scopeKey or operation.catalogGeneration <> SafeToInt(m.catalogGeneration, 0) then
+        if response.mode = "search" then print "[JESSFLIX_LOG][SEARCH_STALE_IGNORED] reason=context_changed"
         print "[JESSFLIX_LOG][STALE_CALLBACK_IGNORED] source=catalog"
         processCatalogQueue()
         return
@@ -2529,6 +2567,11 @@ sub onCatalogResponse()
             processCatalogQueue()
             return
         end if
+    end if
+    if response.mode = "search" and response.stale = true then
+        print "[JESSFLIX_LOG][SEARCH_STALE_IGNORED]"
+        processCatalogQueue()
+        return
     end if
     if response.stale = true then
         retryKey = m.scopeKey + ":" + m.navigationEpoch.ToStr() + ":" + response.mode + ":" + SafeToString(operation.kind, "") + ":" + SafeToString(operation.categoryId, "all") + ":" + SafeToInt(operation.clientRequestId, 0).ToStr()
@@ -2632,7 +2675,7 @@ sub onCatalogResponse()
                 data.categoryError = true
                 data.isLoading = false
             end if
-            if data.cacheMiss = true and (pageKind = "movies" or pageKind = "series") then
+            if data.cacheMiss = true and pageCategory <> "all" and pageCategory <> "favorites" and (pageKind = "movies" or pageKind = "series") then
                 retryKey = m.scopeKey + ":" + m.navigationEpoch.ToStr() + ":" + pageKind + ":" + pageCategory + ":" + SafeToInt(operation.clientRequestId, 0).ToStr()
                 if m.cacheRecoveryKey <> retryKey then
                     m.cacheRecoveryKey = retryKey
@@ -2665,12 +2708,38 @@ sub onCatalogResponse()
                 data.Delete("diskPageStats")
             end if
             m.sectionScreen.pageResponse = data
+            if pageKind="favorites" and data.missingReferences<>invalid and m.activeSourceMode="xtream" then
+                if type(m.favoriteAttempted)<>"roAssociativeArray" then m.favoriteAttempted={}
+                for each reference in data.missingReferences
+                    key=reference.itemType+":"+reference.id
+                    if m.favoriteAttempted[key]<>true then
+                        m.favoriteAttempted[key]=true
+                        req="vod_info"
+                        if reference.itemType="series" then req="series_info"
+                        queueXtreamRequest(req,"favorite",SafeToInt(reference.id,0),false)
+                    end if
+                end for
+            end if
             if not data.isLoading then m.pendingSectionPage = invalid
         else if response.mode = "search" and m.activeView = "search" then
             if m.diskFailures <> invalid then data.searchFailed = m.diskFailures["vod_streams:all"] = true or m.diskFailures["series_list:all"] = true
-            m.searchScreen.searchResponse = data
+            if operation.clientRequestId = m.searchScreen.searchRequest.requestId then
+                print "[JESSFLIX_LOG][SEARCH_RESULTS_PUBLISHED] count=" + data.items.Count().ToStr()
+                m.searchScreen.searchResponse = data
+                if data.searchCursor <> invalid and response.revision <> m.catalogRevision then
+                    print "[JESSFLIX_LOG][SEARCH_STALE_IGNORED] reason=local_data_changed"
+                    m.searchScreen.callFunc("requestSearchPage")
+                else if data.searchCursor <> invalid then
+                    ' Yield between <=16 compact blocks. New query/view cancels this continuation.
+                    published.searchCursor = data.searchCursor
+                    queueCatalogQuery(published)
+                end if
+            else
+                print "[JESSFLIX_LOG][SEARCH_STALE_IGNORED] reason=request_changed"
+            end if
         end if
     else
+        if response.mode="search" then print "[JESSFLIX_LOG][SEARCH_STALE_IGNORED] reason=view_changed"
         print "[JESSFLIX_LOG][STALE_CALLBACK_IGNORED] source=catalog_page"
     end if
     processCatalogQueue()
@@ -2715,11 +2784,7 @@ sub onSearchPageRequest()
     if m.activeView <> "search" then return
     request = m.searchScreen.searchRequest
     if request = invalid then return
-    if request.query <> "" then
-        retry = m.lastDiskSearchGeneration <> request.queryGeneration
-        m.lastDiskSearchGeneration = request.queryGeneration
-        ensureDiskTypes(request.filterType, retry)
-    end if
+    print "[JESSFLIX_LOG][SEARCH_REQUEST] requestId=" + request.requestId.ToStr()
     queueCatalogQuery({mode: "search", query: request.query, filterType: request.filterType, page: request.page, clientRequestId: request.requestId})
 end sub
 
@@ -2896,6 +2961,7 @@ end sub
 
 sub ensureDiskCategory(kind as string, category as string)
     if m.activeSourceMode <> "xtream" or type(m.diskCatalogs) <> "roArray" then return
+    if category = "all" or category = "favorites" or category = "" then return
     if m.enqueueHomeSeed <> true then
         for each queued in m.xtreamQueue
             if queued.catId = category then
@@ -2964,13 +3030,8 @@ function diskCategoryPending(kind as string, category as string) as boolean
 end function
 
 sub ensureDiskTypes(filter as string, retry = false as boolean)
-    if filter = "live" or filter = "Canais" then return
-    if retry and m.diskFailures <> invalid then
-        m.diskFailures.Delete("vod_streams:all")
-        m.diskFailures.Delete("series_list:all")
-    end if
-    if filter <> "series" and filter <> "Séries" then ensureDiskCategory("movies", "all")
-    if filter <> "movie" and filter <> "Filmes" then ensureDiskCategory("series", "all")
+    ' Favorites resolve locally and then by exact ID in onCatalogResponse.
+    ' Retained entry point for existing category notifications; no catalog fetch.
 end sub
 
 ' Select scalar manifest metadata only. Disk IO remains exclusively in Tasks.
@@ -2994,7 +3055,7 @@ end function
 sub updateFigmaChrome()
     if m.figmaSidebar=invalid then return
     visible=m.activeView="home" or m.activeView="section" or m.activeView="search" or m.activeView="settings"
-    m.figmaSidebar.visible=visible
+    m.figmaSidebar.visible=(m.activeView="home")
     m.globalHeader.visible=visible
     index=0
     if m.activeView="section" then
@@ -3005,7 +3066,7 @@ sub updateFigmaChrome()
     else if m.activeView="settings" then
         index=6
     end if
-    m.figmaSidebar.activeIndex=index
+    if m.activeView<>"home" then m.figmaSidebar.activeIndex=index
     if visible then
         node=navigationNode(m.activeView)
         if node<>invalid then node.sidebarFocused=false
@@ -3036,6 +3097,7 @@ end sub
 sub onGlobalSidebarSelected()
     index=m.figmaSidebar.selectedIndex
     if index=0 then
+        m.figmaSidebar.activeIndex=0
         navigateToView("home",m.activeView<>"home")
     else if index=1 then
         openCatalogSection("live","TV ao vivo")

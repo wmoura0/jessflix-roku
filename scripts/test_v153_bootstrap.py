@@ -58,7 +58,7 @@ sub main()
  check(m.xtreamQueue.Count()=0 and not m.isXtreamTaskBusy,"live-only search never downloads VOD or series")
  m.searchScreen.searchRequest={requestId:1,query:"Item 49999",queryGeneration:1,filterType:"all",page:0}
  onSearchPageRequest()
- check(m.xtreamTask.requestType="vod_streams" and m.xtreamTask.categoryId="all","explicit global text search can request complete disk-backed discovery")
+ check(m.xtreamQueue.Count()=0 and not m.isXtreamTaskBusy,"v170 explicit search uses local disk discovery without a global download")
  check(m.vodStreams.Count()=0 and m.seriesList.Count()=0,"global search request does not allocate full resident media pools")
  for cycle=1 to 100
   for each category in ["3","4","5","6"]

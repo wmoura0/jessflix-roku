@@ -31,7 +31,7 @@
         <Group translation="[330,0]" id="heroBillboardGroup">
           <Rectangle translation="[0,0]" width="1590" height="505" color="0x090503FF" />
           <Rectangle translation="[820,0]" width="770" height="505" color="0x401405FF" />
-          <Poster translation="[820,0]" width="770" height="505" loadDisplayMode="scaleToZoom" id="heroBackdropPoster" />
+          <Poster translation="[820,0]" width="770" height="505" loadWidth="770" loadHeight="505" loadDisplayMode="scaleToZoom" id="heroBackdropPoster" />
           <Poster translation="[0,0]" width="1590" height="505" visible="false" id="heroVignetteLeft" />
           <Poster visible="false" id="heroVignetteBottom" />
           <Label translation="[54,60]" width="260" height="22" text="JESSFLIX" color="0xEB040BFF" font="font:SmallSystemFont" id="heroBadgeLabel" />

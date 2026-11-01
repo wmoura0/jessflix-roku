@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Actual Figma-mode SceneGraph controllers; native node/font/texture IO mocked.
-Assert geometry against decoded source .fig nodes, not a second handoff drawing.
+Retain unchanged Figma geometry; updated assertions follow explicit v1.7.0 overrides.
+Historical source measurements remain in docs/figma/v1.6.0/.
 """
 import argparse,json,tempfile,re,xml.etree.ElementTree as ET
 from pathlib import Path
@@ -16,21 +17,25 @@ sub main()
  seedFixture("movies","228",25)
  openSection("movies","228")
  settleRestarted()
- check(m.gridColsCount=6 and SectionPageSize()=8,"Figma six-column geometry preserves eight-item bounded window")
+ check(m.gridColsCount=4 and SectionPageSize()=8,"Figma four-column geometry preserves eight-item bounded window")
  check(m.visibleItems.Count()=8 and m.totalItems=25,"Figma-mode movie grid publishes eight real items from standalone disk context")
- check(m.posterSlots[0].cardWidth=210 and m.posterSlots[0].cardHeight=310,"movie poster dimensions equal original node 2:234")
- check(m.posterSlots[6].translation[0]=0 and m.posterSlots[6].translation[1]=360,"second row uses original y590 relative to y230")
- check(m.top.findNode("itemsContainer").translation[0]=380 and m.top.findNode("itemsContainer").translation[1]=230,"movie grid origin equals original frame")
+ check(m.posterSlots[0].cardWidth=255 and m.posterSlots[0].cardHeight=445,"v170 movie poster has 2:3 artwork and caption below")
+ check(m.posterSlots[4].translation[0]=0 and m.posterSlots[4].translation[1]=450,"second row preserves a bounded four-column grid")
+ check(m.top.findNode("itemsContainer").translation[0]=420 and m.top.findNode("itemsContainer").translation[1]=155,"full-screen movie grid follows vertical categories")
  m.focusZone="sidebar":m.catIndex=0
- check(onKeyEvent("left",true) and m.top.globalSidebarRequest=true,"left from categories requests shared sidebar")
+ check(onKeyEvent("left",true) and m.top.globalSidebarRequest<>true,"secondary categories cannot summon Home sidebar")
  m.top.globalSidebarRequest=false
- check(onKeyEvent("right",true) and m.catIndex=1,"horizontal pills navigate real categories with D-pad")
+ check(onKeyEvent("down",true) and m.catIndex=1,"vertical categories navigate real categories with D-pad")
  seedFixture("series","275",127)
  openSection("series","275"):settleRestarted()
  check(m.visibleItems.Count()=8 and m.visibleItems[0].itemType="series","Figma series grid preserves restarted Task publication")
  m.favoritesList=[{id:"10000",itemType:"movie",categoryId:"228"}]
  openSection("favorites","Filmes"):settleRestarted()
- check(m.gridColsCount=5 and m.posterSlots[0].cardWidth=245,"favorites use source frame five-column card dimensions")
+ check(m.gridColsCount=4 and m.posterSlots[0].cardWidth=240,"favorites retain bounded grid without Home sidebar")
+ m.focusZone="grid":m.gridRow=0:m.itemPage=0
+ check(onKeyEvent("up",true) and m.focusZone="sidebar","My List grid returns to real filters without hidden controls")
+ m.catIndex=0
+ check(onKeyEvent("right",true) and m.catIndex=1,"My List filter follows horizontal D-pad geometry")
  m.liveStreams=[]
  m.liveCategories.Push({id:"20",name:"News"})
  for i=1 to 2177
@@ -40,7 +45,7 @@ sub main()
  end for
  openSection("live","20"):settleRestarted()
  check(m.visibleItems.Count()=8 and m.totalItems=1952,"Figma Live preserves 2177/1952 resolution independent of disk")
- check(m.itemSlots[0].cardWidth=396 and m.itemSlots[0].cardHeight=58,"channel rows use original source dimensions")
+ check(m.itemSlots[0].cardWidth=651 and m.itemSlots[0].cardHeight=58,"channel rows expand into released Home sidebar space")
  m.itemPage=125:requestCurrentPage():onSectionPageRequest():settleRestarted()
  check(m.itemSlots[0].itemNumber="1001","channel numbering remains correct beyond 999 without truncating catalog")
  check(m.livePreviewGroup.visible,"live panel becomes visible with EPG below preview; static origin audited against 2:164")
@@ -65,8 +70,8 @@ sub main()
  check(m.badgeLabel.text="♥","favorite badge is real selected-item state")
  m.top.figmaStyle="landscape":m.top.cardWidth=340:m.top.cardHeight=160:m.top.progressRatio=.5
  onContentChanged()
- check(m.top.findNode("figmaProgressFill").width=158,"Continue Watching bar uses real persisted ratio")
- check(m.titleLabel.translation[0]=15 and m.titleLabel.translation[1]=18,"landscape title uses original Figma coordinates")
+ check(m.top.findNode("figmaProgressFill").width=170,"Continue Watching bar uses real persisted ratio")
+ check(m.titleLabel.translation[0]=8 and m.titleLabel.translation[1]>=m.iconPoster.height,"landscape title stays below artwork")
  m.top.isEnabled=false:onFocusVisualChanged()
  check(m.titleLabel.color="0x777780FF","disabled action is visually distinct")
  print "V160 FIGMA CARD REGRESSIONS COMPLETE"
@@ -88,7 +93,7 @@ sub main()
  check(onKeyEvent("OK",true) and m.top.selectedAction.type="open_item","secondary Hero button opens information")
  m.focusRow=1:m.focusCol=0
  check(onKeyEvent("down",true) and m.focusRow=2,"Hero reaches real dynamic rails")
- check(m.moviesRowGroup.translation[0]=365 and m.moviesRowGroup.translation[1]=755,"Home rail origin equals source frame")
+ check(m.moviesRowGroup.translation[0]=365 and m.moviesRowGroup.translation[1]=525,"Home rail compacts absent Continue Watching and leaves room for captions")
  m.focusCol=0
  check(onKeyEvent("left",true) and m.top.globalSidebarRequest=true,"rail boundary returns to global navigation")
  m.top.visible=false:onHomeVisibilityChanged()
@@ -104,7 +109,7 @@ sub main()
  onKeyEvent("down",true):onKeyEvent("OK",true)
  check(m.top.settingsAction.action="manage_categories","approved category row opens existing visibility manager")
  m.figmaGroup=0:UiSettingsMain():onKeyEvent("OK",true)
- check(m.inFigmaDetails and m.detailOptions.Count()=3,"account drilldown keeps connection, LAN and logout actions")
+ check(m.inFigmaDetails and m.detailOptions.Count()=4,"account drilldown keeps connection, LAN and logout actions")
  onKeyEvent("down",true):onKeyEvent("down",true):onKeyEvent("OK",true)
  check(m.confirmClearPending,"logout still requires existing deliberate confirmation")
  onKeyEvent("back",true)
@@ -175,9 +180,9 @@ sub main()
  m.figmaSidebar=fakeNode("sidebar"):m.globalHeader=fakeNode("header")
  m.activeView="section":m.currentSectionKey="movies"
  updateFigmaChrome()
- check(m.figmaSidebar.activeIndex=2 and m.figmaSidebar.visible,"root chrome selects Movies without rebuilding catalog")
+ check(m.figmaSidebar.activeIndex=2 and not m.figmaSidebar.visible,"root chrome selects Movies without rebuilding catalog")
  onGlobalSidebarRequested()
- check(m.sectionScreen.sidebarFocused and m.figmaSidebar.lastMethod="restoreSidebarFocus","root transfers visual focus to global sidebar")
+ check(m.sectionScreen.sidebarFocused<>true,"secondary screen does not transfer focus to hidden sidebar")
  onGlobalSidebarDismissed()
  check(not m.sectionScreen.sidebarFocused and m.sectionScreen.lastMethod="restoreFocus","sidebar dismissal restores prior section leaf focus")
  m.figmaSidebar.selectedIndex=4:onGlobalSidebarSelected()
@@ -196,10 +201,10 @@ sub main()
  m.top.cardWidth=210:m.top.cardHeight=310:m.top.figmaStyle="poster":m.top.titleText="Real title"
  m.top.metaText="2024":m.top.badgeText="FILME":m.top.iconUri="":m.top.ratingText="★":m.top.isFocused=true:m.top.progressRatio=.25
  init()
- check(m.titleLabel.translation[1]=130 and m.titleLabel.vertAlign="top","poster title matches original node 2:236 baseline box")
- check(m.metaLabel.translation[1]=268 and m.metaLabel.height=18,"poster metadata matches original node 2:237")
+ check(m.titleLabel.translation[1]>=m.coverPoster.height and m.titleLabel.vertAlign="top","poster caption is below entire image")
+ check(not m.metaLabel.visible,"optional metadata stays hidden when there is no room")
  check(m.top.findNode("figmaHeartCircle").visible and m.ratingLabel.text="♥","favorite circle is bound to actual favorite state")
- check(m.coverPoster.loadWidth=210 and m.coverPoster.loadHeight=258,"poster decode dimensions match rendered artwork")
+ check(m.coverPoster.loadWidth=210 and m.coverPoster.loadHeight=315,"poster decode dimensions match rendered artwork")
  print "V160 FIGMA POSTER REGRESSIONS COMPLETE"
 end sub
 '''

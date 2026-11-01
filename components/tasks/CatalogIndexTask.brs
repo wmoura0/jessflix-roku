@@ -7,7 +7,9 @@ sub executeIndexOperation()
     request = m.top.request
     if request = invalid then return
     response = {requestId: request.requestId, revision: request.revision, navEpoch: request.navEpoch, mode: request.mode, scopeKey: request.scopeKey, isSuccess: true}
-    if request.liveDirect = true then
+    if request.localDirect = true then
+        response.page = DiskResolveLocal(request)
+    else if request.liveDirect = true then
         CategoryTrace("LIVE_PAGE_RESOLVE_START", "live", request.categoryId, -1, request.requestId)
         response.page = ResolveLivePage(request)
     else if request.diskDirect = true then

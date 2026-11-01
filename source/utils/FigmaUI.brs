@@ -1,4 +1,5 @@
-' Geometry comes from the decoded .fig, in the app's existing 1920x1080 logical space.
+' Original Figma geometry with v1.7.0 navigation/card overrides requested after physical QA.
+' Keep the existing 1920x1080 logical space (2/3 scale at 1280x720).
 ' Roku scales the whole scene proportionally for HD; no Render-thread catalog IO.
 sub UiFont(label as dynamic, size as integer, bold = false as boolean)
     if label = invalid then return
@@ -15,10 +16,8 @@ end function
 
 function SectionCategoryCapacity() as integer
     if m.top.figmaEnabled <> true then return 8
-    if m.currentSectionKey="live" then return 11
-    if m.currentSectionKey = "series" then return 5
     if m.currentSectionKey = "favorites" then return 4
-    return 7
+    return 11
 end function
 
 sub UiSectionLayout()
@@ -26,9 +25,11 @@ sub UiSectionLayout()
     isLive = m.currentSectionKey = "live"
     cats = m.top.findNode("categoryContainer")
     items = m.top.findNode("itemsContainer")
-    m.top.findNode("categoryPanel").visible = isLive
+    vertical = m.currentSectionKey <> "favorites"
+    m.top.findNode("categoryPanel").visible = vertical
+    m.top.findNode("categoryPanel").panelWidth = 360
     m.top.findNode("channelsPanel").visible = isLive
-    m.sidebarHeaderLabel.visible = isLive
+    m.sidebarHeaderLabel.visible = vertical
     subtitles={live:"Assista aos seus canais favoritos em tempo real",movies:"Um catálogo completo com os melhores filmes",series:"Suas séries favoritas, completas e atualizadas",favorites:"Seus favoritos em um só lugar"}
     if subtitles.DoesExist(m.currentSectionKey) then m.sectionSubtitleLabel.text=subtitles[m.currentSectionKey]
     if isLive then
@@ -38,22 +39,37 @@ sub UiSectionLayout()
     m.top.findNode("detailTitleLabel").visible = not isLive
     m.top.findNode("detailBodyLabel").visible = not isLive
     if isLive then
-        cats.translation = [355,155]
-        items.translation = [675,155]
+        cats.translation = [30,155]
+        items.translation = [420,155]
+        m.top.findNode("channelsPanel").panelWidth=675
         m.itemsHeaderLabel.translation = [22,18]
+        m.itemsHeaderLabel.height=33
         m.itemsPageLabel.translation = [0,810]
     else
-        cats.translation = [380,150]
-        items.translation = [380,230]
-        m.itemsHeaderLabel.translation = [0,710]
-        m.itemsPageLabel.translation = [900,710]
-        if m.currentSectionKey = "favorites" then items.translation = [380,235]
+        cats.translation = [30,155]
+        items.translation = [420,155]
+        m.itemsHeaderLabel.translation = [0,900]
+        m.itemsHeaderLabel.height=24
+        m.itemsPageLabel.translation = [900,900]
+        if m.currentSectionKey = "favorites" then
+            cats.translation=[60,115]
+            items.translation=[60,180]
+            m.itemsHeaderLabel.translation=[0,870]
+            m.itemsPageLabel.translation=[900,870]
+            m.sectionSubtitleLabel.visible=false
+        end if
     end if
-    for i = 0 to 7
+    m.sectionSubtitleLabel.visible=m.currentSectionKey<>"favorites"
+    m.sectionTitleLabel.translation=[45,42]
+    m.sectionSubtitleLabel.translation=[47,98]
+    m.top.findNode("detailTitleLabel").visible=false
+    m.top.findNode("detailBodyLabel").visible=false
+    m.top.findNode("btnSearch").visible=false
+    for i = 0 to m.catSlots.Count()-1
         m.catSlots[i].figmaStyle = "pill"
-        if isLive then
+        if vertical then
             m.catSlots[i].translation = [12,86+i*66]
-            m.catSlots[i].cardWidth = 276
+            m.catSlots[i].cardWidth = 336
             m.catSlots[i].cardHeight = 54
             m.catSlots[i].figmaStyle = "category"
         else
@@ -67,53 +83,55 @@ sub UiSectionLayout()
             m.catSlots[i].cardWidth = w
             m.catSlots[i].cardHeight = 48
         end if
+        if i < 8 then
         if isLive then
             m.itemSlots[i].translation = [12,86+i*69]
-            m.itemSlots[i].cardWidth = 396
+            m.itemSlots[i].cardWidth = 651
             m.itemSlots[i].cardHeight = 58
             m.itemSlots[i].figmaStyle = "channel"
         end if
-        cols = 6 : w = 210 : h = 310 : gap = 245 : rowGap = 360
+        cols = 4 : w = 255 : h = 445 : gap = 365 : rowGap = 450
         if m.currentSectionKey = "favorites" then
-            cols = 5 : w = 245 : h = 325 : gap = 285 : rowGap = 370
+            cols = 4 : w = 240 : h = 420 : gap = 440 : rowGap = 435
         end if
         m.posterSlots[i].translation = [(i mod cols)*gap,Int(i/cols)*rowGap]
         m.posterSlots[i].cardWidth = w
         m.posterSlots[i].cardHeight = h
         m.posterSlots[i].figmaStyle = "poster"
+        end if
     end for
     UiFont(m.sectionTitleLabel,46,true)
     UiFont(m.sectionSubtitleLabel,21)
     UiFont(m.sidebarHeaderLabel,27,true)
     UiFont(m.itemsHeaderLabel,27,true)
+    if not isLive then UiFont(m.itemsHeaderLabel,18,true)
+    UiFont(m.itemsPageLabel,18)
     print "[JESSFLIX_LOG][UI_SECTION_RENDER] section=" + m.currentSectionKey
 end sub
 
 function UiSectionKey(key as string) as boolean
     if m.top.figmaEnabled <> true then return false
-    if key="up" and m.focusZone="sidebar" and m.catIndex=0 then
-        m.top.globalSidebarRequest=true
-        return true
-    end if
-    if key = "left" and (m.focusZone = "top" or (m.focusZone = "sidebar" and (m.currentSectionKey = "live" or m.catIndex = 0))) then
-        m.top.globalSidebarRequest = true
-        return true
-    end if
-    if m.focusZone = "sidebar" and m.currentSectionKey <> "live" then
-        if key = "left" or key = "right" then
-            if key = "left" and m.catIndex > 0 then m.catIndex = m.catIndex - 1
-            if key = "right" and m.catIndex + 1 < m.allCategories.Count() then m.catIndex = m.catIndex + 1
-            capacity = SectionCategoryCapacity()
-            if m.catIndex < m.catOffset then m.catOffset = m.catIndex
-            if m.catIndex >= m.catOffset+capacity then m.catOffset = m.catIndex-capacity+1
-            renderSidebar()
-            updateVisualFocus()
-            return true
-        else if key = "down" then
-            if m.visibleItems.Count() > 0 then m.focusZone = "grid"
-            updateVisualFocus()
+    if m.focusZone="top" then m.focusZone="sidebar"
+    if m.currentSectionKey="favorites" and m.focusZone="sidebar" then
+        if key="left" or key="right" then
+            if key="left" and m.catIndex>0 then m.catIndex=m.catIndex-1
+            if key="right" and m.catIndex+1<m.allCategories.Count() then m.catIndex=m.catIndex+1
+            renderSidebar():updateVisualFocus():return true
+        else if key="down" then
+            if m.visibleItems.Count()>0 then m.focusZone="grid"
+            updateVisualFocus():return true
+        else if key="up" then
             return true
         end if
+    end if
+    if m.focusZone="grid" and key="up" and m.gridRow=0 and m.itemPage=0 then
+        m.focusZone="sidebar"
+        updateVisualFocus()
+        return true
+    end if
+    if m.currentSectionKey <> "favorites" then
+        ' Vertical category navigation is handled by the bounded Section controller.
+        if m.focusZone="sidebar" and (key="left" or (key="up" and m.catIndex=0)) then return true
     end if
     if m.currentSectionKey = "live" and m.focusZone = "grid" and key = "right" then
         m.focusZone = "epg"
@@ -122,7 +140,8 @@ function UiSectionKey(key as string) as boolean
         return true
     end if
     if m.focusZone = "epg" then
-        if key = "left" or key = "back" then
+        if key = "back" then return false
+        if key = "left" then
             m.focusZone = "grid"
             updateVisualFocus()
             m.top.findNode("epgTitle").color = "0xF7F7FAFF"
@@ -136,30 +155,35 @@ sub UiHomeLayout()
     if m.top.figmaEnabled <> true then return
     m.moviesRowTitleLabel.text = "Novos Filmes"
     m.seriesRowTitleLabel.text = "Séries em Destaque"
+    nextY=525
     for each row in m.dynamicRows
-        y = 755
-        if row.cards.Count() > 0 then
-            if row.cards[0].id = "cwCard0" then y = 525
-            if row.cards[0].id = "serCard0" then y = 985
-        end if
+        y=nextY
+        isContinue=false
+        if row.cards.Count()>0 then isContinue=(row.cards[0].id="cwCard0")
         row.topY = y
-        row.height = 200
+        row.height = 470
+        if isContinue then row.height=270
         for i = 0 to row.cards.Count()-1
             card = row.cards[i]
-            card.figmaStyle = "landscape"
-            card.cardWidth = 275
-            card.cardHeight = 150
-            card.translation = [i*300,50]
-            if y = 525 then
+            card.figmaStyle = "poster"
+            card.cardWidth = 240
+            card.cardHeight = 420
+            card.translation = [i*280,50]
+            if isContinue then
                 card.cardWidth = 340
-                card.cardHeight = 160
+                card.figmaStyle = "landscape"
+                card.cardHeight = 230
                 card.translation = [i*370,50]
             end if
         end for
+        if row.cards.Count()>0 then
+            if row.cards[0].id="cwCard0" then m.cwRowGroup.translation=[365,y]
+            if row.cards[0].id="movCard0" then m.moviesRowGroup.translation=[365,y]
+            if row.cards[0].id="serCard0" then m.seriesRowGroup.translation=[365,y]
+        end if
+        nextY=y+row.height+30
+        if isContinue then nextY=y+row.height+15
     end for
-    m.cwRowGroup.translation = [365,525]
-    m.moviesRowGroup.translation = [365,755]
-    m.seriesRowGroup.translation = [365,985]
     m.top.findNode("viewportContainer").translation = [0,0]
     UiFont(m.heroTitleLabel,56,true)
     UiFont(m.heroBadgeLabel,18,true)
@@ -284,7 +308,7 @@ sub UiFocusableLayout()
     if style="settings" and not focused then m.top.findNode("figmaSurface").visible=false
     artwork=m.top.findNode("figmaArtwork")
     artwork.visible=(style="landscape")
-    artwork.width=w:artwork.height=h-32:artwork.color="0x260B0EFF"
+    artwork.width=w:artwork.height=h-62:artwork.color="0x260B0EFF"
     number=m.top.findNode("figmaChannelNumber")
     number.visible=(style="channel"):number.text=m.top.itemNumber
     UiFont(number,17)
@@ -305,14 +329,14 @@ sub UiFocusableLayout()
     else if style="category" then
         m.titleLabel.translation=[13,13]:m.titleLabel.width=w-26:m.titleLabel.height=22:UiFont(m.titleLabel,18)
     else if style="channel" then
-        m.titleLabel.translation=[123,15]:m.titleLabel.width=210:m.titleLabel.height=23:UiFont(m.titleLabel,19,true)
+        m.titleLabel.translation=[123,15]:m.titleLabel.width=w-186:m.titleLabel.height=23:UiFont(m.titleLabel,19,true)
         m.iconPoster.translation=[68,10]:m.iconPoster.width=38:m.iconPoster.height=38
         m.iconPoster.visible=(m.top.iconUri<>"" and m.posterFailed<>true)
         m.iconPoster.loadWidth=38:m.iconPoster.loadHeight=38
         m.glyphBox.visible=not m.iconPoster.visible:m.glyphBox.translation=[68,10]:m.glyphBox.width=38:m.glyphBox.height=38
         m.glyphLabel.width=38:m.glyphLabel.height=38:m.glyphLabel.text=Left(m.top.titleText,2):m.glyphLabel.color="0xF7F7FAFF"
         m.badgeBg.visible=(Instr(1,m.top.badgeText,"★")>0)
-        m.badgeBg.translation=[350,10]:m.badgeBg.width=35:m.badgeBg.height=30
+        m.badgeBg.translation=[w-46,10]:m.badgeBg.width=35:m.badgeBg.height=30
         m.badgeLabel.text="♥":m.badgeLabel.width=35:m.badgeLabel.color="0xEB040BFF"
     else if style="settings" then
         m.titleLabel.translation=[28,28]:m.titleLabel.width=w-70:m.titleLabel.height=29:UiFont(m.titleLabel,24,true)
@@ -321,20 +345,21 @@ sub UiFocusableLayout()
     else if style="search" then
         m.titleLabel.translation=[78,18]:m.titleLabel.height=27:UiFont(m.titleLabel,22)
     else if style="landscape" then
-        m.titleLabel.translation=[15,18]:m.titleLabel.width=w-30:m.titleLabel.height=25:UiFont(m.titleLabel,21,true)
-        m.iconPoster.translation=[0,0]:m.iconPoster.width=w:m.iconPoster.height=h-32
+        m.titleLabel.translation=[8,h-54]:m.titleLabel.width=w-16:m.titleLabel.height=48:m.titleLabel.wrap=true:m.titleLabel.maxLines=2:UiFont(m.titleLabel,21,true)
+        m.iconPoster.translation=[0,0]:m.iconPoster.width=w:m.iconPoster.height=h-62
         m.iconPoster.visible=(m.top.iconUri<>"" and m.posterFailed<>true)
+        m.iconPoster.loadWidth=Int(w):m.iconPoster.loadHeight=Int(h-62)
         m.iconPoster.loadDisplayMode="scaleToZoom"
     end if
     track=m.top.findNode("figmaProgressTrack"):fill=m.top.findNode("figmaProgressFill")
     track.visible=(style="landscape" and m.top.progressRatio>=0)
     fill.visible=track.visible
-    track.translation=[12,h-18]:track.width=w-24
+    track.translation=[0,h-66]:track.width=w
     fill.translation=track.translation
     ratio=m.top.progressRatio
     if ratio<0 then ratio=0
     if ratio>1 then ratio=1
-    fill.width=(w-24)*ratio
+    fill.width=w*ratio
 end sub
 
 sub UiPosterLayout()
@@ -344,20 +369,19 @@ sub UiPosterLayout()
     m.bgRect.visible=false:m.scrimPoster.visible=false:m.focusFrame.visible=false
     m.scrimPoster.uri="":m.focusFrame.uri=""
     artwork=m.top.findNode("figmaArtwork")
-    artwork.visible=true:artwork.width=w:artwork.height=h-52:artwork.color="0x29090EFF"
-    if landscape then artwork.height=h-32
+    imageH=Int(w*1.5)
+    if landscape then imageH=h-62
+    artwork.visible=true:artwork.width=w:artwork.height=imageH:artwork.color="0x121214FF"
     m.placeholderGlyph.visible=false
-    m.coverPoster.translation=[0,0]:m.coverPoster.width=w:m.coverPoster.height=h-52
-    m.coverPoster.loadWidth=Int(w):m.coverPoster.loadHeight=Int(h-52)
-    if landscape then m.coverPoster.height=h-32
-    m.titleLabel.translation=[14,Int((h-52)/2)]
-    if h=310 then m.titleLabel.translation=[14,130]
-    if landscape then m.titleLabel.translation=[15,18]
-    m.titleLabel.width=w-28:m.titleLabel.height=50:m.titleLabel.wrap=true
+    m.coverPoster.translation=[0,0]:m.coverPoster.width=w:m.coverPoster.height=imageH
+    m.coverPoster.loadWidth=Int(w):m.coverPoster.loadHeight=imageH
+    m.coverPoster.loadDisplayMode="scaleToZoom"
+    m.titleLabel.translation=[4,imageH+8]
+    m.titleLabel.width=w-8:m.titleLabel.height=48:m.titleLabel.wrap=true
     m.titleLabel.vertAlign="top":m.titleLabel.maxLines=2
     m.titleLabel.color="0xF7F7FAFF":UiFont(m.titleLabel,21,true)
-    m.metaLabel.visible=not landscape:m.metaLabel.translation=[14,h-42]
-    m.metaLabel.color="0x9E9EA8FF":m.metaLabel.vertAlign="top":m.metaLabel.height=18:UiFont(m.metaLabel,15)
+    m.metaLabel.visible=false:m.metaLabel.translation=[4,imageH+58]
+    m.metaLabel.color="0x9E9EA8FF":UiFont(m.metaLabel,15)
     m.badgeRect.visible=false
     favorite=(m.top.ratingText="★" or m.top.ratingText="♥")
     m.ratingBg.visible=favorite:m.ratingBg.translation=[w-50,12]:m.ratingBg.width=38:m.ratingBg.height=38
@@ -366,44 +390,51 @@ sub UiPosterLayout()
     circle.visible=favorite:circle.translation=[w-50,12]
     track=m.top.findNode("figmaProgressTrack"):fill=m.top.findNode("figmaProgressFill")
     track.visible=(m.top.progressRatio>=0):fill.visible=track.visible
-    track.translation=[12,h-12]:track.width=w-24:fill.translation=track.translation
+    track.translation=[0,imageH-6]:track.width=w:fill.translation=track.translation
     ratio=m.top.progressRatio
     if ratio<0 then ratio=0
     if ratio>1 then ratio=1
-    fill.width=(w-24)*ratio
+    fill.width=w*ratio
 end sub
 
 sub UiSettingsMain()
+    m.top.findNode("settingsDivider0").visible=true
+    m.top.findNode("settingsDivider1").visible=true
     m.inFigmaDetails=false
     m.top.findNode("settingsDetailPanel").visible=false
     m.top.findNode("optLogout").visible=false
-    ids=["optManageConnection","optManageCategories","optSyncCatalog","optLanTransfer","optClearTempCache"]
-    titles=["Conta","Categorias ocultas","Reprodução","Aparência","Diagnóstico"]
-    descriptions=["Dados da conta e status da conexão","Escolha categorias para ocultar em TV, Filmes e Séries","Preferências de player, preview e retomada","Interface escura JessFlix e opções de foco","Status do catálogo e informações técnicas"]
-    for i=0 to 4
+    ids=["optManageConnection","optManageCategories","optClearTempCache"]
+    m.top.findNode("optSyncCatalog").visible=false
+    m.top.findNode("optLanTransfer").visible=false
+    titles=["Conta","Categorias ocultas","Diagnóstico"]
+    descriptions=["Dados da conta e status da conexão","Escolha categorias para ocultar em TV, Filmes e Séries","Status do catálogo e informações técnicas"]
+    for i=0 to 2
         card=m.top.findNode(ids[i])
         card.translation=[380,160+i*132]:card.cardWidth=1100:card.cardHeight=132
         card.titleText=titles[i]:card.subtitleText=descriptions[i]:card.visible=true
         card.isFocused=(m.figmaGroup=i and m.top.sidebarFocused<>true)
     end for
+    m.top.findNode("optExitApp").visible=false
     m.top.findNode("optExitApp").translation=[1510,820]
     m.top.findNode("optExitApp").cardWidth=320:m.top.findNode("optExitApp").cardHeight=72
     m.top.findNode("optExitApp").titleText="Sair do aplicativo"
-    m.top.findNode("optExitApp").isFocused=(m.figmaGroup=5 and m.top.sidebarFocused<>true)
+    m.top.findNode("optExitApp").isFocused=(m.figmaGroup=3 and m.top.sidebarFocused<>true)
     UiFont(m.top.findNode("settingsTitle"),46,true)
     UiFont(m.top.findNode("settingsSubtitle"),21)
 end sub
 
 sub UiSettingsDetails()
     m.confirmClearPending=false
+    m.top.findNode("settingsDivider0").visible=false
+    m.top.findNode("settingsDivider1").visible=false
     m.inFigmaDetails=true
     m.top.findNode("settingsDetailPanel").visible=true
     for each card in m.options
         card.visible=false
     end for
     m.detailOptions=[]
-    if m.figmaGroup=0 then m.detailOptions=[0,2,4]
-    if m.figmaGroup=4 then m.detailOptions=[1,3]
+    if m.figmaGroup=0 then m.detailOptions=[0,2,4,5]
+    if m.figmaGroup=2 then m.detailOptions=[1,3]
     titles=["Configurar conta / fonte","Atualizar catálogo","Transferência pela rede local","Limpar cache temporário","Desconectar","Sair do aplicativo","Categorias ocultas"]
     for i=0 to m.detailOptions.Count()-1
         index=m.detailOptions[i]:card=m.options[index]
@@ -415,13 +446,7 @@ sub UiSettingsDetails()
     refreshDiagnosticPanel()
     m.panelTitleLabel.translation=[408,188]:m.panelTitleLabel.width=1000
     m.panelBodyLabel.translation=[880,248]:m.panelBodyLabel.width=560
-    if m.figmaGroup=2 then
-        m.panelTitleLabel.text="Reprodução"
-        m.panelBodyLabel.text="TV ao vivo: primeiro OK inicia a prévia; segundo OK no mesmo canal abre tela cheia."+Chr(10)+"O progresso de filmes e episódios é salvo automaticamente."
-    else if m.figmaGroup=3 then
-        m.panelTitleLabel.text="Aparência"
-        m.panelBodyLabel.text="Tema JessFlix preto e vermelho. Use o direcional para navegar; o foco permanece destacado."
-    end if
+
 end sub
 
 function UiSettingsKey(key as string) as boolean
@@ -448,12 +473,12 @@ function UiSettingsKey(key as string) as boolean
             m.top.globalSidebarRequest=true:return true
         else if key="up" or key="down" then
             if key="up" and m.figmaGroup>0 then m.figmaGroup=m.figmaGroup-1
-            if key="down" and m.figmaGroup<5 then m.figmaGroup=m.figmaGroup+1
+            if key="down" and m.figmaGroup<2 then m.figmaGroup=m.figmaGroup+1
             UiSettingsMain():return true
         else if key="OK" then
             if m.figmaGroup=1 then
                 m.top.settingsAction={action:"manage_categories"}
-            else if m.figmaGroup=5 then
+            else if m.figmaGroup=3 then
                 m.top.settingsAction={action:"exit_app"}
             else
                 UiSettingsDetails()

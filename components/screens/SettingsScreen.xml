@@ -19,6 +19,7 @@
   <children>
     <Rectangle translation="[0,0]" width="1920" height="1080" color="0x030304FF" />
     <Group focusable="true" id="settingsFocusCatcher" />
+    <RoundedPanel translation="[380,160]" panelWidth="1100" panelHeight="760" fillColor="0x09090BFF" radius="16" id="settingsMainPanel" />
     <Group visible="false" id="settingsDetailPanel">
       <Rectangle translation="[380,160]" width="1100" height="760" color="0x09090BFF" />
       <Label translation="[408,188]" width="1044" height="50" text="" color="0xF7F7FAFF" font="font:SmallSystemFont" id="panelTitleLabel" />
@@ -27,19 +28,16 @@
     <Label translation="[380,42]" width="700" height="56" text="Configurações" color="0xF7F7FAFF" font="font:SmallSystemFont" id="settingsTitle" />
     <Label translation="[382,98]" width="1000" height="25" text="Personalize o JessFlix no seu Roku" color="0xF7F7FAFF" font="font:SmallSystemFont" id="settingsSubtitle" />
     <FocusableCard translation="[340,30]" cardWidth="36" cardHeight="48" figmaStyle="button" titleText="‹" id="btnBack" focusable="true" visible="false" />
-    <RoundedPanel translation="[380,160]" panelWidth="1100" panelHeight="760" fillColor="0x09090BFF" radius="16" />
     <FocusableCard translation="[380,160]" cardWidth="1100" cardHeight="132" figmaStyle="settings" titleText="Conta" id="optManageConnection" subtitleText="Dados da conta e status da conexão" focusable="true" />
     <FocusableCard translation="[380,292]" cardWidth="1100" cardHeight="132" figmaStyle="settings" titleText="Categorias ocultas" id="optManageCategories" subtitleText="Escolha categorias para ocultar em TV, Filmes e Séries" focusable="true" />
-    <FocusableCard translation="[380,424]" cardWidth="1100" cardHeight="132" figmaStyle="settings" titleText="Reprodução" id="optSyncCatalog" subtitleText="Preferências de player, preview e retomada" focusable="true" />
-    <FocusableCard translation="[380,556]" cardWidth="1100" cardHeight="132" figmaStyle="settings" titleText="Aparência" id="optLanTransfer" subtitleText="Interface escura JessFlix e opções de foco" focusable="true" />
-    <FocusableCard translation="[380,688]" cardWidth="1100" cardHeight="132" figmaStyle="settings" titleText="Diagnóstico" id="optClearTempCache" subtitleText="Status do catálogo e informações técnicas" focusable="true" />
+    <FocusableCard translation="[380,424]" cardWidth="1100" cardHeight="132" figmaStyle="settings" visible="false" titleText="Atualizar catálogo" id="optSyncCatalog" subtitleText="" focusable="true" />
+    <FocusableCard translation="[380,556]" cardWidth="1100" cardHeight="132" figmaStyle="settings" visible="false" titleText="Transferência pela rede local" id="optLanTransfer" subtitleText="" focusable="true" />
+    <FocusableCard translation="[380,424]" cardWidth="1100" cardHeight="132" figmaStyle="settings" titleText="Diagnóstico" id="optClearTempCache" subtitleText="Status do catálogo e informações técnicas" focusable="true" />
     <FocusableCard translation="[1510,820]" cardWidth="320" cardHeight="72" figmaStyle="button" titleText="Sair do aplicativo" id="optExitApp" focusable="true" isPrimary="true" />
     <FocusableCard translation="[1510,910]" cardWidth="320" cardHeight="62" figmaStyle="button" titleText="Desconectar" id="optLogout" focusable="true" />
     <Label translation="[380,950]" width="1450" height="70" text="" color="0xF7F7FAFF" font="font:SmallSystemFont" id="feedbackBannerLabel" wrap="true" />
-    <Rectangle translation="[408,293]" width="1044" height="2" color="0x29292EFF" />
-    <Rectangle translation="[408,425]" width="1044" height="2" color="0x29292EFF" />
-    <Rectangle translation="[408,557]" width="1044" height="2" color="0x29292EFF" />
-    <Rectangle translation="[408,689]" width="1044" height="2" color="0x29292EFF" />
+    <Rectangle translation="[408,293]" width="1044" height="2" color="0x29292EFF" id="settingsDivider0" />
+    <Rectangle translation="[408,425]" width="1044" height="2" color="0x29292EFF" id="settingsDivider1" />
   </children>
   <script type="text/brightscript" uri="pkg:/source/utils/FigmaUI.brs" />
 </component>

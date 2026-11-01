@@ -128,7 +128,7 @@ sub refreshDiagnosticPanel()
         else if summary.accountStatus <> invalid and summary.accountStatus <> "" then
             usrStr = SafeToString(summary.accountStatus, usrStr)
         end if
-        scope = SafeToString(summary.scopeKey, scope)
+        scope = "Protegido"
         favCount = SafeToInt(summary.favoritesCount, 0)
         cwCount = SafeToInt(summary.historyCount, 0)
         m3uCount = SafeToInt(summary.m3uCount, 0)
@@ -143,7 +143,7 @@ sub refreshDiagnosticPanel()
     end if
 
     lines = [
-        "• Aplicativo: JessFlix Roku TV v1.6.0 (SceneGraph FHD 1920x1080)",
+        "• Aplicativo: JessFlix Roku TV v1.7.0 (SceneGraph FHD 1920x1080)",
         "• Dispositivo Roku: " + modelName + " (Roku OS " + osVer + ")  •  Rede LAN: " + localIp,
         "• Fonte Ativa: " + sourceLabel,
         "• Endereço Sanitizado: " + srvSanitized,

@@ -141,8 +141,8 @@ sub syncGridModeDimensions()
         m.gridRowsCount = 8
     end if
     if m.top.figmaEnabled = true and m.usePosterGrid then
-        m.gridColsCount=6:m.gridRowsCount=2
-        if m.currentSectionKey="favorites" then m.gridColsCount=5
+        m.gridColsCount=4:m.gridRowsCount=2
+        if m.currentSectionKey="favorites" then m.gridColsCount=4
     end if
     m.livePreviewGroup.visible = isLive
     for i = 0 to 7

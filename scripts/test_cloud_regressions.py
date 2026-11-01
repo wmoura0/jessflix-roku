@@ -39,10 +39,14 @@ def functions(file, names):
         names.append("catalogPageManifests")
     if file == "source/services/DiskCatalog.brs" and "DiskQuery" in names and "DiskResolvePage" not in names:
         names.append("DiskResolvePage")
+        names.append("DiskResolveLocal")
+        names.append("DiskFavoritePath")
     if file == "components/MainScene.brs" and "navigateToView" in names and "updateFigmaChrome" not in names:
         names.append("updateFigmaChrome")
     if file == "components/screens/DetailScreen.brs" and "onDetailedInfoChanged" in names and "onAutoPlayMovieChanged" not in names:
         names.append("onAutoPlayMovieChanged")
+    if file == "components/MainScene.brs" and "onScreenNavigateBack" in names and "onGlobalSidebarRequested" not in names:
+        names.append("onGlobalSidebarRequested")
     source = (ROOT / file).read_text()
     result = []
     for name in names:

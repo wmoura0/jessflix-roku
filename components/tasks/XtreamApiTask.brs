@@ -238,6 +238,22 @@ sub executeXtreamRequest()
         return
     end if
 
+    if catId="favorite" and (reqType="vod_info" or reqType="series_info") then
+        info=json.info
+        if type(info)<>"roAssociativeArray" then info={}
+        movie=json.movie_data
+        if type(movie)<>"roAssociativeArray" then movie={}
+        kind="movies":media="movie"
+        if reqType="series_info" then kind="series":media="series"
+        raw={stream_id:targetId,series_id:targetId,name:SafeToString(info.name,SafeToString(movie.name,"")),category_id:SafeToString(movie.category_id,SafeToString(info.category_id,"0")),cover:SafeToString(info.cover,SafeToString(info.movie_image,"")),container_extension:SafeToString(movie.container_extension,"")}
+        row=DiskCompactRow(raw,kind,[user,pass])
+        success=false
+        if row<>invalid and raw.name<>"" then success=DiskWrite(DiskFavoritePath(m.top.favoriteScopeKey,media,targetId.ToStr()),FormatJson([row]))
+        json=invalid
+        m.top.response={requestToken:token,requestType:reqType,targetId:targetId,isSuccess:success}
+        return
+    end if
+
     ' 4. Detalhes de Filme (VOD Info)
     if reqType = "vod_info" then
         vodInfo = ParseXtreamVodInfo(json, targetId, "")

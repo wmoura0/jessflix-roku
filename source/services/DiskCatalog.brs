@@ -300,17 +300,33 @@ function DiskQuery(store as object, request as object) as object
     size = SafeToInt(request.pageSize, 8)
     if size < 1 or size > 8 then size = 8
     page = SafeToInt(request.page, 0)
-    result = {items: [], totalCount: 0, page: page, favoriteIds: {}, residentCount: 0, cachedCategoryCount: store.disk.Count()}
+    result = {items: [], totalCount: 0, page: page, favoriteIds: {}, resolvedIds: {}, residentCount: 0, cachedCategoryCount: store.disk.Count()}
     skip = SafeToInt(request.offset, page * size)
     kinds = [kind]
     searching = request.mode = "search"
-    personal = kind = "favorites"
+    personal = kind = "favorites" and not searching
     if searching or personal then kinds = ["movies", "series"]
+    if searching then
+        if request.filterType="movie" then kinds=["movies"]
+        if request.filterType="series" then kinds=["series"]
+        if request.filterType="live" then kinds=[]
+    end if
     query = LCase(SafeToString(request.query, ""))
+    cursor = request.searchCursor
+    block = 0
+    blocksRead = 0
+    if searching and cursor <> invalid then
+        result.totalCount = cursor.total
+        result.items = cursor.items
+    end if
     for each currentKind in kinds
         for each manifest in DiskPreferredFiles(store.disk, currentKind, category)
             pageStats = {pages: [], total: 0}
             for index = 0 to manifest.pages - 1
+                readBlock = true
+                if searching and cursor <> invalid then readBlock = block >= cursor.block
+                block = block + 1
+                if readBlock then
                 rows = DiskReadJson(manifest.prefix + "_" + index.ToStr() + ".json")
                 if type(rows) <> "roArray" then
                     result.cacheMiss = true
@@ -331,6 +347,7 @@ function DiskQuery(store as object, request as object) as object
                         filter = SafeToString(request.filterType, "all")
                         if filter <> "all" and filter <> media then matches = false
                     end if
+                    if personal and store.favoriteIds[key] = true then result.resolvedIds[key]=true
                     if matches then
                         if DiskRowAllowed(store, row, currentKind, personal) then
                             if result.totalCount >= skip and result.items.Count() < size then
@@ -346,6 +363,14 @@ function DiskQuery(store as object, request as object) as object
                 if store.capturePageStats = true then
                     pageStats.pages.Push(countInPage)
                     pageStats.total = pageStats.total + countInPage
+                end if
+                blocksRead = blocksRead + 1
+                if searching and request.localDirect = true and blocksRead >= 16 then
+                    result.searchCursor = {block: block, total: result.totalCount, items: result.items}
+                    result.partial = true
+                    result.residentCount = result.items.Count()
+                    return result
+                end if
                 end if
             end for
             if store.capturePageStats = true then store.generatedPageStats[manifest.prefix] = pageStats
@@ -573,7 +598,7 @@ function DiskQuickPage(store as object, request as object) as dynamic
     if page > maxPage then page = maxPage
     if page < 0 then page = 0
     skip = page * size
-    result = {items: [], totalCount: total, page: page, favoriteIds: {}, residentCount: 0, cachedCategoryCount: store.disk.Count()}
+    result = {items: [], totalCount: total, page: page, favoriteIds: {}, resolvedIds: {}, residentCount: 0, cachedCategoryCount: store.disk.Count()}
     for each manifest in manifests
         stats = store.diskStats[manifest.prefix]
         for index = 0 to stats.pages.Count() - 1
@@ -689,4 +714,127 @@ function DiskResolvePage(request as object) as object
         CategoryTrace("DISK_PAGE_READY", request.kind, request.categoryId, result.items.Count(), request.requestId)
     end if
     return result
+end function
+
+' Search and personal pages are self-contained, bounded and independent of m.store.
+' Re-scan compact disk blocks for each page; only one <=64-row block is resident.
+function DiskResolveLocal(request as object) as object
+    searching = request.mode = "search"
+    if searching then print "[JESSFLIX_LOG][SEARCH_DISK_RESOLVE_START]"
+    manifests = request.diskCatalogs
+    if type(manifests) <> "roArray" then manifests = []
+    hidden = request.hidden
+    if type(hidden) <> "roAssociativeArray" then hidden = {}
+    context = {disk: manifests, hidden: hidden, favoriteIds: {}, diskAdultMaps: {}}
+    categories = {live: request.liveCategories, movies: request.vodCategories, series: request.seriesCategories}
+    for each kind in ["live", "movies", "series"]
+        cats = categories[kind]
+        if type(cats) <> "roArray" then cats = []
+        context.diskAdultMaps[kind] = CatalogCategoryMap(cats)
+    end for
+    if type(request.favorites) = "roArray" then
+        for each reference in request.favorites
+            key = NormalizeMediaTypeKey(SafeToString(reference.itemType,"live")) + ":" + SafeToString(reference.id,"")
+            context.favoriteIds[key] = true
+        end for
+    end if
+    size = SafeToInt(request.pageSize,6)
+    if size < 1 or size > 8 then size = 6
+    page = SafeToInt(request.page,0)
+    if page < 0 then page = 0
+    skip = page * size
+    query = LCase(SafeToString(request.query,""))
+    filter = SafeToString(request.filterType,"all")
+    category = SafeToString(request.categoryId,"all")
+    memoryPage = []
+    memoryCount = 0
+    pools = {live: request.live, movies: request.movies, series: request.series}
+    for each kind in ["live", "movies", "series"]
+        pool = pools[kind]
+        if type(pool) <> "roArray" then pool = []
+        for each item in pool
+            media = NormalizeMediaTypeKey(SafeToString(item.itemType,"live"))
+            key = media + ":" + SafeToString(item.id,"")
+            matches = false
+            if searching then
+                text = LCase(SafeToString(item.title,"") + " " + SafeToString(item.groupTitle,SafeToString(item.subtitle,"")))
+                matches = (filter = "all" or filter = media) and (query = "" or Instr(1,text,query)>0)
+                if CategoryIsHidden(hidden,kind,SafeToString(item.categoryId,"0")) then matches = false
+            else
+                matches = context.favoriteIds[key] = true
+                if category="Canais" and media<>"live" then matches=false
+                if category="Filmes" and media<>"movie" then matches=false
+                if category="Séries" and media<>"series" then matches=false
+            end if
+            if matches and not IsAdultMediaItem(item,context.diskAdultMaps[kind]) then
+                if memoryCount >= skip and memoryPage.Count() < size then memoryPage.Push(item)
+                memoryCount = memoryCount + 1
+            end if
+        end for
+    end for
+    adjusted = {}
+    for each field in request
+        adjusted[field] = request[field]
+    end for
+    adjusted.kind = "favorites"
+    adjusted.categoryId = category
+    adjusted.offset = skip-memoryCount
+    if adjusted.offset < 0 then adjusted.offset=0
+    adjusted.pageSize = size
+    result = {items: [],totalCount: 0,page:page,favoriteIds:{}}
+    if (searching and filter<>"live") or (not searching and category<>"Canais") then result = DiskQuery(context,adjusted)
+    merged = memoryPage
+    for each item in result.items
+        if merged.Count() < size then merged.Push(item)
+    end for
+    ' Missing legacy references resolve one ID at a time, without any global list.
+    extraCount=0
+    result.missingReferences=[]
+    if not searching and type(request.favorites)="roArray" then
+        for each reference in request.favorites
+            media=NormalizeMediaTypeKey(SafeToString(reference.itemType,"live"))
+            id=SafeToString(reference.id,"")
+            key=media+":"+id
+            eligible=(media="movie" or media="series") and category<>"Canais"
+            if category="Filmes" and media<>"movie" then eligible=false
+            if category="Séries" and media<>"series" then eligible=false
+            locallyKnown=false
+            if result.resolvedIds<>invalid then locallyKnown=result.resolvedIds[key]=true
+            if eligible and not locallyKnown then
+                cached=DiskReadJson(DiskFavoritePath(request.scopeKey,media,id))
+                kind="movies"
+                if media="series" then kind="series"
+                if type(cached)="roArray" and cached.Count()=1 then
+                    cached=cached[0]
+                    if DiskRowAllowed(context,cached,kind,true) then
+                        position=memoryCount+result.totalCount+extraCount
+                        if position>=skip and merged.Count()<size then merged.Push(DiskHydrate(cached,kind))
+                        extraCount=extraCount+1
+                    end if
+                else
+                    attempted=false
+                    if request.favoriteAttempted<>invalid then attempted=request.favoriteAttempted[key]=true
+                    if not attempted and result.missingReferences.Count()<1 then result.missingReferences.Push({id:id,itemType:media})
+                end if
+            end if
+        end for
+    end if
+    result.items = merged
+    result.totalCount = result.totalCount + memoryCount + extraCount
+    result.page = page
+    result.residentCount = merged.Count()
+    result.pendingNetwork = false
+    result.localOnly = searching
+    result.favoriteIds = {}
+    for each item in merged
+        key = NormalizeMediaTypeKey(SafeToString(item.itemType,"live")) + ":" + SafeToString(item.id,"")
+        result.favoriteIds[key] = context.favoriteIds[key] = true
+    end for
+    if searching then print "[JESSFLIX_LOG][SEARCH_RESULTS_READY] count=" + merged.Count().ToStr()
+    return result
+end function
+
+' Numeric ID and hashed scope prevent credentials/path data in snapshot names.
+function DiskFavoritePath(scope as string, media as string, id as string) as string
+    return "tmp:/jf_fav_" + BuildM3uScopeKey("https://favorite.invalid/"+scope) + "_" + media + "_" + SafeToInt(id,0).ToStr() + ".json"
 end function

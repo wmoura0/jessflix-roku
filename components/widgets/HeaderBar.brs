@@ -106,6 +106,4 @@ sub onHeaderVisibilityChanged()
     if m.top.visible then m.clockTimer.control="start"
     if type(m.clockTimeLabel.font)="roSGNode" then m.clockTimeLabel.font.size=28
     if type(m.clockDateLabel.font)="roSGNode" then m.clockDateLabel.font.size=16
-    if type(m.top.findNode("searchGlyph").font)="roSGNode" then m.top.findNode("searchGlyph").font.size=42
-    if type(m.top.findNode("profileGlyph").font)="roSGNode" then m.top.findNode("profileGlyph").font.size=42
 end sub

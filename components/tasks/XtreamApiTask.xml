@@ -17,6 +17,7 @@
         <field id="categoryId" type="string" value="all" />
         <field id="targetId" type="integer" value="0" />
         <field id="forceRefresh" type="boolean" value="false" />
+        <field id="favoriteScopeKey" type="string" value="" />
         <field id="timeoutMs" type="integer" value="18000" />
         <field id="response" type="assocarray" alwaysNotify="true" />
     </interface>

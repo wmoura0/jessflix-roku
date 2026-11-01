@@ -42,7 +42,7 @@
     <Label translation="[380,42]" width="700" height="56" text="" color="0xF7F7FAFF" font="font:SmallSystemFont" id="sectionTitleLabel" />
     <Label translation="[382,98]" width="1000" height="25" text="" color="0xF7F7FAFF" font="font:SmallSystemFont" id="sectionSubtitleLabel" />
     <FocusableCard translation="[340,30]" cardWidth="36" cardHeight="48" figmaStyle="button" titleText="‹" id="btnBack" visible="false" />
-    <FocusableCard translation="[1570,40]" cardWidth="50" cardHeight="51" figmaStyle="button" titleText="" id="btnSearch" />
+    <FocusableCard translation="[1570,40]" cardWidth="50" cardHeight="51" figmaStyle="button" titleText="" id="btnSearch" visible="false" />
     <Group translation="[355,155]" id="categoryContainer">
       <RoundedPanel id="categoryPanel" panelWidth="300" panelHeight="850" fillColor="0x09090BFF" radius="14" />
       <Label translation="[22,18]" width="250" height="33" text="Categorias" color="0xF7F7FAFF" font="font:SmallSystemFont" id="sidebarHeaderLabel" />

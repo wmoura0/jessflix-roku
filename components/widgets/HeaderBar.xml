@@ -11,8 +11,6 @@
     <Timer id="clockTimer" repeat="true" duration="30" />
     <Label id="clockTimeLabel" translation="[1772,38]" width="100" height="34" text="--:--" font="font:SmallSystemFont" color="0xF7F7FAFF" />
     <Label id="clockDateLabel" translation="[1760,73]" width="120" height="19" text="" font="font:SmallSystemFont" color="0xF7F7FAFF" />
-    <Label id="searchGlyph" translation="[1570,40]" width="50" height="51" text="⌕" font="font:SmallSystemFont" color="0xF7F7FAFF" />
-    <Label id="profileGlyph" translation="[1650,40]" width="50" height="51" text="○" font="font:SmallSystemFont" color="0xF7F7FAFF" />
     <Rectangle id="syncDot" visible="false" />
     <Label id="brandTagline" visible="false" />
     <Poster id="navPill0" visible="false" />
