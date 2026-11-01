@@ -667,6 +667,8 @@ end sub
 """
 
 INDEX_DISPATCH = """
+sub processNextXtreamQueueItem()
+end sub
 sub refreshHomeDynamicData()
 end sub
 sub refreshOpenSectionIfVisible()

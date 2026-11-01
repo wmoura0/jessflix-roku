@@ -215,10 +215,10 @@ function DiskBuildFile(path as string, prefix as string, kind as string, categor
 end function
 
 sub DiskDelete(manifest as object)
+    DiskRemove(manifest.prefix + "_manifest.json")
     for page = 0 to manifest.pages - 1
         DiskRemove(manifest.prefix + "_" + page.ToStr() + ".json")
     end for
-    DiskRemove(manifest.prefix + "_manifest.json")
 end sub
 
 ' Three category datasets per kind plus one explicit global search dataset.
@@ -310,7 +310,7 @@ function DiskQuery(store as object, request as object) as object
     for each currentKind in kinds
         for each manifest in DiskPreferredFiles(store.disk, currentKind, category)
             for index = 0 to manifest.pages - 1
-                rows = ParseJson(DiskRead(manifest.prefix + "_" + index.ToStr() + ".json"))
+                rows = DiskReadJson(manifest.prefix + "_" + index.ToStr() + ".json")
                 if type(rows) <> "roArray" then
                     result.cacheMiss = true
                     return result
@@ -350,6 +350,7 @@ end function
 sub DiskDecorateStore(store as object)
     if type(store.disk) <> "roArray" then store.disk = []
     store.diskStats = {}
+    store.diskMissing = {}
     store.diskVisibleTotals = {movies: 0, series: 0}
     store.recentMovies = []
     store.recentSeries = []
@@ -367,8 +368,9 @@ sub DiskDecorateStore(store as object)
         for each manifest in DiskPreferredFiles(store.disk, kind, "all")
             stats = {pages: [], total: 0}
             for index = 0 to manifest.pages - 1
-                rows = ParseJson(DiskRead(manifest.prefix + "_" + index.ToStr() + ".json"))
+                rows = DiskReadJson(manifest.prefix + "_" + index.ToStr() + ".json")
                 countInPage = 0
+                if type(rows) <> "roArray" then store.diskMissing[manifest.prefix] = true
                 if type(rows) = "roArray" then
                     for each row in rows
                         if DiskRowAllowed(store, row, kind, false) then
@@ -508,7 +510,33 @@ function DiskWrite(path as string, text as string) as boolean
     return WriteAsciiFile(path, text)
 end function
 function DiskRead(path as string) as string
+    if not CreateObject("roFileSystem").Exists(path) then
+        print "[JESSFLIX_LOG][DISK_FILE_MISSING]"
+        return ""
+    end if
     return ReadAsciiFile(path)
+end function
+
+function DiskReadJson(path as string) as dynamic
+    text = DiskRead(path)
+    if Len(text.Trim()) = 0 then
+        print "[JESSFLIX_LOG][DISK_JSON_EMPTY]"
+        return invalid
+    end if
+    rows = ParseJson(text)
+    if type(rows) <> "roArray" then
+        print "[JESSFLIX_LOG][DISK_JSON_INVALID]"
+        return invalid
+    end if
+    for each row in rows
+        if type(row) <> "roArray" then return invalid
+        if row.Count() <> 6 then return invalid
+        for i = 0 to 4
+            if type(row[i]) <> "roString" and type(row[i]) <> "String" then return invalid
+        end for
+        if type(row[5]) <> "roInt" and type(row[5]) <> "Integer" then return invalid
+    end for
+    return rows
 end function
 sub DiskRemove(path as string)
     CreateObject("roFileSystem").Delete(path)
@@ -523,6 +551,9 @@ function DiskQuickPage(store as object, request as object) as dynamic
     manifests = DiskPreferredFiles(store.disk, kind, category)
     total = 0
     for each manifest in manifests
+        if store.diskMissing <> invalid then
+            if store.diskMissing[manifest.prefix] = true then return {items: [], totalCount: 0, page: 0, cacheMiss: true, favoriteIds: {}}
+        end if
         if category <> "all" and (manifest.categoryId <> category or manifest.filterIgnored = true) then return invalid
         if store.diskStats[manifest.prefix] = invalid then return invalid
         total = total + store.diskStats[manifest.prefix].total
@@ -542,7 +573,7 @@ function DiskQuickPage(store as object, request as object) as dynamic
             if skip >= count then
                 skip = skip - count
             else
-                rows = ParseJson(DiskRead(manifest.prefix + "_" + index.ToStr() + ".json"))
+                rows = DiskReadJson(manifest.prefix + "_" + index.ToStr() + ".json")
                 if type(rows) <> "roArray" then
                     result.cacheMiss = true
                     return result

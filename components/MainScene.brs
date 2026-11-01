@@ -642,6 +642,7 @@ sub refreshHomeDynamicData()
     timer = PerfStart()
     ensureCatalogViews()
     updateBootstrapState()
+    if m.activeView <> "home" then return
     m.homeScreen.accountInfo = buildHomeAccountSnapshot()
     if m.appliedHomeRevision <> m.homeRevision then
         moviesComplete = false
@@ -724,6 +725,12 @@ sub navigateToView(viewName as string, pushCurrent = true as boolean)
     navCheckpoint("FOCUS_RESTORE_BEGIN", viewName)
 
     if viewName = "home" then
+        print "[JESSFLIX_LOG][HOME_SEED_RESUMED]"
+        if m.activeSourceMode = "xtream" then
+            seedDiskHome("movies", m.vodCategories)
+            seedDiskHome("series", m.seriesCategories)
+            processNextXtreamQueueItem()
+        end if
         refreshHomeDynamicData()
         m.homeScreen.visible = true
         m.homeScreen.callFunc("restoreFocus")
@@ -961,7 +968,8 @@ sub refreshOpenSectionIfVisible()
         m.sectionScreen.navigationGeneration = m.navigationEpoch
         m.sectionScreen.catalogGeneration = SafeToInt(m.catalogGeneration, 0)
         m.sectionScreen.favoriteItems = []
-        m.sectionScreen.sectionData = buildSectionPayload(m.currentSectionKey, m.currentSectionTitle)
+        payload = buildSectionPayload(m.currentSectionKey, m.currentSectionTitle)
+        if FormatJson(m.sectionScreen.sectionData) <> FormatJson(payload) then m.sectionScreen.sectionData = payload
     end if
 end sub
 
@@ -1425,6 +1433,7 @@ sub queueXtreamRequest(reqType as string, catId = "all" as string, targetId = 0 
         catId: catId,
         targetId: targetId,
         forceRefresh: forceRefresh,
+        homeSeed: m.enqueueHomeSeed = true,
         navEpoch: m.navigationEpoch
     }
     if reqType = "auth" then print "[JESSFLIX_LOG][NETWORK_BOOTSTRAP]"
@@ -1461,7 +1470,27 @@ sub processNextXtreamQueueItem()
         return
     end if
 
-    op = m.xtreamQueue.Shift()
+    selected = -1
+    for i = 0 to m.xtreamQueue.Count() - 1
+        if m.xtreamQueue[i].homeSeed <> true then
+            selected = i
+            exit for
+        end if
+    end for
+    if selected < 0 then
+        if m.activeView <> "home" then
+            print "[JESSFLIX_LOG][HOME_SEED_DEFERRED] queue=true"
+            return
+        end if
+        selected = 0
+    end if
+    op = m.xtreamQueue[selected]
+    if op.reqType = "vod_streams" or op.reqType = "series_list" then
+        if m.catalogBusy = true then return
+        if UCase(SafeToString(m.catalogTask.state, "DONE")) = "RUN" then return
+        if m.catalogQueue.Count() > 0 then return
+    end if
+    m.xtreamQueue.Delete(selected)
     if op = invalid then return
 
     m.isXtreamTaskBusy = true
@@ -1555,7 +1584,7 @@ sub onXtreamTaskResponse()
     end if
 
     reqType = SafeToString(resp.requestType, "auth")
-    if resp.isSuccess = true and (Instr(1, reqType, "_categories") > 0 or reqType = "live_streams") then markCatalogDirty()
+    if resp.isSuccess = true and (Instr(1, reqType, "_categories") > 0 or reqType = "live_streams") then markCatalogDirty(reqType = "live_categories" or reqType = "live_streams")
     print "[JESSFLIX_LOG][XTREAM_RESPONSE_ACCEPTED] requestId=" + respToken.ToStr() + " type=" + reqType + " success=" + (resp.isSuccess = true).ToStr()
     if m.syncOutcomes = invalid then m.syncOutcomes = {}
     if reqType = "auth" or Instr(1, reqType, "_categories") > 0 or reqType = "live_streams" or reqType = "vod_streams" or reqType = "series_list" then
@@ -1668,7 +1697,11 @@ sub onXtreamTaskResponse()
                 if seed.pending = activeOp.catId then seed.pending = ""
             end if
         end if
-        markCatalogDirty()
+        markCatalogDirty(false)
+        m.catalogBuiltRevision = invalid
+        if m.pendingSectionPage <> invalid then
+            if m.pendingSectionPage.kind = kind and (m.pendingSectionPage.categoryId = activeOp.catId or activeOp.catId = "all" or resp.diskManifest.filterIgnored = true) then m.pendingSectionPage.requiredRevision = m.catalogRevision
+        end if
         resumePendingSectionPage()
         processCatalogQueue()
         refreshHomeDynamicData()
@@ -2313,9 +2346,11 @@ function onKeyEvent(key as string, press as boolean) as boolean
     return false
 end function
 
-sub markCatalogDirty()
+sub markCatalogDirty(affectsLive = true as boolean)
     if m.catalogRevision = invalid then m.catalogRevision = 0
     m.catalogRevision = m.catalogRevision + 1
+    if affectsLive then m.liveDataRevision = SafeToInt(m.liveDataRevision, 0) + 1
+    if m.catalogDirty = true then print "[JESSFLIX_LOG][CATALOG_BUILD_COALESCED]"
     m.catalogDirty = true
 end sub
 
@@ -2325,7 +2360,7 @@ sub queuePersonalProjection()
     for each operation in m.catalogQueue
         if operation.mode <> "personal" then pending.Push(operation)
     end for
-    pending.Push({mode: "personal"})
+    pending.Push({mode: "personal", priority: "maintenance"})
     m.catalogQueue = pending
     processCatalogQueue()
 end sub
@@ -2336,7 +2371,10 @@ sub queueCatalogQuery(operation as object)
         if queued.mode <> operation.mode then pending.Push(queued)
     end for
     operation.navEpoch = m.navigationEpoch
-    pending.Push(operation)
+    if operation.requiredRevision = invalid then operation.requiredRevision = m.catalogRevision
+    operation.priority = "interactive"
+    print "[JESSFLIX_LOG][CATALOG_QUEUE_ENQUEUE] mode=" + operation.mode + " kind=" + SafeToString(operation.kind, "") + " category=" + SafeToString(operation.categoryId, "all") + " requestId=" + SafeToInt(operation.clientRequestId, 0).ToStr() + " priority=interactive revision=" + m.catalogRevision.ToStr()
+    pending.Unshift(operation)
     m.catalogQueue = pending
     processCatalogQueue()
 end sub
@@ -2344,8 +2382,26 @@ end sub
 sub processCatalogQueue()
     if m.catalogTask = invalid or m.catalogQueue = invalid then return
     if m.catalogBusy then return
-    if UCase(m.catalogTask.state) = "RUN" then return
-    if m.catalogDirty then
+    if UCase(SafeToString(m.catalogTask.state, "DONE")) = "RUN" then return
+    ' A build already in flight may finish; no second background build can overtake PAGE.
+    interactive = invalid
+    if m.catalogQueue.Count() > 0 then
+        if m.catalogQueue[0].mode = "page" or m.catalogQueue[0].mode = "search" then interactive = m.catalogQueue[0]
+    end if
+    livePage = false
+    if interactive <> invalid then livePage = interactive.mode = "page" and interactive.kind = "live"
+    needsBuild = m.catalogDirty
+    if m.catalogBuiltScope <> m.scopeKey then m.catalogBuiltRevision = invalid
+    if livePage then
+        needsBuild = false
+    else if interactive <> invalid and m.catalogBuiltRevision <> invalid then
+        ' The last completed snapshot serves the waiting page before maintenance.
+        needsBuild = m.catalogBuiltRevision < SafeToInt(interactive.requiredRevision, 0)
+    end if
+    if not livePage and m.activeXtreamOp <> invalid and m.isXtreamTaskBusy = true then
+        if m.activeXtreamOp.reqType = "vod_streams" or m.activeXtreamOp.reqType = "series_list" then return
+    end if
+    if needsBuild then
         operation = {
             mode: "build", live: m.liveStreams, movies: m.vodStreams, series: m.seriesList,
             liveCategories: m.liveCategories, vodCategories: m.vodCategories, seriesCategories: m.seriesCategories,
@@ -2355,6 +2411,15 @@ sub processCatalogQueue()
         if m.catalogQueue.Count() = 0 then return
         operation = m.catalogQueue.Shift()
     end if
+    if livePage then
+        operation.live = m.liveStreams
+        operation.liveCategories = m.liveCategories
+        operation.hidden = m.hiddenCategories
+        operation.favorites = m.favoritesList
+        operation.liveDirect = true
+        operation.liveRevision = SafeToInt(m.liveDataRevision, 0)
+    end if
+    if operation.priority = invalid then operation.priority = "maintenance"
     if operation.mode = "build" then operation.homeProjection = m.homeProjectionSnapshot
     if operation.mode = "build" or operation.mode = "personal" then
         operation.favorites = m.favoritesList
@@ -2363,8 +2428,10 @@ sub processCatalogQueue()
     m.catalogRequestCounter = m.catalogRequestCounter + 1
     operation.requestId = m.catalogRequestCounter
     operation.revision = m.catalogRevision
+    if operation.mode <> "build" and not livePage and m.catalogBuiltRevision <> invalid then operation.revision = m.catalogBuiltRevision
     operation.scopeKey = m.scopeKey
-    m.catalogActiveOperation = {requestId: operation.requestId, clientRequestId: operation.clientRequestId, mode: operation.mode, kind: operation.kind, categoryId: operation.categoryId, navEpoch: operation.navEpoch, catalogGeneration: SafeToInt(m.catalogGeneration, 0), page: operation.page}
+    m.catalogActiveOperation = {liveRevision: operation.liveRevision, priority: operation.priority, revision: operation.revision, liveDirect: operation.liveDirect, requestId: operation.requestId, clientRequestId: operation.clientRequestId, mode: operation.mode, kind: operation.kind, categoryId: operation.categoryId, navEpoch: operation.navEpoch, catalogGeneration: SafeToInt(m.catalogGeneration, 0), page: operation.page}
+    print "[JESSFLIX_LOG][CATALOG_QUEUE_DISPATCH] mode=" + operation.mode + " kind=" + SafeToString(operation.kind, "") + " category=" + SafeToString(operation.categoryId, "all") + " requestId=" + operation.requestId.ToStr() + " priority=" + SafeToString(operation.priority, "maintenance") + " revision=" + operation.revision.ToStr()
     m.catalogBusy = true
     if m.catalogWatchdog <> invalid then
         m.catalogClock = PerfStart()
@@ -2377,8 +2444,9 @@ end sub
 sub onCatalogStateChanged()
     ' A queued DONE event may run after the response already armed the next RUN.
     ' Never erase an active successor's request; the response owner releases its payload.
-    if UCase(m.catalogTask.state) = "DONE" and not m.catalogBusy then m.catalogTask.request = invalid
+    if UCase(SafeToString(m.catalogTask.state, "DONE")) = "DONE" and not m.catalogBusy then m.catalogTask.request = invalid
     processCatalogQueue()
+    processNextXtreamQueueItem()
 end sub
 
 sub onCatalogResponse()
@@ -2395,10 +2463,43 @@ sub onCatalogResponse()
     if m.catalogWatchdog <> invalid then m.catalogWatchdog.control = "stop"
     m.catalogBusy = false
     m.catalogActiveOperation = invalid
-    if response.scopeKey <> m.scopeKey or response.revision <> m.catalogRevision then
+    print "[JESSFLIX_LOG][CATALOG_QUEUE_COMPLETE] mode=" + response.mode + " kind=" + SafeToString(operation.kind, "") + " category=" + SafeToString(operation.categoryId, "all") + " requestId=" + response.requestId.ToStr() + " priority=" + SafeToString(operation.priority, "interactive") + " revision=" + response.revision.ToStr()
+    if response.scopeKey <> m.scopeKey or operation.catalogGeneration <> SafeToInt(m.catalogGeneration, 0) then
         print "[JESSFLIX_LOG][STALE_CALLBACK_IGNORED] source=catalog"
         processCatalogQueue()
         return
+    end if
+    if response.mode = "page" and operation.liveDirect = true then
+        if SafeToInt(operation.liveRevision, 0) <> SafeToInt(m.liveDataRevision, 0) then
+            print "[JESSFLIX_LOG][CATALOG_PAGE_RETRY_STALE] kind=live relevant_revision=true"
+            resumePendingSectionPage()
+            processCatalogQueue()
+            return
+        end if
+    end if
+    if response.mode = "page" and operation.kind <> "live" and m.pendingSectionPage <> invalid then
+        if response.revision < SafeToInt(m.pendingSectionPage.requiredRevision, 0) then
+            print "[JESSFLIX_LOG][CATALOG_PAGE_RETRY_STALE] relevant_category=true"
+            resumePendingSectionPage()
+            processCatalogQueue()
+            return
+        end if
+    end if
+    if response.stale = true then
+        retryKey = m.scopeKey + ":" + m.navigationEpoch.ToStr() + ":" + response.mode + ":" + SafeToString(operation.kind, "") + ":" + SafeToString(operation.categoryId, "all") + ":" + SafeToInt(operation.clientRequestId, 0).ToStr()
+        if m.catalogStaleRetryKey <> retryKey then m.catalogStaleRetries = 0
+        m.catalogStaleRetryKey = retryKey
+        m.catalogStaleRetries = SafeToInt(m.catalogStaleRetries, 0) + 1
+        if m.catalogStaleRetries <= 2 then
+            print "[JESSFLIX_LOG][CATALOG_PAGE_RETRY_STALE] revision=" + m.catalogRevision.ToStr() + " attempt=" + m.catalogStaleRetries.ToStr()
+            m.catalogBuiltRevision = invalid
+            m.catalogDirty = true
+            resumePendingSectionPage()
+            processCatalogQueue()
+            return
+        end if
+        ' A persistent worker failure after two rebuilds is a real unavailable index.
+        response.isSuccess = false
     end if
     if response.isSuccess <> true then
         m.catalogErrorMessage = "Índice de navegação indisponível. Atualize o catálogo em Configurações."
@@ -2414,10 +2515,15 @@ sub onCatalogResponse()
             m.homeProjectionRevision = SafeToInt(m.homeProjectionRevision, 0) + 1
             m.homeProjectionSnapshot = nextProjection
         end if
-        if response.mode = "build" then m.catalogDirty = false
+        if response.mode = "build" then
+            m.catalogBuiltScope = response.scopeKey
+            m.catalogBuiltRevision = response.revision
+            m.catalogDirty = response.revision <> m.catalogRevision
+        end if
         m.homeRevision = m.homeRevision + 1
         refreshHomeDynamicData()
-        refreshOpenSectionIfVisible()
+        ' Keep the waiting logical request intact; sectionData can emit a new pageRequest.
+        if m.pendingSectionPage = invalid then refreshOpenSectionIfVisible()
         resumePendingSectionPage()
         if m.activeSourceMode = "xtream" then
             if response.summary.recentMovies.Count() = 0 then seedDiskHome("movies", m.vodCategories)
@@ -2467,7 +2573,28 @@ sub onCatalogResponse()
                 data.categoryError = true
                 data.isLoading = false
             end if
+            if data.cacheMiss = true and (pageKind = "movies" or pageKind = "series") then
+                retryKey = m.scopeKey + ":" + m.navigationEpoch.ToStr() + ":" + pageKind + ":" + pageCategory + ":" + SafeToInt(operation.clientRequestId, 0).ToStr()
+                if m.cacheRecoveryKey <> retryKey then
+                    m.cacheRecoveryKey = retryKey
+                    print "[JESSFLIX_LOG][CATEGORY_CACHE_FILE_MISSING] kind=" + pageKind + " category=" + pageCategory
+                    retained = []
+                    for each entry in m.diskCatalogs
+                        if entry.kind <> pageKind then
+                            retained.Push(entry)
+                        else if entry.categoryId <> pageCategory and entry.categoryId <> "all" and entry.filterIgnored <> true then
+                            retained.Push(entry)
+                        end if
+                    end for
+                    m.diskCatalogs = retained
+                    m.diskFailures.Delete(errorType + ":" + pageCategory)
+                    queueXtreamRequest(errorType, pageCategory, 0, true)
+                    processCatalogQueue()
+                    return
+                end if
+            end if
             m.sectionScreen.pageResponse = data
+            if not data.isLoading then m.pendingSectionPage = invalid
         else if response.mode = "search" and m.activeView = "search" then
             if m.diskFailures <> invalid then data.searchFailed = m.diskFailures["vod_streams:all"] = true or m.diskFailures["series_list:all"] = true
             m.searchScreen.searchResponse = data
@@ -2500,13 +2627,16 @@ sub onSectionPageRequest()
     if m.activeView <> "section" then return
     request = m.sectionScreen.pageRequest
     if request = invalid then return
+    key = m.scopeKey + ":" + SafeToInt(m.catalogGeneration, 0).ToStr() + ":" + m.navigationEpoch.ToStr() + ":page:" + request.kind + ":" + request.categoryId + ":" + request.page.ToStr() + ":" + request.requestId.ToStr()
+    if m.lastSectionRequestKey = key then return
+    m.lastSectionRequestKey = key
     if request.kind = "movies" or request.kind = "series" then
         if request.categoryId <> "all" and request.categoryId <> "favorites" then ensureDiskCategory(request.kind, request.categoryId)
     else if request.kind = "favorites" then
         ensureDiskTypes(request.categoryId)
     end if
     m.pendingSectionPage = {mode: "page", kind: request.kind, categoryId: request.categoryId, page: request.page, pageSize: request.pageSize, clientRequestId: request.requestId, navEpoch: m.navigationEpoch, scopeKey: m.scopeKey, catalogGeneration: SafeToInt(m.catalogGeneration, 0)}
-    CategoryTrace("CATEGORY_PAGE_REQUEST", request.kind, request.categoryId, -1, SafeToInt(request.requestId, 0))
+    CategoryTrace("CATEGORY_PAGE_ACCEPTED", request.kind, request.categoryId, -1, SafeToInt(request.requestId, 0))
     queueCatalogQuery(m.pendingSectionPage)
 end sub
 
@@ -2634,6 +2764,10 @@ end sub
 
  ' At most three deterministic seeds per kind and catalog/policy generation.
 sub seedDiskHome(kind as string, categories as object)
+    if m.activeView <> "home" then
+        print "[JESSFLIX_LOG][HOME_SEED_DEFERRED] kind=" + kind
+        return
+    end if
     if type(m.diskCatalogs) <> "roArray" then return
     if type(m.homeSeeds) <> "roAssociativeArray" then m.homeSeeds = {}
     state = m.homeSeeds[kind]
@@ -2653,7 +2787,9 @@ sub seedDiskHome(kind as string, categories as object)
                 end for
                 if not cached then
                     state.pending = id
+                    m.enqueueHomeSeed = true
                     ensureDiskCategory(kind, id)
+                    m.enqueueHomeSeed = false
                     for each operation in m.xtreamQueue
                         if operation.catId = id then
                             if (kind = "movies" and operation.reqType = "vod_streams") or (kind = "series" and operation.reqType = "series_list") then operation.homeSeed = true
@@ -2678,11 +2814,24 @@ sub resumePendingSectionPage()
     current = m.sectionScreen.pageRequest
     if current = invalid then return
     if current.requestId <> pending.clientRequestId or current.kind <> pending.kind or current.categoryId <> pending.categoryId then return
+    if m.catalogActiveOperation <> invalid then
+        if m.catalogActiveOperation.mode = "page" and m.catalogActiveOperation.clientRequestId = pending.clientRequestId and m.catalogActiveOperation.navEpoch = pending.navEpoch then return
+    end if
+    for each queued in m.catalogQueue
+        if queued.mode = "page" and queued.clientRequestId = pending.clientRequestId and queued.navEpoch = pending.navEpoch then return
+    end for
     queueCatalogQuery(pending)
 end sub
 
 sub ensureDiskCategory(kind as string, category as string)
     if m.activeSourceMode <> "xtream" or type(m.diskCatalogs) <> "roArray" then return
+    if m.enqueueHomeSeed <> true then
+        for each queued in m.xtreamQueue
+            if queued.catId = category then
+                if (kind = "movies" and queued.reqType = "vod_streams") or (kind = "series" and queued.reqType = "series_list") then queued.homeSeed = false
+            end if
+        end for
+    end if
     if m.currentAccount.isAuthenticated <> true then return
     categories = m.vodCategories
     if kind = "series" then categories = m.seriesCategories

@@ -28,6 +28,7 @@ function indexedItems() as object
 end function
 sub main()
     resetScene()
+    m.activeView = "home"
     m.storageBootstrapped = true
     m.scopeKey = "xt_fixture"
     m.liveCategories = [{id: "1", name: "News"}]

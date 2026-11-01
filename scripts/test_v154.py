@@ -182,10 +182,10 @@ sub main()
  m.files.Delete("movies-2")
  openSection("movies","2")
  drain()
- check(m.itemsHeaderLabel.text="Não foi possível carregar esta categoria. Pressione OK para tentar novamente.","missing compact page shows error instead of confirmed empty")
+ check(m.xtreamQueue.Count()>0 and m.xtreamQueue[m.xtreamQueue.Count()-1].forceRefresh,"missing compact page automatically forces controlled reload")
  m.sectionScreen.categorySelected={section:"movies",categoryId:"2"}
  onSectionCategorySelected()
- check(m.xtreamQueue[m.xtreamQueue.Count()-1].forceRefresh,"OK after invalid cached page forces category recovery instead of repeating broken cache hit")
+ check(m.xtreamQueue.Count()>0,"recovery remains queued until missing category completes")
  deliver("movies","2",3)
  drain()
  openSection("movies","2")
@@ -201,6 +201,7 @@ SEEDS='''
 sub main()
  setup()
  m.homeSeeds={}
+ m.activeView="home"
  m.xtreamQueue=[]
  seedDiskHome("movies",m.vodCategories)
  check(m.xtreamQueue.Count()=1 and m.xtreamQueue[0].catId="1","Home movie seed selects first permitted real category deterministically")

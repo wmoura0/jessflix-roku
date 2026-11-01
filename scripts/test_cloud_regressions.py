@@ -33,6 +33,8 @@ def functions(file, names):
         if "ensureDiskTypes" in names and "ensureDiskCategory" not in names: names.append("ensureDiskCategory")
         if "onCatalogResponse" in names and "seedDiskHome" not in names: names.append("seedDiskHome")
         if "seedDiskHome" in names and "ensureDiskCategory" not in names: names.append("ensureDiskCategory")
+    if file == "source/services/DiskCatalog.brs" and any(n in names for n in ["DiskQuery", "DiskQuickPage", "DiskDecorateStore"]):
+        if "DiskReadJson" not in names: names.append("DiskReadJson")
     source = (ROOT / file).read_text()
     result = []
     for name in names:
@@ -43,7 +45,7 @@ def functions(file, names):
         if not match:
             raise AssertionError(f"Missing production function: {name}")
         result.append(match.group())
-    return "\n".join(result)
+    return "\n".join(result) + "\n"
 
 
 ASSERT = """
@@ -82,6 +84,7 @@ SCENE_STUBS = """
 ' Execute the real worker projection synchronously at this test's Task boundary.
 ' Production dispatch is asynchronous; separate v1.5.1 tests cover its state protocol.
 sub processCatalogQueue()
+    m.catalogQueue = []
     if m.catalogDirty = true then
         m.testIndex = BuildNavigationIndex({revision: m.catalogRevision, scopeKey: m.scopeKey, live: m.liveStreams, movies: m.vodStreams, series: m.seriesList, liveCategories: m.liveCategories, vodCategories: m.vodCategories, seriesCategories: m.seriesCategories, hidden: {}, favorites: m.favoritesList, progress: m.continueWatchingList})
         m.catalogViews = NavigationSummary(m.testIndex)
@@ -106,6 +109,9 @@ end sub
 SCENE_SETUP = """
 sub resetScene()
     m.catalogViews = invalid
+    m.catalogTask = {state: "DONE"}
+    m.catalogQueue = []
+    m.catalogBusy = false
     m.catalogRevision = 0
     m.catalogDirty = false
     m.homeRevision = 0
@@ -307,7 +313,7 @@ sub main()
     onXtreamTaskResponse()
     m.xtreamTask.state = "DONE"
     onXtreamTaskStateChanged()
-    check(not m.homeScreen.accountInfo.isLoading and m.catalogErrorMessage <> "", "auth failure ends loading with visible error")
+    check(not buildHomeAccountSnapshot().isLoading and m.catalogErrorMessage <> "", "auth failure ends loading in model while hidden Home stays deferred")
 
     m.xtreamTask.state = "DONE"
     m.activeView = "section"

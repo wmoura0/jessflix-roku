@@ -181,3 +181,42 @@ function NavigationSearchPage(store as object, request as object) as object
     if page < 0 then page = 0
     return {items: CatalogPage(store.searchCache, page, 6), totalCount: store.searchCache.Count(), page: page}
 end function
+
+' Scan resident Live only; keep at most eight output references, never touch VOD disk.
+function ResolveLivePage(request as object) as object
+    adult = CatalogCategoryMap(request.liveCategories)
+    favorites = {}
+    if type(request.favorites) = "roArray" then
+        for each reference in request.favorites
+            favorites[NormalizeMediaTypeKey(SafeToString(reference.itemType, "live")) + ":" + SafeToString(reference.id, "")] = true
+        end for
+    end if
+    size = SafeToInt(request.pageSize, 8)
+    if size < 1 or size > 8 then size = 8
+    page = SafeToInt(request.page, 0)
+    if page < 0 then page = 0
+    result = {items: [], totalCount: 0, page: page, favoriteIds: {}}
+    category = SafeToString(request.categoryId, "all")
+    for each item in request.live
+        id = SafeToString(item.categoryId, "0")
+        key = "live:" + SafeToString(item.id, "")
+        matches = category = "all" or category = id
+        if category = "favorites" then matches = favorites[key] = true
+        if matches and not IsAdultMediaItem(item, adult) then
+            if category = "favorites" or not CategoryIsHidden(request.hidden, "live", id) then
+                if result.totalCount >= page * size and result.items.Count() < size then
+                    result.items.Push(item)
+                    result.favoriteIds[key] = favorites[key] = true
+                end if
+                result.totalCount = result.totalCount + 1
+            end if
+        end if
+    end for
+    last = Int((result.totalCount + size - 1) / size) - 1
+    if last < 0 then last = 0
+    if page > last then
+        request.page = last
+        return ResolveLivePage(request)
+    end if
+    return result
+end function
