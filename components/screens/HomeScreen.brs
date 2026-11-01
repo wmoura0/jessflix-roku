@@ -1,20 +1,13 @@
 ' =============================================================================
 ' HomeScreen.brs — Controlador Cinematográfico do JessFlix Roku TV
-' - Billboard Hero dinâmico no topo com atualização ao focar itens
 ' - Menu superior com 7 seções (Início, TV ao vivo, Filmes, Séries, Buscar, Lista, Config)
 ' - Trilhos dinâmicos proporcionais, sem bordas pesadas e sem conteúdo fictício
 ' =============================================================================
 sub init()
     m.homeFocusCatcher = m.top.findNode("homeFocusCatcher")
-    m.headerBar = m.top.findNode("headerBar")
+    m.headerBar = {}
     m.contentScrollGroup = m.top.findNode("contentScrollGroup")
 
-    m.heroBackdropPoster = m.top.findNode("heroBackdropPoster")
-    m.heroBackdropPoster.observeField("loadStatus","onHeroArtworkStatus")
-    m.heroBadgeLabel = m.top.findNode("heroBadgeLabel")
-    m.heroTitleLabel = m.top.findNode("heroTitleLabel")
-    m.heroMetaLabel = m.top.findNode("heroMetaLabel")
-    m.heroPlotLabel = m.top.findNode("heroPlotLabel")
 
     m.cwRowGroup = m.top.findNode("cwRowGroup")
     m.cwCountLabel = m.top.findNode("cwCountLabel")
@@ -60,7 +53,6 @@ sub init()
     m.isLoadingCatalog = false
     m.catalogError = ""
     m.dynamicRows = []
-    m.heroFeaturedItem = invalid
     m.scrollY = 0
 
     ' Linhas de foco:
@@ -68,7 +60,7 @@ sub init()
     ' row 1 reservado; navegação salta diretamente para os trilhos
     ' row >= 2 = Trilhos dinâmicos
     m.focusRow = 0
-    if m.top.figmaEnabled=true then m.focusRow=1
+    if m.top.figmaEnabled=true then m.focusRow=2
     m.focusCol = 0
 
     m.top.observeField("focusedChild", "onTopFocusChanged")
@@ -91,7 +83,6 @@ sub onHomeDataChanged()
     updateHeaderCounters()
     rebuildDynamicRowsLayout()
     clampCurrentFocus()
-    updateHeroSpotlight()
     updateViewportScroll()
     refreshFocusVisuals()
 end sub
@@ -100,10 +91,6 @@ sub updateHeaderCounters()
     info = m.top.accountInfo
     if info = invalid or type(info) <> "roAssociativeArray" then return
 
-    if m.heroScope<>info.scopeKey then
-        m.heroFeaturedItem=invalid
-        m.heroScope=info.scopeKey
-    end if
     m.sourceMode = SafeToString(info.activeSourceMode, "none")
     m.isLoadingCatalog = (info.isLoading = true)
     m.catalogError = SafeToString(info.errorMessage, "")
@@ -172,86 +159,7 @@ sub updateHeaderCounters()
 
 end sub
 
-sub updateHeroSpotlight()
-    ' Prioriza o item atualmente selecionado em foco, senão o primeiro filme recente, série ou canal
-    spotlight = invalid
-    if m.top.figmaEnabled=true then spotlight=m.heroFeaturedItem
-    if spotlight=invalid and m.focusRow >= 2 then
-        dynIdx = m.focusRow - 2
-        if dynIdx >= 0 and dynIdx < m.dynamicRows.Count() then
-            rObj = m.dynamicRows[dynIdx]
-            if rObj.items <> invalid and m.focusCol < rObj.items.Count() then
-                spotlight = rObj.items[m.focusCol]
-            end if
-        end if
-    end if
-
-    if spotlight = invalid then
-        if m.model.recentMovies <> invalid and m.model.recentMovies.Count() > 0 then
-            spotlight = m.model.recentMovies[0]
-        else if m.model.recentSeries <> invalid and m.model.recentSeries.Count() > 0 then
-            spotlight = m.model.recentSeries[0]
-
-        end if
-    end if
-
-    applyHeroItem(spotlight)
-end sub
-
 ' One handler owns identity, artwork, metadata and actions. No image-only updates.
-sub applyHeroItem(item as dynamic)
-    m.heroFeaturedItem=item
-    m.heroBackdropPoster.visible=false
-    m.heroTitleLabel.text="JessFlix"
-    m.heroBadgeLabel.text="DESTAQUE"
-    m.heroMetaLabel.text=""
-    m.heroPlotLabel.text=""
-    m.top.findNode("heroWatch").isEnabled=(item<>invalid)
-    m.top.findNode("heroInfo").isEnabled=(item<>invalid)
-    if item=invalid then
-        m.heroArtworkUri=""
-        m.heroBackdropPoster.uri=""
-        return
-    end if
-    m.heroTitleLabel.text=SafeToString(item.title,SafeToString(item.name,"JessFlix"))
-    meta=[]
-    for each field in ["year","genre","duration"]
-        value=SafeToString(item[field],"")
-        if value<>"" then meta.Push(value)
-    end for
-    rating=SafeToString(item.rating,"")
-    if rating<>"" and rating<>"0" then meta.Push(rating)
-    m.heroMetaLabel.text=meta.Join(" • ")
-    m.heroMetaLabel.visible=meta.Count()>0
-    m.heroPlotLabel.text=SafeToString(item.plot,SafeToString(item.synopsis,""))
-    m.heroPlotLabel.visible=m.heroPlotLabel.text<>""
-    uri=SafeToString(item.backdropUrl,"")
-    if uri="" then uri=SafeToString(item.backdrop,"")
-    if uri="" then uri=SafeToString(item.landscapeUrl,"")
-    horizontal=uri<>""
-    if not horizontal then uri=SafeToString(item.cover,SafeToString(item.iconUrl,""))
-    if horizontal then
-        m.heroBackdropPoster.translation=[0,0]
-        m.heroBackdropPoster.width=1590:m.heroBackdropPoster.height=505
-        m.heroBackdropPoster.loadWidth=1024:m.heroBackdropPoster.loadHeight=576
-        m.heroBackdropPoster.loadDisplayMode="scaleToZoom"
-    else
-        m.heroBackdropPoster.translation=[900,0]
-        m.heroBackdropPoster.width=690:m.heroBackdropPoster.height=505
-        m.heroBackdropPoster.loadWidth=280:m.heroBackdropPoster.loadHeight=420
-        m.heroBackdropPoster.loadDisplayMode="scaleToFit"
-    end if
-    valid=Left(LCase(uri),7)="http://" or Left(LCase(uri),8)="https://"
-    m.heroArtworkUri=""
-    if valid then m.heroArtworkUri=uri
-    if valid and m.top.visible and m.scrollY<505 then
-        m.heroBackdropPoster.uri=uri
-        onHeroArtworkStatus()
-    else
-        m.heroBackdropPoster.uri=""
-    end if
-end sub
-
 sub populatePosterCardsRow(cardsArray as object, sourceArray as dynamic, maxSlots as integer, defaultBadge as string)
     backing = []
     if sourceArray <> invalid and type(sourceArray) = "roArray" then
@@ -390,15 +298,13 @@ sub rebuildDynamicRowsLayout()
 end sub
 
 function getTotalMaxFocusRow() as integer
-    if m.top.figmaEnabled=true and m.dynamicRows.Count()=0 then return 1
+    if m.top.figmaEnabled=true and m.dynamicRows.Count()=0 then return 2
     if m.dynamicRows.Count() = 0 then return 0
     return 1 + m.dynamicRows.Count()
 end function
 
 function getMaxColForRow(rowIdx as integer) as integer
     if rowIdx = 0 then return 6 ' HeaderBar: 7 botões
-    if rowIdx=1 and m.top.figmaEnabled=true then return 1
-    if rowIdx = 1 then return 0 ' Reserved row: no primary hero action'
     dynIdx = rowIdx - 2
     if dynIdx >= 0 and dynIdx < m.dynamicRows.Count() then
         rObj = m.dynamicRows[dynIdx]
@@ -412,6 +318,7 @@ end function
 sub clampCurrentFocus()
     maxRow = getTotalMaxFocusRow()
     if m.focusRow > maxRow then m.focusRow = maxRow
+    if m.top.figmaEnabled=true and m.focusRow<2 then m.focusRow=2
     if m.focusRow<0 then m.focusRow=0
     if m.focusRow=1 and m.top.figmaEnabled<>true then m.focusRow=0
 
@@ -453,21 +360,10 @@ sub updateViewportScroll()
                 row.cards[i].iconUri=uri
             end for
         end for
-        if m.scrollY>=505 then
-            m.heroBackdropPoster.uri=""
-        else
-            updateHeroSpotlight()
-        end if
     end if
 end sub
 
 sub refreshFocusVisuals()
-    if m.top.figmaEnabled=true then
-        m.top.findNode("heroWatch").isEnabled=(m.heroFeaturedItem<>invalid)
-        m.top.findNode("heroInfo").isEnabled=(m.heroFeaturedItem<>invalid)
-        m.top.findNode("heroWatch").isFocused=(m.focusRow=1 and m.focusCol=0 and m.top.sidebarFocused<>true)
-        m.top.findNode("heroInfo").isFocused=(m.focusRow=1 and m.focusCol=1 and m.top.sidebarFocused<>true)
-    end if
     ' 0. HeaderBar (row = 0)
     if m.focusRow = 0 then
         m.headerBar.focusedButtonIndex = m.focusCol
@@ -557,8 +453,6 @@ sub handleFavoriteShortcutOnHome()
                 m.top.favoriteAction = rObj.items[m.focusCol]
             end if
         end if
-    else if m.focusRow = 1 and m.heroFeaturedItem <> invalid then
-        m.top.favoriteAction = m.heroFeaturedItem
     end if
 end sub
 
@@ -620,7 +514,7 @@ sub restoreFocus()
     if not m.top.visible or m.homeFocusCatcher = invalid then return
     if m.modelPending then onHomeModelChanged()
     clampCurrentFocus()
-    if m.top.figmaEnabled=true and m.focusRow=0 then m.focusRow=1
+    if m.top.figmaEnabled=true and m.focusRow<2 then m.focusRow=2
     m.homeFocusCatcher.setFocus(true)
     refreshFocusVisuals()
 end sub
@@ -646,17 +540,10 @@ sub onHomeVisibilityChanged()
             onHomeDataChanged()
         end if
     else
-        m.heroBackdropPoster.uri=""
         for each cards in [m.cwCards,m.movCards,m.serCards]
             for each card in cards
                 card.iconUri=""
             end for
         end for
     end if
-end sub
-
-sub onHeroArtworkStatus()
-    ready=m.heroBackdropPoster.loadStatus="ready"
-    current=m.heroBackdropPoster.uri=m.heroArtworkUri and m.heroArtworkUri<>""
-    m.heroBackdropPoster.visible=ready and current and m.top.visible and m.scrollY<505
 end sub

@@ -15,7 +15,6 @@ sub init()
     m.liveDot = m.top.findNode("liveDot")
     m.titleLabel = m.top.findNode("titleLabel")
     m.subtitleLabel = m.top.findNode("subtitleLabel")
-    m.heroFooterLabel = m.top.findNode("heroFooterLabel")
     m.progressTrack = m.top.findNode("progressTrack")
     m.progressFill = m.top.findNode("progressFill")
 
@@ -40,7 +39,6 @@ sub onPosterLoadStatusChanged()
 end sub
 
 function hasDisplayableIcon() as boolean
-    if m.top.isHero then return false
     if m.top.cardHeight < 76 or m.top.cardWidth < 380 then return false
     u = m.top.iconUri
     if u = invalid or u = "" then return false
@@ -75,7 +73,6 @@ sub onLayoutChanged()
     m.accentStripe.height = h - (borderThickness * 2)
 
     badgeW = 124
-    if m.top.isHero then badgeW = 136
     m.badgeBg.width = badgeW
     m.badgeBg.translation = [w - badgeW - 18, 16]
 
@@ -84,21 +81,7 @@ sub onLayoutChanged()
     hasGlyph = (glyphTxt <> invalid and glyphTxt <> "" and not showIcon)
 
     textLeftX = 24
-    if m.top.isHero then
-        m.iconFrame.visible = false
-        m.iconPoster.visible = false
-        if glyphTxt <> invalid and glyphTxt <> "" then
-            m.glyphBox.visible = true
-            m.glyphBox.translation = [26, 22]
-            m.glyphBox.width = 56
-            m.glyphBox.height = 56
-            m.glyphLabel.width = 56
-            m.glyphLabel.height = 56
-            m.glyphLabel.text = glyphTxt
-        else
-            m.glyphBox.visible = false
-        end if
-    else if showIcon then
+    if showIcon then
         m.glyphBox.visible = false
         boxSize = 80
         if h >= 156 then
@@ -147,41 +130,24 @@ sub onLayoutChanged()
     m.titleLabel.width = titleAvailW
     m.subtitleLabel.width = subAvailW
 
-    if m.top.isHero then
-        m.liveDot.visible = true
-        m.badgeLabel.translation = [16, 0]
-        m.badgeLabel.width = badgeW - 18
-        m.badgeBg.color = "0x09241DFF"
-        m.badgeLabel.color = "0x00E676FF"
-        m.titleLabel.font = "font:LargeBoldSystemFont"
-        m.titleLabel.width = w - 52
-        m.subtitleLabel.width = w - 52
-        m.titleLabel.translation = [26, 90]
-        m.subtitleLabel.translation = [26, 138]
-        m.heroFooterLabel.visible = true
-        m.heroFooterLabel.translation = [26, h - 42]
-        m.heroFooterLabel.width = w - 52
-    else
-        m.liveDot.visible = false
-        m.badgeLabel.translation = [0, 0]
-        m.badgeLabel.width = badgeW
-        m.badgeBg.color = "0x0C1A2BFF"
-        m.badgeLabel.color = "0xEB040BFF"
-        m.heroFooterLabel.visible = false
+    m.liveDot.visible = false
+    m.badgeLabel.translation = [0, 0]
+    m.badgeLabel.width = badgeW
+    m.badgeBg.color = "0x0C1A2BFF"
+    m.badgeLabel.color = "0xEB040BFF"
 
-        if m.top.subtitleText = "" and h <= 84 then
-            m.titleLabel.font = "font:SmallBoldSystemFont"
-            m.titleLabel.translation = [textLeftX, (h - 40) / 2]
-            m.subtitleLabel.translation = [textLeftX, h]
-        else if h < 112 then
-            m.titleLabel.font = "font:SmallBoldSystemFont"
-            m.titleLabel.translation = [textLeftX, 14]
-            m.subtitleLabel.translation = [textLeftX, 50]
-        else
-            m.titleLabel.font = "font:MediumBoldSystemFont"
-            m.titleLabel.translation = [textLeftX, 18]
-            m.subtitleLabel.translation = [textLeftX, 62]
-        end if
+    if m.top.subtitleText = "" and h <= 84 then
+        m.titleLabel.font = "font:SmallBoldSystemFont"
+        m.titleLabel.translation = [textLeftX, (h - 40) / 2]
+        m.subtitleLabel.translation = [textLeftX, h]
+    else if h < 112 then
+        m.titleLabel.font = "font:SmallBoldSystemFont"
+        m.titleLabel.translation = [textLeftX, 14]
+        m.subtitleLabel.translation = [textLeftX, 50]
+    else
+        m.titleLabel.font = "font:MediumBoldSystemFont"
+        m.titleLabel.translation = [textLeftX, 18]
+        m.subtitleLabel.translation = [textLeftX, 62]
     end if
 
     m.progressTrack.translation = [textLeftX, h - 16]

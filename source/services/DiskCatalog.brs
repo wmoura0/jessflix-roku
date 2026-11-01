@@ -802,6 +802,12 @@ function DiskResolveLocal(request as object) as object
     pools = {live: request.live, movies: request.movies, series: request.series}
     for each kind in ["live", "movies", "series"]
         pool = pools[kind]
+        if searching and filter<>"all" then
+            selected="live"
+            if kind="movies" then selected="movie"
+            if kind="series" then selected="series"
+            if selected<>filter then pool=[]
+        end if
         if type(pool) <> "roArray" then pool = []
         for each item in pool
             media = NormalizeMediaTypeKey(SafeToString(item.itemType,"live"))
@@ -959,4 +965,74 @@ function DiskRangePage(store as object,request as object) as dynamic
     end for
     result.residentCount=result.items.Count()
     return result
+end function
+
+' Independent bounded windows: a full Live page cannot consume the VOD budget.
+function DiskResolveSearch(request as object) as object
+    filter=SafeToString(request.filterType,"all")
+    kinds=["live","movies","series"]
+    filters={live:"live",movies:"movie",series:"series"}
+    groups={live:[],movies:[],series:[]}:totals={live:0,movies:0,series:0}
+    states={}:results={}:cursors={}:complete=true:continuing=false:pending="":missing="":anyFailed=false
+    for each kind in kinds
+        wanted=filter="all" or filter=filters[kind]
+        if wanted then
+            print "[JESSFLIX_LOG][SEARCH_SOURCE_BEGIN] type="+kind
+            input={}
+            for each key in request
+                input[key]=request[key]
+            end for
+            input.filterType=filters[kind]:input.pageSize=6
+            if filter="all" and request.sourcePages<>invalid then input.page=SafeToInt(request.sourcePages[kind],0)
+            input.searchCursor=invalid
+            if request.searchCursors<>invalid then input.searchCursor=request.searchCursors[kind]
+            ready=true:failed=false
+            if request.globalSearch=true and kind<>"live" and request.query<>"" then
+                ready=false
+                for each manifest in request.diskCatalogs
+                    if manifest.kind=kind and manifest.categoryId="all" then ready=true
+                end for
+                if request.sourceFailures<>invalid then failed=request.sourceFailures[kind]=true
+            end if
+            input.indexPending=""
+            if not ready and not failed then input.indexPending=kind
+            input.indexFailed=failed
+            result=invalid
+            if request.sourceResults<>invalid then result=request.sourceResults[kind]
+            if result=invalid then result=DiskResolveLocal(input)
+            if result.cacheMiss=true then missing=kind:complete=false
+            groups[kind]=result.items:totals[kind]=result.totalCount
+            state="ready"
+            if not ready then
+                state="indexing":complete=false
+                if pending="" and not failed then pending=kind
+            end if
+            if failed then state="failed":complete=false:anyFailed=true
+            if result.partial=true then
+                state="scanning":complete=false:continuing=true
+                cursors[kind]=result.searchCursor
+            else if ready and result.cacheMiss<>true then
+                results[kind]=result
+                print "[JESSFLIX_LOG][SEARCH_SOURCE_READY] type="+kind+" count="+result.totalCount.ToStr()
+            end if
+            states[kind]=state
+        end if
+    end for
+    items=[]:total=0
+    for each kind in kinds
+        for each item in groups[kind]
+            items.Push(item)
+        end for
+        total=total+totals[kind]
+    end for
+    response={items:items,groups:groups,sourceTotals:totals,sourceStates:states,sourceResults:results,searchCursors:cursors,hasContinuation:continuing,partial:continuing,allSourcesComplete:complete,indexPending:pending,totalCount:total,page:SafeToInt(request.page,0),residentCount:items.Count(),pendingNetwork:pending<>""}
+    response.searchFailed=anyFailed
+    if missing<>"" then response.cacheMiss=true:response.missingKind=missing
+    if filter<>"all" then
+        for each kind in kinds
+            if filter=filters[kind] and cursors[kind]<>invalid then response.searchCursor=cursors[kind]
+        end for
+    end if
+    if complete then print "[JESSFLIX_LOG][SEARCH_ALL_SOURCES_COMPLETE]"
+    return response
 end function

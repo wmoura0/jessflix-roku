@@ -9,7 +9,6 @@
      ========================================================================== -->
 <component name="DetailScreen" extends="Group">
     <interface>
-        <field id="autoPlayMovie" type="boolean" value="false" onChange="onAutoPlayMovieChanged" />
         <field id="resumeEpisodeId" type="string" value="" />
         <field id="detailsLoading" type="boolean" value="false" />
         <function name="restoreFocus" />
@@ -59,7 +58,7 @@
             color="0x9E9EA8FF"
             text="Detalhes do Conteúdo" />
 
-        <!-- Painel Hero de Metadados (X=72, Y=122, W=1776, H=340) -->
+        <!-- Painel de Metadados (X=72, Y=122, W=1776, H=340) -->
         <Group translation="[72, 122]">
             <Rectangle width="1776" height="340" color="0x121214FF" />
             <Rectangle translation="[2, 2]" width="1772" height="336" color="0x101E30FF" />

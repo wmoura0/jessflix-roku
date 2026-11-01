@@ -30,9 +30,14 @@ function fakeNode(id as string) as object
         end sub,
         unobserveField: sub(field as string)
         end sub,
-        callFunc: function(name as string) as dynamic
+        callFunc: function(name as string, payload=invalid as dynamic) as dynamic
             m.methodCalls = m.methodCalls + 1
             m.lastMethod = name
+            if name="requestCurrentPage" and m.bindCategoryActivation=true then
+                requestCurrentPage()
+                return invalid
+            end if
+            if name="activateSectionCategory" and m.bindCategoryActivation=true then return activateSectionCategory(payload)
             return invalid
         end function,
         setFocus: sub(value as boolean)

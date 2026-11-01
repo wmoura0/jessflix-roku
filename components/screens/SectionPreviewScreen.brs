@@ -615,6 +615,11 @@ end sub
 
 sub applyCategoryFilter(catObj as object)
     if catObj = invalid then return
+    if m.paged=true and m.currentSectionKey<>"live" then
+        m.categorySelectionSerial=SafeToInt(m.categorySelectionSerial,0)+1
+        m.top.categorySelected={section:m.currentSectionKey,categoryId:SafeToString(catObj.categoryId,SafeToString(catObj.id,"all")),categoryName:SafeToString(catObj.categoryName,SafeToString(catObj.name,"Categoria")),selectionId:m.categorySelectionSerial}
+        return
+    end if
     m.categoryExplicit = true
     m.allowGlobal = false
     timer = PerfStart()
@@ -1040,7 +1045,7 @@ sub requestCurrentPage()
     m.pageRequestId = m.pageRequestId + 1
     if m.currentSectionKey="movies" or m.currentSectionKey="series" then m.firstVisibleClock=PerfStart()
     m.top.pageRequest = {
-        requestId: m.pageRequestId, allowGlobal: m.allowGlobal = true, kind: m.currentSectionKey,
+        requestId: m.pageRequestId, categoryContext:SafeToInt(m.categoryContext,0), allowGlobal: m.allowGlobal = true, kind: m.currentSectionKey,
         categoryId: SafeToString(m.activeFilterCatObj.id, "all"),
         page: m.itemPage, pageSize: SectionPageSize()
     }
@@ -1057,17 +1062,28 @@ sub onPageResponse()
     if data.categoryId <> invalid then matchesContext = matchesContext and data.categoryId = currentCategory
     if data.navigationGeneration <> invalid then matchesContext = matchesContext and data.navigationGeneration = m.top.navigationGeneration
     if data.catalogGeneration <> invalid then matchesContext = matchesContext and data.catalogGeneration = m.top.catalogGeneration
+    if data.categoryContext<>invalid then matchesContext=matchesContext and data.categoryContext=SafeToInt(m.categoryContext,0)
     if data.requestId <> m.pageRequestId or not matchesContext then
+        CategoryTrace("CATEGORY_OLD_RESPONSE_IGNORED",m.currentSectionKey,currentCategory)
         CategoryTrace("CATEGORY_STALE_IGNORED", m.currentSectionKey, currentCategory, -1, SafeToInt(data.requestId, 0))
         print "[JESSFLIX_LOG][STALE_CALLBACK_IGNORED] source=section_page"
         return
+    end if
+    if m.currentSectionKey="favorites" and data.totalCount<>invalid then
+        lastPage=Int((data.totalCount+SectionPageSize()-1)/SectionPageSize())-1
+        if lastPage<0 then lastPage=0
+        if data.page>lastPage then
+            m.itemPage=lastPage
+            requestCurrentPage()
+            return
+        end if
     end if
     m.filteredItems = data.items
     m.totalItems = data.totalCount
     m.itemPage = data.page
     m.pageFavoriteIds = data.favoriteIds
     clampGridFocusAfterChange()
-    if m.filteredItems.Count() > 0 and m.focusZone = "sidebar" and m.preserveFilterFocus<>true and m.top.sidebarFocused<>true then m.focusZone = "grid"
+    if m.filteredItems.Count() > 0 and m.focusZone = "sidebar" and m.currentSectionKey<>"favorites" and m.preserveFilterFocus<>true and m.top.sidebarFocused<>true then m.focusZone = "grid"
     m.preserveFilterFocus=false
     m.itemsHeaderLabel.text = SafeToString(m.activeFilterCatObj.name, "Itens") + " (" + m.totalItems.ToStr() + ")"
     m.applyingPage = true
@@ -1086,6 +1102,7 @@ sub onPageResponse()
         CategoryTrace("CATEGORY_EMPTY_CONFIRMED", m.currentSectionKey, currentCategory, 0, m.pageRequestId)
     end if
     CategoryTrace("CATEGORY_PAGE_PUBLISHED", m.currentSectionKey, currentCategory, m.visibleItems.Count(), m.pageRequestId)
+    if m.visibleItems.Count()>0 then CategoryTrace("CATEGORY_VISIBLE",m.currentSectionKey,currentCategory,m.visibleItems.Count(),m.pageRequestId)
     if m.currentSectionKey = "live" then CategoryTrace("LIVE_PAGE_PUBLISHED", m.currentSectionKey, currentCategory, m.visibleItems.Count(), m.pageRequestId)
     if m.visibleItems.Count()>0 and m.firstVisibleClock<>invalid then
         print "[JESSFLIX_LOG][CATEGORY_FIRST_VISIBLE_MS] ms="+m.firstVisibleClock.TotalMilliseconds().ToStr()
@@ -1106,4 +1123,43 @@ sub showCategoryError()
     m.itemsHeaderLabel.text = "Não foi possível carregar esta categoria. Pressione OK para tentar novamente."
     m.detailTitleLabel.text = "Não foi possível carregar esta categoria."
     m.detailBodyLabel.text = "Selecione a categoria à esquerda e pressione OK para tentar novamente."
+end sub
+
+function activateSectionCategory(selection as object) as boolean
+    if selection.section<>m.currentSectionKey then return false
+    target=invalid
+    for i=0 to m.allCategories.Count()-1
+        candidate=m.allCategories[i]
+        if SafeToString(candidate.id,"")=selection.categoryId then
+            target=candidate:m.catIndex=i
+            exit for
+        end if
+    end for
+    if target=invalid then return false
+    key=selection.section+":"+selection.categoryId+":"+SafeToInt(selection.selectionId,0).ToStr()
+    if m.lastActivation=key then return false
+    m.lastActivation=key
+    m.categoryContext=SafeToInt(m.categoryContext,0)+1
+    m.categoryExplicit=true:m.activeFilterCatObj=target
+    m.itemPage=0:m.gridRow=0:m.gridCol=0
+    m.filteredItems=[]:m.visibleItems=[]:m.totalItems=0
+    m.focusZone="sidebar"
+    if m.currentSectionKey<>"favorites" then m.focusZone="grid"
+    for each slots in [m.posterSlots,m.itemSlots]
+        for each slot in slots
+            slot.visible=false:slot.iconUri=""
+        end for
+    end for
+    m.catOffset=Int(m.catIndex/SectionCategoryCapacity())*SectionCategoryCapacity()
+    renderSidebar():showCategoryLoading():updateVisualFocus()
+    CategoryTrace("CATEGORY_ACTIVATE",selection.section,selection.categoryId)
+    CategoryTrace("CATEGORY_CONTEXT_CHANGED",selection.section,selection.categoryId,-1,m.categoryContext)
+    requestActiveCategoryFirstPage()
+    return true
+end function
+
+sub requestActiveCategoryFirstPage()
+    m.itemPage=0
+    requestCurrentPage()
+    CategoryTrace("CATEGORY_PAGE_REQUESTED",m.currentSectionKey,SafeToString(m.activeFilterCatObj.id,"all"),-1,m.pageRequestId)
 end sub

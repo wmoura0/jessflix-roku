@@ -914,13 +914,10 @@ sub onHomeActionSelected()
         else
             openCatalogSection(sec, SafeToString(action.title, "Catálogo"))
         end if
-    else if aType = "open_item" or aType="play_item" then
+    else if aType = "open_item"  then
         itemObj = action.item
         if itemObj <> invalid then
             openMediaItem(itemObj)
-            if aType="play_item" and m.activeView="detail" then
-                if NormalizeMediaTypeKey(SafeToString(itemObj.itemType,"movie"))="movie" then m.detailScreen.autoPlayMovie=true
-            end if
         end if
     end if
 end sub
@@ -1169,7 +1166,6 @@ sub openMediaItem(item as object, asPreview = false as boolean)
     m.detailScreen.scopeKey = m.scopeKey
     m.detailScreen.favoriteItems = m.favoritesList
     m.detailScreen.continueWatchingItems = m.continueWatchingList
-    m.detailScreen.autoPlayMovie=false
     m.detailScreen.detailedInfo = invalid
     m.detailScreen.detailsLoading = (m.activeSourceMode = "xtream")
     m.detailScreen.itemData = resolvedItem
@@ -1267,6 +1263,10 @@ sub handleToggleFavoriteInMemoryAndPersist(itemObj as object)
     queuePersonalProjection()
     syncInMemoryPersistenceToScreens()
     refreshHomeDynamicData()
+    if m.activeView="section" and m.currentSectionKey="favorites" then
+        m.sectionScreen.callFunc("requestCurrentPage")
+        onSectionPageRequest()
+    end if
 
     dispatchStorageAction({
         op: "toggle_favorite",
@@ -2105,6 +2105,32 @@ sub onSectionCategorySelected()
     if sel = invalid or m.activeView <> "section" then return
     CategoryTrace("CATEGORY_SELECTED", sel.section, sel.categoryId)
     if sel.section = "live" then CategoryTrace("LIVE_CATEGORY_SELECTED", sel.section, sel.categoryId)
+    if sel.section<>"live" and m.sectionScreen.pageRequest<>invalid then
+        if sel.section<>m.currentSectionKey then return
+        m.categoryActivationBusy=true
+        activated=m.sectionScreen.callFunc("activateSectionCategory",sel)
+        m.categoryActivationBusy=false
+        if activated=true then
+            retained=[]
+            for each queued in m.catalogQueue
+                if queued.mode<>"page" or queued.kind="live" then retained.Push(queued)
+            end for
+            m.catalogQueue=retained:m.pendingSectionPage=invalid
+            active=m.catalogActiveOperation
+            if active<>invalid then
+                if active.mode="page" and active.kind<>"live" then
+                    m.catalogTask.control="STOP":m.catalogTask.request=invalid
+                    m.catalogBusy=false:m.catalogActiveOperation=invalid
+                    if m.catalogWatchdog<>invalid then m.catalogWatchdog.control="stop"
+                end if
+            end if
+            onSectionPageRequest()
+            return
+        else if activated=false then
+            CategoryTrace("CATEGORY_OLD_RESPONSE_IGNORED",sel.section,sel.categoryId)
+            return
+        end if
+    end if
     if sel.section = "favorites" then ensureDiskTypes(sel.categoryId, true)
     if m.activeSourceMode = "xtream" and (sel.section = "movies" or sel.section = "series") and sel.categoryId <> "all" and sel.categoryId <> "favorites" then
         reqType = "vod_streams"
@@ -2612,6 +2638,12 @@ sub processCatalogQueue()
         ' Explicit context on every RUN; never depend on a prior worker's m.store.
         operation.localDirect = true
         operation.live = m.liveStreams
+        if searchPage then
+            if operation.filterType<>"all" and operation.filterType<>"live" then operation.live=[]
+            if operation.sourceResults<>invalid then
+                if operation.sourceResults.live<>invalid then operation.live=[]
+            end if
+        end if
         operation.liveCategories = m.liveCategories
         operation.vodCategories = m.vodCategories
         operation.seriesCategories = m.seriesCategories
@@ -2622,6 +2654,7 @@ sub processCatalogQueue()
         if searchPage and m.activeSourceMode="xtream" then
             operation.diskCatalogs=m.searchIndexes
             operation.globalSearch=true
+            operation.sourceFailures=m.searchIndexFailures
             operation.indexPending=searchIndexPending(operation.filterType)
             operation.indexFailed=searchIndexFailed(operation.filterType)
             if operation.query="" then
@@ -2646,7 +2679,7 @@ sub processCatalogQueue()
     operation.revision = m.catalogRevision
     if operation.mode <> "build" and not livePage and not diskPage and not searchPage and not personalPage and m.catalogBuiltRevision <> invalid then operation.revision = m.catalogBuiltRevision
     operation.scopeKey = m.scopeKey
-    m.catalogActiveOperation = {diskPolicyKey: operation.diskPolicyKey, diskDirect: operation.diskDirect, liveRevision: operation.liveRevision, priority: operation.priority, revision: operation.revision, liveDirect: operation.liveDirect, requestId: operation.requestId, clientRequestId: operation.clientRequestId, mode: operation.mode, kind: operation.kind, categoryId: operation.categoryId, navEpoch: operation.navEpoch, catalogGeneration: SafeToInt(m.catalogGeneration, 0), page: operation.page}
+    m.catalogActiveOperation = {categoryContext:operation.categoryContext,diskPolicyKey: operation.diskPolicyKey, diskDirect: operation.diskDirect, liveRevision: operation.liveRevision, priority: operation.priority, revision: operation.revision, liveDirect: operation.liveDirect, requestId: operation.requestId, clientRequestId: operation.clientRequestId, mode: operation.mode, kind: operation.kind, categoryId: operation.categoryId, navEpoch: operation.navEpoch, catalogGeneration: SafeToInt(m.catalogGeneration, 0), page: operation.page}
     print "[JESSFLIX_LOG][CATALOG_QUEUE_DISPATCH] mode=" + operation.mode + " kind=" + SafeToString(operation.kind, "") + " category=" + SafeToString(operation.categoryId, "all") + " requestId=" + operation.requestId.ToStr() + " priority=" + SafeToString(operation.priority, "maintenance") + " revision=" + operation.revision.ToStr()
     m.catalogBusy = true
     if m.catalogWatchdog <> invalid then
@@ -2670,7 +2703,10 @@ sub onCatalogResponse()
     response = m.catalogTask.response
     operation = m.catalogActiveOperation
     if response = invalid or operation = invalid then return
-    if response.requestId <> operation.requestId then return
+    if response.requestId <> operation.requestId then
+        if response.mode="page" and response.kind<>"live" then CategoryTrace("CATEGORY_OLD_RESPONSE_IGNORED",SafeToString(response.kind,"movies"),SafeToString(response.categoryId,"all"),-1,SafeToInt(response.requestId,0))
+        return
+    end if
     published = m.catalogTask.request
     if published <> invalid then
         if published.requestId = response.requestId then m.catalogTask.request = invalid
@@ -2790,6 +2826,7 @@ sub onCatalogResponse()
                     end for
                 end for
             end if
+            data.categoryContext=operation.categoryContext
             data.kind = pageKind
             data.categoryId = pageCategory
             data.navigationGeneration = response.navEpoch
@@ -2798,6 +2835,7 @@ sub onCatalogResponse()
             if pageKind = "live" then CategoryTrace("LIVE_PAGE_READY", pageKind, pageCategory, data.items.Count(), SafeToInt(operation.clientRequestId, 0))
             if m.pendingSectionPage <> invalid then
                 if operation.clientRequestId <> m.pendingSectionPage.clientRequestId then
+                    CategoryTrace("CATEGORY_OLD_RESPONSE_IGNORED",pageKind,pageCategory)
                     CategoryTrace("CATEGORY_STALE_IGNORED", pageKind, pageCategory)
                     processCatalogQueue()
                     return
@@ -2894,12 +2932,15 @@ sub onCatalogResponse()
             if operation.clientRequestId = m.searchScreen.searchRequest.requestId then
                 print "[JESSFLIX_LOG][SEARCH_RESULTS_PUBLISHED] count=" + data.items.Count().ToStr()
                 m.searchScreen.searchResponse = data
-                if data.searchCursor <> invalid and response.revision <> m.catalogRevision then
+                if data.hasContinuation=true and response.revision <> m.catalogRevision then
                     print "[JESSFLIX_LOG][SEARCH_STALE_IGNORED] reason=local_data_changed"
                     m.searchScreen.callFunc("requestSearchPage")
-                else if data.searchCursor <> invalid then
+                else if data.hasContinuation=true then
                     ' Yield between <=16 compact blocks. New query/view cancels this continuation.
-                    published.searchCursor = data.searchCursor
+                    published.Delete("searchCursor")
+                    ' Copy only the bounded continuation, avoiding aliases to resident Live.
+                    published.searchCursors=ParseJson(FormatJson(data.searchCursors))
+                    published.sourceResults=ParseJson(FormatJson(data.sourceResults))
                     queueCatalogQuery(published)
                 end if
             else
@@ -2932,7 +2973,7 @@ sub onCatalogDeadline()
 end sub
 
 sub onSectionPageRequest()
-    if m.activeView <> "section" then return
+    if m.activeView <> "section" or m.categoryActivationBusy=true then return
     request = m.sectionScreen.pageRequest
     if request = invalid then return
     key = m.scopeKey + ":" + SafeToInt(m.catalogGeneration, 0).ToStr() + ":" + m.navigationEpoch.ToStr() + ":page:" + request.kind + ":" + request.categoryId + ":" + request.page.ToStr() + ":" + request.requestId.ToStr()
@@ -2949,11 +2990,12 @@ sub onSectionPageRequest()
     else if request.kind = "favorites" then
         ensureDiskTypes(request.categoryId)
     end if
-    m.pendingSectionPage = {mode: "page", kind: request.kind, categoryId: request.categoryId, page: request.page, pageSize: request.pageSize, clientRequestId: request.requestId, navEpoch: m.navigationEpoch, scopeKey: m.scopeKey, catalogGeneration: SafeToInt(m.catalogGeneration, 0)}
+    m.pendingSectionPage = {mode: "page", kind: request.kind, categoryId: request.categoryId, page: request.page, pageSize: request.pageSize, clientRequestId: request.requestId, categoryContext:request.categoryContext, navEpoch: m.navigationEpoch, scopeKey: m.scopeKey, catalogGeneration: SafeToInt(m.catalogGeneration, 0)}
     CategoryTrace("CATEGORY_PAGE_ACCEPTED", request.kind, request.categoryId, -1, SafeToInt(request.requestId, 0))
     if m.activeSourceMode="xtream" and (request.kind="movies" or request.kind="series") and request.categoryId<>"all" and request.categoryId<>"favorites" then
         available=catalogPageManifests(request.kind,request.categoryId)
         if available.Count()=0 then
+            CategoryTrace("CATEGORY_CACHE_MISS",request.kind,request.categoryId)
             m.sectionScreen.callFunc("showCategoryLoading")
             processNextXtreamQueueItem()
             return
@@ -2975,7 +3017,7 @@ sub onSearchPageRequest()
         if pending="movies" then m.searchScreen.statusMessage="Preparando busca de filmes..."
     end if
     print "[JESSFLIX_LOG][SEARCH_REQUEST] requestId=" + request.requestId.ToStr()
-    queueCatalogQuery({mode: "search", query: request.query, filterType: request.filterType, page: request.page, clientRequestId: request.requestId})
+    queueCatalogQuery({mode: "search", query: request.query, filterType: request.filterType, page: request.page,sourcePages:request.sourcePages, clientRequestId: request.requestId})
 end sub
 
 function navigationNode(viewName as string) as dynamic
@@ -3093,7 +3135,7 @@ sub navCheckpoint(stage as string, destination as string)
     print "[JESSFLIX_LOG][" + stage + "] sequence=" + m.navigationEpoch.ToStr() + " from=" + SafeToString(m.navOrigin, m.activeView) + " to=" + destination + " NAV_STACK_DEPTH=" + m.navStack.Count().ToStr() + " bootstrap=" + m.bootstrapState + " isCatalogLoading=" + m.isCatalogLoading.ToStr()
     if stage <> "NAV_BEGIN" and stage <> "NAV_COMPLETE" then return
     print "[JESSFLIX_LOG][CATALOG_COUNTS] live=" + m.liveStreams.Count().ToStr() + " movie=" + m.vodStreams.Count().ToStr() + " series=" + m.seriesList.Count().ToStr() + " VISIBLE_COUNTS=" + counts.live.ToStr() + "," + counts.movies.ToStr() + "," + counts.series.ToStr()
-    print "[JESSFLIX_LOG][CONTENT_NODE_COUNTS] videoNodes=1 pageSlots=8 searchSlots=6 (fixed pools; not heap)"
+    print "[JESSFLIX_LOG][CONTENT_NODE_COUNTS] videoNodes=1 pageSlots=8 searchSlots=18 (fixed pools; not heap)"
     print "[JESSFLIX_LOG][ACTIVE_TIMERS] owners: global_clock, section_epg_if_live, playback_if_active; commands logged at callback"
     print "[JESSFLIX_LOG][CACHE_COUNTS] catalogRevision=" + m.catalogRevision.ToStr() + " dirty=" + m.catalogDirty.ToStr()
     print "[JESSFLIX_LOG][PENDING_TASKS] xtream=" + m.xtreamQueue.Count().ToStr() + " catalog=" + m.catalogQueue.Count().ToStr() + " catalogBusy=" + m.catalogBusy.ToStr()
@@ -3258,8 +3300,8 @@ end function
 sub updateFigmaChrome()
     if m.figmaSidebar=invalid then return
     visible=m.activeView="home" or m.activeView="section" or m.activeView="search" or m.activeView="settings"
-    m.figmaSidebar.myListMode=(m.activeView="section" and m.currentSectionKey="favorites")
-    m.figmaSidebar.visible=(m.activeView="home" or m.figmaSidebar.myListMode)
+    m.figmaSidebar.myListMode=false
+    m.figmaSidebar.visible=(m.activeView="home")
     m.globalHeader.visible=visible
     index=0
     if m.activeView="section" then

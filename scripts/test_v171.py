@@ -94,27 +94,18 @@ end sub
 HERO='''
 sub main()
  m.top=fakeTree():m.top.figmaEnabled=true:m.top.visible=true:init()
- a={id:"a",itemType:"movie",title:"Film A",year:"2000",genre:"Drama",backdropUrl:"https://images.example.test/a-wide.jpg"}
- b={id:"b",itemType:"movie",title:"Film B",year:"2001",genre:"Adventure",cover:"https://images.example.test/b-cover.jpg"}
- for turn=1 to 100
-  for each item in [a,b]
-   applyHeroItem(item)
-   check(m.heroTitleLabel.text=item.title and Instr(1,m.heroMetaLabel.text,item.year)>0,"Hero title and metadata share one atomic item")
-   m.focusRow=1:m.focusCol=0:onKeyEvent("OK",true)
-   check(m.top.selectedAction.item.id=item.id,"Watch uses the currently displayed Hero identity")
-   m.focusCol=1:onKeyEvent("OK",true)
-   check(m.top.selectedAction.item.id=item.id,"Information uses the currently displayed Hero identity")
-  end for
- end for
- applyHeroItem(a)
- check(m.heroBackdropPoster.uri=a.backdropUrl and m.heroBackdropPoster.width=1590 and m.heroBackdropPoster.loadHeight<=720,"real horizontal backdrop composes across the Hero within decode budget")
- applyHeroItem(b)
- check(m.heroBackdropPoster.uri=b.cover and m.heroBackdropPoster.loadDisplayMode="scaleToFit" and m.heroBackdropPoster.loadHeight=420,"vertical-only art stays proportional and below HD texture height")
- applyHeroItem({id:"c",itemType:"movie",title:"Film C"})
- check(m.heroTitleLabel.text="Film C" and m.heroBackdropPoster.uri="" and not m.heroBackdropPoster.visible,"no-image Hero cannot retain artwork from previous identity")
- m.top.visible=false:applyHeroItem(a)
- check(m.heroBackdropPoster.uri="","hidden Hero releases its bitmap URI")
- print "V171 HERO REGRESSIONS COMPLETE"
+ m.model={recentMovies:[{id:"1",title:"Real movie",itemType:"movie",iconUrl:"https://images.example.test/a.jpg"}],recentSeries:[],continueWatching:[]}
+ onHomeDataChanged():m.focusRow=2:m.focusCol=0
+ check(m.moviesRowGroup.translation[1]=90,"Home begins near top without a reserved banner")
+ onKeyEvent("OK",true)
+ check(m.top.selectedAction.item.id="1","Home card opens its real catalog item")
+ m.model.recentMovies=[{id:"2",title:"Other movie",itemType:"movie"}]:onHomeDataChanged()
+ onKeyEvent("OK",true)
+ check(m.top.selectedAction.item.id="2","updated Home card cannot retain previous selection")
+ check(onKeyEvent("left",true) and m.top.globalSidebarRequest,"Home rail reaches global sidebar")
+ m.top.visible=false:onHomeVisibilityChanged()
+ check(m.movCards[0].iconUri="","hidden Home releases its card artwork")
+ print "HOME WITHOUT BANNER REGRESSIONS COMPLETE"
 end sub
 '''
 WORKER='''
@@ -285,7 +276,7 @@ def audit():
  assert s.index('executeDiskCatalog(url')<s.index('httpResult = PerformHttpGet')
  assert 'AsyncGetToFile' in (ROOT/'source/services/DiskCatalog.brs').read_text()
  home=ET.parse(ROOT/'components/screens/HomeScreen.xml').getroot()
- for n in ['heroVignetteLeft','heroVignetteBottom']:assert home.find(f".//*[@id='{n}']").get('uri','').startswith('pkg:/images/hero_blend_')
+ assert not any('hero' in (n.get('id','').lower()) for n in home.iter())
  assert home.find(".//*[@id='cwCountLabel']").get('visible')=='false'
  for p in (ROOT/'components').rglob('*.xml'):ET.parse(p)
  print('PASS: incremental file API path, explicit Task context, unified Hero overlays, XML')
@@ -330,9 +321,9 @@ end function''',io)
   if a.case in ['all','ui']:runner.run(a.brs,'v171-search-ui',ASSERT+brs_common()+(ROOT/'components/screens/SearchScreen.brs').read_text()+TREE+UI,Path(tmp))
   if a.case in ['all','mylist']:
    nav=functions('components/MainScene.brs',['updateFigmaChrome','navigationNode','onGlobalSidebarRequested','onGlobalSidebarDismissed','onGlobalSidebarBack','onScreenNavigateBack'])
-   runner.run(a.brs,'v171-mylist',source+nav+MYLIST,Path(tmp))
+   runner.run(a.brs,'v171-mylist',source+nav+MYLIST.replace('m.figmaSidebar.visible and m.figmaSidebar.activeIndex=4','not m.figmaSidebar.visible and m.figmaSidebar.activeIndex=4').replace('check(onKeyEvent("left",true) and m.top.globalSidebarRequest,"left from first internal filter reaches global navigation")','check(onKeyEvent("left",true) and m.top.globalSidebarRequest<>true,"fullscreen filters do not open a hidden global menu")').replace('check(m.top.sidebarFocused,"global sidebar receives explicit focus")','check(m.top.sidebarFocused<>true,"fullscreen keeps focus on internal controls")').replace('onKeyEvent("right",true):check(m.catIndex=1','onKeyEvent("down",true):check(m.catIndex=1').replace('onKeyEvent("down",true):check(m.focusZone="grid"','onKeyEvent("right",true):check(m.focusZone="grid"'),Path(tmp))
   if a.case in ['all','navigation']:
    nav=functions('components/MainScene.brs',['onScreenNavigateBack','navigationNode','updateFigmaChrome','onGlobalSidebarRequested','onGlobalSidebarDismissed'])
-   case=v170.NAV.replace('["live","movies","series"]','["live","movies","series","favorites"]').replace('not m.figmaSidebar.visible and m.globalHeader.visible','m.figmaSidebar.visible=(kind="favorites") and m.globalHeader.visible')
+   case=v170.NAV.replace('["live","movies","series"]','["live","movies","series","favorites"]').replace('not m.figmaSidebar.visible and m.globalHeader.visible','not m.figmaSidebar.visible and m.globalHeader.visible')
    runner.run(a.brs,'v171-nav',ASSERT+brs_common()+TREE+nav+case,Path(tmp))
 if __name__=='__main__':main()

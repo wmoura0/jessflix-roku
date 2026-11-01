@@ -43,6 +43,21 @@
     <FocusableCard translation="[1250,495]" cardWidth="265" cardHeight="165" figmaStyle="landscape" titleText="" id="resSlot3" />
     <FocusableCard translation="[1540,495]" cardWidth="265" cardHeight="165" figmaStyle="landscape" titleText="" id="resSlot4" />
     <FocusableCard translation="[380,695]" cardWidth="265" cardHeight="165" figmaStyle="landscape" titleText="" id="resSlot5" />
+    <FocusableCard id="resSlot6" cardWidth="220" cardHeight="150" figmaStyle="landscape" visible="false" />
+    <FocusableCard id="resSlot7" cardWidth="220" cardHeight="150" figmaStyle="landscape" visible="false" />
+    <FocusableCard id="resSlot8" cardWidth="220" cardHeight="150" figmaStyle="landscape" visible="false" />
+    <FocusableCard id="resSlot9" cardWidth="220" cardHeight="150" figmaStyle="landscape" visible="false" />
+    <FocusableCard id="resSlot10" cardWidth="220" cardHeight="150" figmaStyle="landscape" visible="false" />
+    <FocusableCard id="resSlot11" cardWidth="220" cardHeight="150" figmaStyle="landscape" visible="false" />
+    <FocusableCard id="resSlot12" cardWidth="220" cardHeight="150" figmaStyle="landscape" visible="false" />
+    <FocusableCard id="resSlot13" cardWidth="220" cardHeight="150" figmaStyle="landscape" visible="false" />
+    <FocusableCard id="resSlot14" cardWidth="220" cardHeight="150" figmaStyle="landscape" visible="false" />
+    <FocusableCard id="resSlot15" cardWidth="220" cardHeight="150" figmaStyle="landscape" visible="false" />
+    <FocusableCard id="resSlot16" cardWidth="220" cardHeight="150" figmaStyle="landscape" visible="false" />
+    <FocusableCard id="resSlot17" cardWidth="220" cardHeight="150" figmaStyle="landscape" visible="false" />
+    <Label id="sourceTitle0" width="1200" height="30" font="font:SmallBoldSystemFont" visible="false" color="0xF7F7FAFF" />
+    <Label id="sourceTitle1" width="1200" height="30" font="font:SmallBoldSystemFont" visible="false" color="0xF7F7FAFF" />
+    <Label id="sourceTitle2" width="1200" height="30" font="font:SmallBoldSystemFont" visible="false" color="0xF7F7FAFF" />
     <Group visible="false" id="keyboardOverlay">
       <Rectangle translation="[0,0]" width="1920" height="1080" color="0x000000EE" />
       <Group focusable="true" id="kbSearchButtonsFocusCatcher" />

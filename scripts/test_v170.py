@@ -164,12 +164,12 @@ sub main()
   if i<=4 then history.Push({id:i.ToStr(),title:"Actual progress",itemType:"movie",iconUrl:"https://images.example.test/history.jpg",positionSecs:120,durationSecs:1800})
  end for
  m.model={recentMovies:movies,recentSeries:series,continueWatching:history}:onHomeDataChanged()
- check(m.cwCards[0].iconUri<>"" and m.movCards[0].iconUri<>"" and m.serCards[0].iconUri="","Home loads artwork only in visible rails")
+ check(m.cwCards[0].iconUri<>"" and m.movCards[0].iconUri<>"" and m.serCards[0].iconUri<>"","compact Home loads visible rails")
  check(m.movCards[0].cardHeight=420 and m.cwCards[0].cardHeight=230,"vertical movie and landscape progress cards reserve separate caption area")
  m.focusRow=4:m.focusCol=0:updateViewportScroll()
- check(m.cwCards[0].iconUri="" and m.serCards[0].iconUri<>"" and m.heroBackdropPoster.uri="","scroll releases offscreen rail and Hero bitmaps")
+ check(m.cwCards[0].iconUri="" and m.serCards[0].iconUri<>"","scroll releases offscreen rail and Hero bitmaps")
  m.focusRow=1:updateViewportScroll()
- check(m.cwCards[0].iconUri<>"" and m.serCards[0].iconUri="" and m.heroBackdropPoster.uri<>"","returning Home focus restores artwork without losing Hero")
+ check(m.cwCards[0].iconUri<>"" and m.serCards[0].iconUri<>"","returning Home focus restores visible artwork")
  m.top.visible=false:onHomeVisibilityChanged()
  check(m.movCards[0].iconUri="" and m.cwCards[0].iconUri="","leaving Home releases all poster URI bindings")
  print "V170 LAZY ARTWORK REGRESSIONS COMPLETE"
@@ -199,8 +199,8 @@ end sub
 '''
 
 def audit():
- assert 'out\\jessflix_roku_v1.7.1.zip' in (ROOT/'scripts/deploy_roku.ps1').read_text()
- assert '$OutputZipName = "jessflix_roku_v1.7.1.zip"' in (ROOT/'scripts/package_roku.ps1').read_text()
+ assert 'out\\jessflix_roku_v1.7.2.zip' in (ROOT/'scripts/deploy_roku.ps1').read_text()
+ assert '$OutputZipName = "jessflix_roku_v1.7.2.zip"' in (ROOT/'scripts/package_roku.ps1').read_text()
  header=(ROOT/'components/widgets/HeaderBar.xml').read_text()
  assert 'searchGlyph' not in header and 'profileGlyph' not in header
  settings=ET.parse(ROOT/'components/screens/SettingsScreen.xml').getroot()

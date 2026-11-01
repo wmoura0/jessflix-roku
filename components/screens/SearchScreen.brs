@@ -36,6 +36,11 @@ sub init()
         m.top.findNode("resSlot5")
     ]
 
+    for i=6 to 17
+        m.resSlots.Push(m.top.findNode("resSlot"+i.ToStr()))
+    end for
+    m.sourcePages={live:0,movies:0,series:0}
+    m.groupedSearch=false
     m.keyboardOverlay = m.top.findNode("keyboardOverlay")
     m.kbBtnSearch = m.top.findNode("kbBtnSearch")
     m.kbBtnCancelSearch = m.top.findNode("kbBtnCancelSearch")
@@ -158,6 +163,8 @@ end sub
 
 sub applySearchFilter()
     m.queryGeneration = SafeToInt(m.queryGeneration, 0) + 1
+    m.searchRequestId=m.searchRequestId+1
+    m.sourcePages={live:0,movies:0,series:0}
     q = LCase(m.queryText.Trim())
     activeType = m.tabTypes[m.selectedFilterTab]
 
@@ -230,6 +237,7 @@ sub renderSearchResultsPage()
     startIdx = m.resPage * 6
     for i = 0 to 5
         slot = m.resSlots[i]
+        slot.cardWidth=265:slot.cardHeight=165
         idx = startIdx + i
         if m.remoteSearch = true then idx = i
         if idx < m.filteredItems.Count() then
@@ -247,6 +255,10 @@ sub renderSearchResultsPage()
 end sub
 
 sub updateVisualFocus()
+    if m.groupedSearch=true then
+        updateGroupedFocus()
+        return
+    end if
     if m.top.figmaEnabled=true then
         for i=0 to 5
             col=i
@@ -282,6 +294,9 @@ end sub
 
 function onKeyEvent(key as string, press as boolean) as boolean
     if not press then return false
+    if m.groupedSearch=true and not m.isKeyboardOpen and m.focusZone="results" then
+        if groupedSearchKey(key) then return true
+    end if
     if m.top.figmaEnabled=true and not m.isKeyboardOpen then
         if key="left" and (m.focusZone="top" or (m.focusZone="tabs" and m.tabIndex=0) or (m.focusZone="results" and m.resIndex=0)) then
             m.top.globalSidebarRequest=true
@@ -485,7 +500,7 @@ sub requestSearchPage()
     m.searchRequestId = m.searchRequestId + 1
     m.top.searchRequest = {
         requestId: m.searchRequestId, queryGeneration: m.queryGeneration, query: m.queryText,
-        filterType: m.tabTypes[m.selectedFilterTab], page: m.resPage
+        filterType: m.tabTypes[m.selectedFilterTab], page: m.resPage,sourcePages:m.sourcePages
     }
 end sub
 
@@ -493,11 +508,25 @@ sub onSearchResponse()
     response = m.top.searchResponse
     if response = invalid or m.top.visible = false then return
     if response.requestId <> m.searchRequestId then return
+    previousItem=invalid
+    if m.focusZone="results" and m.resIndex<m.visibleResults.Count() then previousItem=m.visibleResults[m.resIndex]
     m.filteredItems = response.items
     m.totalResultsKnown = response.totalCount
     m.resPage = response.page
     m.applyingSearchPage = true
-    renderSearchResultsPage()
+    m.groupedSearch=(response.groups<>invalid and m.selectedFilterTab=0)
+    if m.groupedSearch then
+        m.searchGroups=response.groups:m.sourceTotals=response.sourceTotals
+        renderSearchGroups()
+    else
+        for i=6 to 17
+            m.resSlots[i].visible=false:m.resSlots[i].iconUri=""
+        end for
+        for i=0 to 2
+            m.top.findNode("sourceTitle"+i.ToStr()).visible=false
+        end for
+        renderSearchResultsPage()
+    end if
     m.applyingSearchPage = false
     if response.localOnly = true then m.resultsStatusLabel.text = "Busca no catálogo disponível neste dispositivo • " + response.totalCount.ToStr() + " resultados"
     if response.partial = true then m.resultsStatusLabel.text = "Buscando nos arquivos locais... " + response.totalCount.ToStr() + " encontrados"
@@ -512,6 +541,13 @@ sub onSearchResponse()
         m.resultsStatusLabel.text="Não foi possível preparar a busca. Verifique a conexão ou atualize a fonte."
     else if response.totalCount=0 and m.queryText<>"" then
         m.resultsStatusLabel.text="Nenhum resultado encontrado."
+    end if
+    if m.groupedSearch and response.allSourcesComplete<>true and response.searchFailed<>true then m.resultsStatusLabel.text="Buscando também em Filmes e Séries..."
+    if previousItem<>invalid then
+        for i=0 to m.visibleResults.Count()-1
+            candidate=m.visibleResults[i]
+            if candidate.id=previousItem.id and candidate.itemType=previousItem.itemType then m.resIndex=i
+        end for
     end if
     if m.queryText="" then m.resultsStatusLabel.text="Digite um título para buscar no catálogo."
     if m.resIndex >= m.visibleResults.Count() then m.resIndex = 0
@@ -536,9 +572,94 @@ end sub
 ' Observer belongs only to the mounted Keyboard, and is removed on destruction.
 sub onSearchDraftChanged()
     if not m.isKeyboardOpen or not m.top.visible or m.activeSearchKeyboard=invalid then return
+    m.searchRequestId=m.searchRequestId+1
+    m.sourcePages={live:0,movies:0,series:0}
     m.queryText=m.activeSearchKeyboard.text.Trim()
     m.queryGeneration=SafeToInt(m.queryGeneration,0)+1
     m.resPage=0:m.resIndex=0
     m.searchDebounce.control="stop"
     m.searchDebounce.control="start"
 end sub
+
+sub renderSearchGroups()
+    m.visibleResults=[]:m.resultCoordinates=[]:m.groupRows=[]
+    names={live:"Canais",movies:"Filmes",series:"Séries"}
+    for each slot in m.resSlots
+        slot.visible=false
+    end for
+    for i=0 to 2
+        m.top.findNode("sourceTitle"+i.ToStr()).visible=false
+    end for
+    for each kind in ["live","movies","series"]
+        items=m.searchGroups[kind]
+        if items.Count()>0 then
+            row=m.groupRows.Count():start=m.visibleResults.Count()
+            label=m.top.findNode("sourceTitle"+row.ToStr())
+            label.visible=true:label.text=names[kind]:label.translation=[380,450+row*200]
+            m.groupRows.Push({kind:kind,start:start,count:items.Count()})
+            for col=0 to items.Count()-1
+                item=items[col]:slot=m.resSlots[m.visibleResults.Count()]
+                slot.cardWidth=220:slot.cardHeight=150:slot.translation=[380+col*240,490+row*200]
+                slot.titleText=SafeToString(item.title,""):slot.iconUri=SafeToString(item.iconUrl,"")
+                slot.visible=true
+                m.visibleResults.Push(item):m.resultCoordinates.Push({row:row,col:col})
+            end for
+        end if
+    end for
+    for i=m.visibleResults.Count() to 17
+        m.resSlots[i].iconUri=""
+    end for
+    if m.resIndex>=m.visibleResults.Count() then m.resIndex=0
+end sub
+
+sub updateGroupedFocus()
+    m.btnBack.isFocused=false
+    m.searchInputCard.isFocused=(m.focusZone="top" and m.topIndex=1 and not m.isKeyboardOpen)
+    m.btnClearQuery.isFocused=(m.focusZone="top" and m.topIndex=2 and not m.isKeyboardOpen)
+    for i=0 to 3
+        m.tabs[i].isFocused=(m.focusZone="tabs" and m.tabIndex=i and not m.isKeyboardOpen)
+    end for
+    for i=0 to 17
+        m.resSlots[i].isFocused=(m.focusZone="results" and m.resIndex=i and i<m.visibleResults.Count() and not m.isKeyboardOpen)
+    end for
+    UiFont(m.resultsStatusLabel,22,true)
+end sub
+
+function groupedSearchKey(key as string) as boolean
+    if m.visibleResults.Count()=0 then
+        m.focusZone="tabs":updateVisualFocus():return true
+    end if
+    coordinate=m.resultCoordinates[m.resIndex]:row=m.groupRows[coordinate.row]
+    if key="up" or key="down" then
+        nextRow=coordinate.row-1
+        if key="down" then nextRow=coordinate.row+1
+        if nextRow<0 then
+            m.focusZone="tabs"
+        else if nextRow<m.groupRows.Count() then
+            target=m.groupRows[nextRow]:col=coordinate.col
+            if col>=target.count then col=target.count-1
+            m.resIndex=target.start+col
+        end if
+    else if key="left" or key="right" then
+        nextCol=coordinate.col-1
+        if key="right" then nextCol=coordinate.col+1
+        if nextCol<0 then
+            m.focusZone="tabs"
+        else if nextCol<row.count then
+            m.resIndex=row.start+nextCol
+        end if
+    else if key="fastforward" or key="rewind" then
+        page=m.sourcePages[row.kind]
+        if key="rewind" and page>0 then page=page-1
+        if key="fastforward" and (page+1)*6<m.sourceTotals[row.kind] then page=page+1
+        m.sourcePages[row.kind]=page:requestSearchPage()
+    else if key="OK" or key="play" then
+        m.top.selectedResult=m.visibleResults[m.resIndex]
+    else if key="options" then
+        m.top.favoriteAction=m.visibleResults[m.resIndex]
+    else
+        return false
+    end if
+    updateVisualFocus()
+    return true
+end function

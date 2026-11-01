@@ -25,7 +25,7 @@ sub UiSectionLayout()
     isLive = m.currentSectionKey = "live"
     cats = m.top.findNode("categoryContainer")
     items = m.top.findNode("itemsContainer")
-    vertical = m.currentSectionKey <> "favorites"
+    vertical = true
     m.top.findNode("categoryPanel").visible = vertical
     m.top.findNode("categoryPanel").panelWidth = 360
     m.top.findNode("channelsPanel").visible = isLive
@@ -51,17 +51,10 @@ sub UiSectionLayout()
         m.itemsHeaderLabel.translation = [0,900]
         m.itemsHeaderLabel.height=24
         m.itemsPageLabel.translation = [900,900]
-        if m.currentSectionKey = "favorites" then
-            cats.translation=[380,140]
-            items.translation=[380,210]
-            m.itemsHeaderLabel.translation=[0,850]
-            m.itemsPageLabel.translation=[900,850]
-            m.sectionSubtitleLabel.visible=false
-        end if
+
     end if
     m.sectionSubtitleLabel.visible=m.currentSectionKey<>"favorites"
     m.sectionTitleLabel.translation=[45,42]
-    if m.currentSectionKey="favorites" then m.sectionTitleLabel.translation=[380,42]
     m.sectionSubtitleLabel.translation=[47,98]
     m.top.findNode("detailTitleLabel").visible=false
     m.top.findNode("detailBodyLabel").visible=false
@@ -113,31 +106,13 @@ end sub
 function UiSectionKey(key as string) as boolean
     if m.top.figmaEnabled <> true then return false
     if m.focusZone="top" then m.focusZone="sidebar"
-    if m.currentSectionKey="favorites" and key="left" and m.focusZone="sidebar" and m.catIndex=0 then
-        m.top.globalSidebarRequest=true
-        return true
-    end if
-    if m.currentSectionKey="favorites" and m.focusZone="sidebar" then
-        if key="left" or key="right" then
-            if key="left" and m.catIndex>0 then m.catIndex=m.catIndex-1
-            if key="right" and m.catIndex+1<m.allCategories.Count() then m.catIndex=m.catIndex+1
-            renderSidebar():updateVisualFocus():return true
-        else if key="down" then
-            if m.visibleItems.Count()>0 then m.focusZone="grid"
-            updateVisualFocus():return true
-        else if key="up" then
-            return true
-        end if
-    end if
     if m.focusZone="grid" and key="up" and m.gridRow=0 and m.itemPage=0 then
         m.focusZone="sidebar"
         updateVisualFocus()
         return true
     end if
-    if m.currentSectionKey <> "favorites" then
-        ' Vertical category navigation is handled by the bounded Section controller.
-        if m.focusZone="sidebar" and (key="left" or (key="up" and m.catIndex=0)) then return true
-    end if
+    ' Vertical category navigation is handled by the bounded Section controller.
+    if m.focusZone="sidebar" and (key="left" or (key="up" and m.catIndex=0)) then return true
     if m.currentSectionKey = "live" and m.focusZone = "grid" and key = "right" then
         m.focusZone = "epg"
         updateVisualFocus()
@@ -160,7 +135,7 @@ sub UiHomeLayout()
     if m.top.figmaEnabled <> true then return
     m.moviesRowTitleLabel.text = "Novos Filmes"
     m.seriesRowTitleLabel.text = "Séries em Destaque"
-    nextY=525
+    nextY=90
     for each row in m.dynamicRows
         y=nextY
         isContinue=false
@@ -190,42 +165,15 @@ sub UiHomeLayout()
         if isContinue then nextY=y+row.height+15
     end for
     m.top.findNode("viewportContainer").translation = [0,0]
-    UiFont(m.heroTitleLabel,56,true)
-    UiFont(m.heroBadgeLabel,18,true)
-    UiFont(m.heroMetaLabel,20)
-    UiFont(m.heroPlotLabel,21)
     UiFont(m.moviesRowTitleLabel,28,true)
     UiFont(m.seriesRowTitleLabel,28,true)
 end sub
 
 function UiHomeKey(key as string) as boolean
-    if m.top.figmaEnabled <> true then return false
-    if m.focusRow = 0 then m.focusRow = 1
-    if key = "left" and m.focusCol = 0 then
-        m.top.globalSidebarRequest = true
-        return true
-    end if
-    if m.focusRow = 1 then
-        if key = "up" then
-            m.top.globalSidebarRequest = true
-        else if key = "left" then
-            m.focusCol = 0
-        else if key = "right" then
-            m.focusCol = 1
-        else if key = "down" then
-            if m.dynamicRows.Count() > 0 then m.focusRow = 2
-            m.focusCol = 0
-        else if key = "OK" or key = "play" then
-            if m.heroFeaturedItem <> invalid then
-                actionType="open_item"
-                if m.focusCol=0 then actionType="play_item"
-                m.top.selectedAction = {type:actionType,item:m.heroFeaturedItem,title:SafeToString(m.heroFeaturedItem.title,"")}
-            end if
-        else
-            return false
-        end if
-        refreshFocusVisuals()
-        updateViewportScroll()
+    if m.top.figmaEnabled<>true then return false
+    if m.focusRow<2 then m.focusRow=2
+    if (key="left" and m.focusCol=0) or (key="up" and m.focusRow=2) then
+        m.top.globalSidebarRequest=true
         return true
     end if
     return false
@@ -319,7 +267,7 @@ sub UiFocusableLayout()
     UiFont(number,17)
     m.glowRect.visible=false:m.borderRect.visible=false:m.surfaceRect.visible=false
     m.accentStripe.visible=false:m.glyphBox.visible=false:m.iconFrame.visible=false
-    m.liveDot.visible=false:m.badgeBg.visible=false:m.heroFooterLabel.visible=false
+    m.liveDot.visible=false:m.badgeBg.visible=false
     m.titleLabel.translation=[18,9]:m.titleLabel.width=w-36:m.titleLabel.height=24
     m.titleLabel.vertAlign="top":m.subtitleLabel.vertAlign="top"
     m.titleLabel.color="0xF7F7FAFF":m.titleLabel.wrap=false

@@ -9,7 +9,6 @@
     <field id="glyphText" type="string" value="" onChange="onContentChanged" />
     <field id="iconUri" type="string" value="" onChange="onContentChanged" />
     <field id="accentColor" type="color" value="0xEB040BFF" onChange="onContentChanged" />
-    <field id="isHero" type="boolean" value="false" onChange="onLayoutChanged" />
     <field id="isFocused" type="boolean" value="false" onChange="onFocusVisualChanged" />
     <field id="progressRatio" type="float" value="-1.0" onChange="onContentChanged" />
     <field id="figmaStyle" type="string" value="" onChange="onLayoutChanged" />
@@ -38,7 +37,6 @@
     </Rectangle>
     <Label id="titleLabel" translation="[24, 24]" width="310" height="40" vertAlign="center" font="font:MediumBoldSystemFont" color="0xF7F7FAFF" text="" />
     <Label id="subtitleLabel" translation="[24, 68]" width="310" height="32" vertAlign="center" font="font:SmallestSystemFont" color="0x9E9EA8FF" text="" />
-    <Label id="heroFooterLabel" translation="[28, 185]" width="600" height="28" vertAlign="center" font="font:SmallestBoldSystemFont" color="0xEB040BFF" visible="false" text="Assistir canais em tempo real  →" />
     <Rectangle id="progressTrack" translation="[24, 116]" width="312" height="6" color="0x0B1522FF" visible="false">
       <Rectangle id="progressFill" width="0" height="6" color="0xEB040BFF" />
     </Rectangle>

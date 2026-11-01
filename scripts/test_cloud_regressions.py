@@ -41,11 +41,10 @@ def functions(file, names):
         names.append("DiskResolvePage")
         names.append("DiskRangePage")
         names.append("DiskResolveLocal")
+        names.append("DiskResolveSearch")
         names.append("DiskFavoritePath")
     if file == "components/MainScene.brs" and "navigateToView" in names and "updateFigmaChrome" not in names:
         names.append("updateFigmaChrome")
-    if file == "components/screens/DetailScreen.brs" and "onDetailedInfoChanged" in names and "onAutoPlayMovieChanged" not in names:
-        names.append("onAutoPlayMovieChanged")
     if file == "components/MainScene.brs" and "onScreenNavigateBack" in names and "onGlobalSidebarRequested" not in names:
         names.append("onGlobalSidebarRequested")
     if file == "components/MainScene.brs":

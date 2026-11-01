@@ -35,7 +35,7 @@ sub main()
  m.focusZone="grid":m.gridRow=0:m.itemPage=0
  check(onKeyEvent("up",true) and m.focusZone="sidebar","My List grid returns to real filters without hidden controls")
  m.catIndex=0
- check(onKeyEvent("right",true) and m.catIndex=1,"My List filter follows horizontal D-pad geometry")
+ check(onKeyEvent("down",true) and m.catIndex=1,"My List filters follow vertical D-pad geometry")
  m.liveStreams=[]
  m.liveCategories.Push({id:"20",name:"News"})
  for i=1 to 2177
@@ -63,7 +63,7 @@ sub main()
  m.top=fakeTree()
  m.top.cardWidth=396:m.top.cardHeight=58:m.top.figmaStyle="channel"
  m.top.titleText="Real channel":m.top.subtitleText="":m.top.badgeText="★ AO VIVO":m.top.iconUri=""
- m.top.isFocused=true:m.top.isSelected=false:m.top.isEnabled=true:m.top.isHero=false:m.top.progressRatio=-1:m.top.glyphText="":m.top.accentColor="0xEB040BFF"
+ m.top.isFocused=true:m.top.isSelected=false:m.top.isEnabled=true:m.top.progressRatio=-1:m.top.glyphText="":m.top.accentColor="0xEB040BFF"
  init()
  check(m.titleLabel.translation[0]=123 and m.titleLabel.translation[1]=15,"channel label maps source x135 relative to selected-row x12")
  check(m.top.findNode("figmaOutline").visible,"focused card has a visible red focus boundary")
@@ -79,26 +79,19 @@ end sub
 '''
 HOME='''
 sub main()
- m.top=fakeTree():m.top.figmaEnabled=true:m.top.visible=true
- init()
- m.model={recentMovies:[{id:"1",title:"Real movie",itemType:"movie",categoryId:"1",containerExtension:"mp4"}],recentSeries:[],continueWatching:[]}
- onHomeDataChanged()
- check(m.heroTitleLabel.text="Real movie","hero title comes from real catalog model")
- m.model.recentMovies=[{id:"2",title:"Different movie",itemType:"movie"}]
- onHomeDataChanged()
- check(m.heroFeaturedItem.id="1","hero remains deterministic during session across Home projections")
- m.focusRow=1:m.focusCol=0
- check(onKeyEvent("OK",true) and m.top.selectedAction.type="play_item","primary Hero button uses playback route")
- m.focusRow=1:m.focusCol=1
- check(onKeyEvent("OK",true) and m.top.selectedAction.type="open_item","secondary Hero button opens information")
- m.focusRow=1:m.focusCol=0
- check(onKeyEvent("down",true) and m.focusRow=2,"Hero reaches real dynamic rails")
- check(m.moviesRowGroup.translation[0]=365 and m.moviesRowGroup.translation[1]=525,"Home rail compacts absent Continue Watching and leaves room for captions")
- m.focusCol=0
- check(onKeyEvent("left",true) and m.top.globalSidebarRequest=true,"rail boundary returns to global navigation")
+ m.top=fakeTree():m.top.figmaEnabled=true:m.top.visible=true:init()
+ m.model={recentMovies:[{id:"1",title:"Real movie",itemType:"movie",iconUrl:"https://images.example.test/a.jpg"}],recentSeries:[],continueWatching:[]}
+ onHomeDataChanged():m.focusRow=2:m.focusCol=0
+ check(m.moviesRowGroup.translation[1]=90,"Home begins near top without a reserved banner")
+ onKeyEvent("OK",true)
+ check(m.top.selectedAction.item.id="1","Home card opens its real catalog item")
+ m.model.recentMovies=[{id:"2",title:"Other movie",itemType:"movie"}]:onHomeDataChanged()
+ onKeyEvent("OK",true)
+ check(m.top.selectedAction.item.id="2","updated Home card cannot retain previous selection")
+ check(onKeyEvent("left",true) and m.top.globalSidebarRequest,"Home rail reaches global sidebar")
  m.top.visible=false:onHomeVisibilityChanged()
- check(m.heroBackdropPoster.uri="" and m.movCards[0].iconUri="","hidden Home releases artwork bindings")
- print "V160 FIGMA HOME REGRESSIONS COMPLETE"
+ check(m.movCards[0].iconUri="","hidden Home releases its card artwork")
+ print "HOME WITHOUT BANNER REGRESSIONS COMPLETE"
 end sub
 '''
 SETTINGS='''
@@ -148,21 +141,12 @@ end sub
 '''
 AUTOPLAY='''
 sub main()
- m.top=fakeTree():m.top.visible=true
- init()
- m.top.itemData={id:"77",streamId:77,itemType:"movie",title:"Real fixture",containerExtension:""}
- m.top.continueWatchingItems=[]:m.top.favoriteItems=[]
- onItemDataChanged()
- m.savedPositionSecs=120
- m.top.detailsLoading=true:m.top.autoPlayMovie=true
- onAutoPlayMovieChanged()
- check(m.top.playAction=invalid and m.top.autoPlayMovie=true,"Hero watch waits for missing real container metadata")
- m.top.detailedInfo={requestTargetId:77,containerExtension:"mp4",streamId:77}
- onDetailedInfoChanged()
- check(m.top.playAction.initialPositionSecs=120 and m.top.playAction.containerExtension="mp4","Hero watch reuses validated resume-aware detail path")
- m.top.autoPlayMovie=true:suspendDetails()
- check(m.top.autoPlayMovie=false,"leaving details cancels deferred Hero playback")
- print "V160 FIGMA HERO PLAYBACK REGRESSIONS COMPLETE"
+ m.top=fakeTree():m.top.visible=true:init()
+ m.top.itemData={id:"77",streamId:77,itemType:"movie",title:"Real fixture",containerExtension:"mp4"}
+ m.top.continueWatchingItems=[]:m.top.favoriteItems=[]:onItemDataChanged()
+ m.savedPositionSecs=120:triggerPlayback(false)
+ check(m.top.playAction.initialPositionSecs=120,"detail playback remains resume-aware after removal of Home banner shortcut")
+ print "DETAIL PLAYBACK REGRESSIONS COMPLETE"
 end sub
 '''
 
@@ -211,7 +195,7 @@ end sub
 
 def audit():
  nodes=json.loads((ROOT/'docs/figma/v1.6.0/FIGMA_EXTRACTED_NODES.json').read_text());by={n['id']:n for n in nodes}
- cases=[('HomeScreen','heroBillboardGroup','2:23'),('SectionPreviewScreen','livePreviewGroup','2:164'),('SearchScreen','searchInputCard','2:487'),('SettingsScreen','optExitApp','2:568')]
+ cases=[('SectionPreviewScreen','livePreviewGroup','2:164'),('SearchScreen','searchInputCard','2:487'),('SettingsScreen','optExitApp','2:568')]
  for component,id,node in cases:
   el=ET.parse(ROOT/f'components/screens/{component}.xml').getroot().find(f".//*[@id='{id}']")
   xy=json.loads(el.get('translation'));box=by[node]['box'];assert xy==box[:2],(id,xy,box)
