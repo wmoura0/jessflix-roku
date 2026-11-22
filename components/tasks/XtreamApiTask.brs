@@ -80,6 +80,21 @@ sub executeXtreamRequest()
     else if reqType = "series_info" then
         url = url + "&action=get_series_info&series_id=" + targetId.ToStr()
     else if reqType = "short_epg" then
+                if not forceRefresh then
+            cachedEpg = GetChannelEpgCached(targetId.ToStr())
+            if cachedEpg <> invalid and type(cachedEpg) = "roArray" then
+                print "[EPG][CACHE_HIT] streamId=" + targetId.ToStr() + " listings=" + cachedEpg.Count().ToStr()
+                m.top.response = {
+                    requestToken: token,
+                    requestType: reqType,
+                    targetId: targetId,
+                    isSuccess: true,
+                    httpCode: 200,
+                    epg: cachedEpg
+                }
+                return
+            end if
+        end if
         url = url + "&action=get_short_epg&stream_id=" + targetId.ToStr() + "&limit=4"
     end if
 
@@ -231,9 +246,12 @@ sub executeXtreamRequest()
     end if
 
     if reqType = "short_epg" then
+        parsedEpg = ParseShortEpg(json)
+        SaveChannelEpgCache(targetId.ToStr(), parsedEpg)
+        print "[EPG][CACHE_SAVED] streamId=" + targetId.ToStr() + " listings=" + parsedEpg.Count().ToStr()
         m.top.response = {
             requestToken: token, requestType: reqType, targetId: targetId,
-            isSuccess: true, httpCode: httpResult.httpCode, epg: ParseShortEpg(json)
+            isSuccess: true, httpCode: httpResult.httpCode, epg: parsedEpg
         }
         return
     end if
@@ -318,6 +336,7 @@ function PerformHttpGetWithRedirects(initialUrl as string, timeoutMs as integer)
         ut.RetainBodyOnError(true)
         ut.AddHeader("User-Agent", ua)
         ut.AddHeader("Accept", "application/json, */*")
+        ut.AddHeader("Connection", "close")
 
         if not ut.AsyncGetToString() then
             return {
@@ -459,49 +478,229 @@ sub executeDiskCatalog(url as string, scope as string, reqType as string, catego
         if DiskManifestValid(entry) then validCache.Push(entry)
     end for
     m.diskCache = validCache
+
+    sidxScopeKey = SafeToString(m.top.favoriteScopeKey, "")
+    if sidxScopeKey = "" then sidxScopeKey = BuildAccountScopeKey(NormalizeServerUrl(m.top.serverUrl), m.top.username.Trim())
+    secrets = [m.top.username, m.top.password]
+
     response = {requestToken: token, requestType: reqType, categoryId: category, isSuccess: false, httpCode: 0, message: "Não foi possível preparar a categoria em armazenamento temporário. Tente novamente."}
-    if not force then
-        for i = 0 to m.diskCache.Count() - 1
-            entry = m.diskCache[i]
-            if entry.kind = kind and entry.categoryId = category then
-                m.diskCache.Delete(i)
-                m.diskCache.Push(entry)
-                print "[JESSFLIX_LOG][CATEGORY_CACHE_HIT] kind=" + kind
+    prefix = "tmp:/jf_153_" + BuildM3uScopeKey("https://cache.invalid/" + scope + kind + category)
+    fs = CreateObject("roFileSystem")
+    clockLookup = PerfStart()
+
+    if m.top.searchIndex = true then
+        print "[SEARCH][INDEX_CATEGORY_BEGIN] kind=" + kind + " category=" + category
+        ' Scenario A: Reuse valid navigation cache (jf_153_*) without HTTP if present
+        if not force and category <> "all" then
+            existingNav = invalid
+            for each entry in m.diskCache
+                if entry.kind = kind and entry.categoryId = category then existingNav = entry
+            end for
+            if existingNav = invalid and fs <> invalid and fs.Exists(prefix + "_manifest.json") then
+                candNav = ParseJson(ReadAsciiFile(prefix + "_manifest.json"))
+                if candNav <> invalid and DiskManifestValid(candNav) then existingNav = candNav
+            end if
+            if existingNav <> invalid then
+                sidxSeg = invalid
+                if SearchIndexHasValidSegment(sidxScopeKey, kind, category) then
+                    sidxSeg = {categoryId: category, reused: true}
+                else
+                    sidxSeg = SearchIndexWriteFromNavManifest(sidxScopeKey, kind, category, existingNav, secrets)
+                end if
+                if sidxSeg <> invalid then
+                    if m.top.promoteInteractive = true then
+                        m.diskCache = DiskCachePut(m.diskCache, existingNav)
+                        response.diskManifest = existingNav
+                        response.promotedInteractive = true
+                    end if
+                    elapsedNavReuse = clockLookup.TotalMilliseconds()
+                    print "[SEARCH][CACHE_HIT] type=nav_cache kind=" + kind + " category=" + category + " elapsedMs=" + elapsedNavReuse.ToStr()
+                    print "[SEARCH][INDEX_CATEGORY_MS] kind=" + kind + " category=" + category + " httpMs=0 parseMs=0 normMs=0 chunkMs=0 diskMs=" + elapsedNavReuse.ToStr() + " metaMs=0 totalMs=" + elapsedNavReuse.ToStr() + " mode=nav_cache"
+                    print "[SEARCH][INDEX_CATEGORY_END] kind=" + kind + " category=" + category + " source=nav_cache status=ok"
+                    response.isSuccess = true
+                    response.cacheHit = true
+                    response.sidxSegment = sidxSeg
+                    response.sidxIndexed = true
+                    response.diskCatalogs = m.diskCache
+                    m.top.response = response
+                    return
+                end if
+            end if
+            if SearchIndexHasValidSegment(sidxScopeKey, kind, category) then
+                if m.top.promoteInteractive = true then
+                    navFromSidx = SearchIndexMaterializeNavManifest(sidxScopeKey, kind, category, prefix, m.top.compactPolicy)
+                    if navFromSidx <> invalid then
+                        m.diskCache = DiskCachePut(m.diskCache, navFromSidx)
+                        response.diskManifest = navFromSidx
+                        response.promotedInteractive = true
+                    end if
+                end if
+                elapsedSidxReuse = clockLookup.TotalMilliseconds()
+                print "[SEARCH][CACHE_HIT] type=sidx_cache kind=" + kind + " category=" + category + " elapsedMs=" + elapsedSidxReuse.ToStr()
+                print "[SEARCH][INDEX_CATEGORY_MS] kind=" + kind + " category=" + category + " httpMs=0 parseMs=0 normMs=0 chunkMs=0 diskMs=0 metaMs=0 totalMs=" + elapsedSidxReuse.ToStr() + " mode=sidx_cache"
+                print "[SEARCH][INDEX_CATEGORY_END] kind=" + kind + " category=" + category + " source=sidx_cache status=ok"
                 response.isSuccess = true
                 response.cacheHit = true
-                response.diskManifest = entry
+                response.sidxSegment = {categoryId: category, reused: true}
+                response.sidxIndexed = true
                 response.diskCatalogs = m.diskCache
                 m.top.response = response
                 return
             end if
-        end for
+        end if
+    else
+        print "[CATEGORY][CACHE_LOOKUP] kind=" + kind + " category=" + category
+        if not force then
+            for i = 0 to m.diskCache.Count() - 1
+                entry = m.diskCache[i]
+                if entry.kind = kind and entry.categoryId = category then
+                    m.diskCache.Delete(i)
+                    m.diskCache.Push(entry)
+                    if category <> "all" and entry.filterIgnored <> true and not SearchIndexHasValidSegment(sidxScopeKey, kind, category) then
+                        SearchIndexWriteFromNavManifest(sidxScopeKey, kind, category, entry, secrets)
+                    end if
+                    elapsedHit = clockLookup.TotalMilliseconds()
+                    print "[CATEGORY][CACHE_HIT] kind=" + kind + " category=" + category + " elapsedMs=" + elapsedHit.ToStr()
+                    print "[JESSFLIX_LOG][CATEGORY_CACHE_HIT] kind=" + kind
+                    response.isSuccess = true
+                    response.cacheHit = true
+                    response.diskManifest = entry
+                    response.sidxIndexed = (category <> "all" and entry.filterIgnored <> true)
+                    response.diskCatalogs = m.diskCache
+                    m.top.response = response
+                    return
+                end if
+            end for
+            if fs <> invalid and fs.Exists(prefix + "_manifest.json") then
+                cachedManifest = ParseJson(ReadAsciiFile(prefix + "_manifest.json"))
+                if cachedManifest <> invalid and DiskManifestValid(cachedManifest) then
+                    m.diskCache = DiskCachePut(m.diskCache, cachedManifest)
+                    if category <> "all" and cachedManifest.filterIgnored <> true and not SearchIndexHasValidSegment(sidxScopeKey, kind, category) then
+                        SearchIndexWriteFromNavManifest(sidxScopeKey, kind, category, cachedManifest, secrets)
+                    end if
+                    elapsedDiskHit = clockLookup.TotalMilliseconds()
+                    print "[CATEGORY][CACHE_HIT] kind=" + kind + " category=" + category + " elapsedMs=" + elapsedDiskHit.ToStr() + " source=disk"
+                    print "[JESSFLIX_LOG][CATEGORY_CACHE_HIT] kind=" + kind
+                    response.isSuccess = true
+                    response.cacheHit = true
+                    response.diskManifest = cachedManifest
+                    response.sidxIndexed = (category <> "all" and cachedManifest.filterIgnored <> true)
+                    response.diskCatalogs = m.diskCache
+                    m.top.response = response
+                    return
+                end if
+            end if
+            ' Scenario B: Materialize navigation cache directly from valid SearchIndex segment with 0 HTTP
+            if category <> "all" and SearchIndexHasValidSegment(sidxScopeKey, kind, category) then
+                materialized = SearchIndexMaterializeNavManifest(sidxScopeKey, kind, category, prefix, m.top.compactPolicy)
+                if materialized <> invalid then
+                    m.diskCache = DiskCachePut(m.diskCache, materialized)
+                    elapsedSidxHit = clockLookup.TotalMilliseconds()
+                    print "[CATEGORY][CACHE_HIT] kind=" + kind + " category=" + category + " elapsedMs=" + elapsedSidxHit.ToStr() + " source=sidx"
+                    print "[JESSFLIX_LOG][CATEGORY_CACHE_HIT] kind=" + kind
+                    response.isSuccess = true
+                    response.cacheHit = true
+                    response.diskManifest = materialized
+                    response.sidxIndexed = true
+                    response.diskCatalogs = m.diskCache
+                    m.top.response = response
+                    return
+                end if
+            end if
+        end if
     end if
+
+    m.pendingDiskPrefix = prefix
     CategoryTrace("CATEGORY_REQUEST_START", kind, category, -1, token)
     CategoryTrace("CATEGORY_DOWNLOAD", kind, category, -1, token)
     print "[JESSFLIX_LOG][CATEGORY_LOAD_START] kind=" + kind
-    prefix = "tmp:/jf_153_" + BuildM3uScopeKey("https://cache.invalid/" + scope + kind + category) + "_" + token.ToStr()
-    m.pendingDiskPrefix = prefix
-    if m.top.searchIndex=true then prefix="tmp:/jf_search_"+BuildM3uScopeKey("https://cache.invalid/"+scope+kind)+"_"+token.ToStr()
-    m.pendingDiskPrefix=prefix
-    rawPath = prefix + "_download.json"
+    rawPrefix = prefix
+    if m.top.searchIndex = true then rawPrefix = "tmp:/jf_sidx_dl_" + BuildM3uScopeKey("https://cache.invalid/" + scope + kind + category)
+    rawPath = rawPrefix + "_dl_" + token.ToStr() + ".json"
+    clockNetwork = PerfStart()
+    print "[CATEGORY][NETWORK_BEGIN] kind=" + kind + " category=" + category
     downloaded = DiskCatalogDownload(url, rawPath, timeoutMs)
+    elapsedNetwork = clockNetwork.TotalMilliseconds()
+    print "[CATEGORY][NETWORK_END] kind=" + kind + " category=" + category + " elapsedMs=" + elapsedNetwork.ToStr() + " status=" + downloaded.httpCode.ToStr()
     response.httpCode = downloaded.httpCode
     response.cancelled = m.top.cancelRequested=true
     CategoryTrace("CATEGORY_REQUEST_COMPLETE", kind, category, -1, token)
-    if downloaded.isOk then
+
+    wantNavManifest = (m.top.searchIndex <> true or m.top.promoteInteractive = true)
+    if downloaded.isOk and m.top.cancelRequested <> true then
         CategoryTrace("CATEGORY_PARSE", kind, category, -1, token)
-        manifest = DiskBuildFile(rawPath, prefix, kind, category, [m.top.username, m.top.password])
-        if manifest<>invalid and m.top.cancelRequested=true then
-            DiskDelete(manifest)
-            manifest=invalid
+        clockParse = PerfStart()
+        print "[CATEGORY][PARSE_BEGIN] kind=" + kind + " category=" + category
+        if wantNavManifest then
+            manifest = DiskBuildFile(rawPath, prefix, kind, category, secrets)
+            elapsedParse = clockParse.TotalMilliseconds()
+            itemCount = 0
+            if manifest <> invalid then itemCount = manifest.totalAvailable
+            print "[CATEGORY][PARSE_END] kind=" + kind + " category=" + category + " elapsedMs=" + elapsedParse.ToStr() + " count=" + itemCount.ToStr()
+            if manifest <> invalid and m.top.cancelRequested = true then
+                DiskDelete(manifest)
+                manifest = invalid
+            end if
+            if manifest <> invalid then
+                m.diskCache = DiskCachePut(m.diskCache, manifest)
+                response.isSuccess = true
+                response.diskManifest = manifest
+                response.diskCatalogs = m.diskCache
+                response.promotedInteractive = (m.top.promoteInteractive = true)
+                if category <> "all" and manifest.filterIgnored <> true then
+                    sidxSeg = SearchIndexWriteFromNavManifest(sidxScopeKey, kind, category, manifest, secrets)
+                    if sidxSeg <> invalid then
+                        response.sidxSegment = sidxSeg
+                        response.sidxIndexed = true
+                    end if
+                end if
+                if m.top.searchIndex = true then
+                    totalCatMs = elapsedNetwork + elapsedParse
+                    print "[SEARCH][INDEX_CATEGORY_MS] kind=" + kind + " category=" + category + " httpMs=" + elapsedNetwork.ToStr() + " parseMs=" + elapsedParse.ToStr() + " normMs=0 chunkMs=0 diskMs=0 metaMs=0 totalMs=" + totalCatMs.ToStr() + " count=" + manifest.totalAvailable.ToStr() + " mode=promoted_nav"
+                    print "[SEARCH][INDEX_CATEGORY_END] kind=" + kind + " category=" + category + " count=" + manifest.totalAvailable.ToStr() + " promoted=true status=ok"
+                end if
+                print "[JESSFLIX_LOG][CATEGORY_LOAD_COMPLETE] kind=" + kind + " count=" + manifest.totalAvailable.ToStr() + " residentCount=0"
+            else if m.top.searchIndex = true then
+                if m.top.cancelRequested = true then print "[SEARCH][PREEMPTED] kind=" + kind + " category=" + category + " stage=parse"
+                print "[SEARCH][INDEX_CATEGORY_END] kind=" + kind + " category=" + category + " status=failed"
+            end if
+        else
+            ' Pure background SearchIndex build: writes ONLY jf_sidx_*, never touching DiskCachePut or 10-category LRU
+            sidxSeg = SearchIndexBuildFromRawFile(rawPath, sidxScopeKey, kind, category, secrets, false)
+            elapsedParse = clockParse.TotalMilliseconds()
+            itemCount = 0
+            if sidxSeg <> invalid then itemCount = SafeToInt(sidxSeg.count, 0)
+            print "[CATEGORY][PARSE_END] kind=" + kind + " category=" + category + " elapsedMs=" + elapsedParse.ToStr() + " count=" + itemCount.ToStr()
+            if sidxSeg <> invalid and m.top.cancelRequested <> true then
+                response.isSuccess = true
+                response.sidxSegment = sidxSeg
+                response.sidxIndexed = true
+                response.diskCatalogs = m.diskCache
+                tInfo = sidxSeg.timings
+                pMs = elapsedParse : nMs = 0 : cMs = 0 : dMs = 0 : mMs = 0 : pMode = "native_json"
+                if type(tInfo) = "roAssociativeArray" then
+                    pMs = SafeToInt(tInfo.parseMs, elapsedParse)
+                    nMs = SafeToInt(tInfo.normMs, 0)
+                    cMs = SafeToInt(tInfo.chunkMs, 0)
+                    dMs = SafeToInt(tInfo.diskMs, 0)
+                    mMs = SafeToInt(tInfo.metaMs, 0)
+                    pMode = SafeToString(tInfo.mode, "native_json")
+                end if
+                totalCatMs = elapsedNetwork + elapsedParse
+                print "[SEARCH][INDEX_CATEGORY_MS] kind=" + kind + " category=" + category + " httpMs=" + elapsedNetwork.ToStr() + " parseMs=" + pMs.ToStr() + " normMs=" + nMs.ToStr() + " chunkMs=" + cMs.ToStr() + " diskMs=" + dMs.ToStr() + " metaMs=" + mMs.ToStr() + " totalMs=" + totalCatMs.ToStr() + " count=" + itemCount.ToStr() + " mode=" + pMode
+                print "[SEARCH][INDEX_CATEGORY_END] kind=" + kind + " category=" + category + " count=" + itemCount.ToStr() + " chunks=" + SafeToInt(sidxSeg.chunks, 0).ToStr() + " bytes=" + SafeToInt(sidxSeg.bytes, 0).ToStr() + " status=ok"
+            else
+                if m.top.cancelRequested = true then print "[SEARCH][PREEMPTED] kind=" + kind + " category=" + category + " stage=parse"
+                print "[SEARCH][INDEX_CATEGORY_END] kind=" + kind + " category=" + category + " status=failed"
+            end if
         end if
-        if manifest <> invalid then
-            m.diskCache = DiskCachePut(m.diskCache, manifest)
-            response.isSuccess = true
-            response.diskManifest = manifest
-            response.diskCatalogs = m.diskCache
-            print "[JESSFLIX_LOG][CATEGORY_LOAD_COMPLETE] kind=" + kind + " count=" + manifest.totalAvailable.ToStr() + " residentCount=0"
+    else if m.top.searchIndex = true then
+        endStatus = "failed"
+        if m.top.cancelRequested = true then
+            endStatus = "preempted"
+            print "[SEARCH][PREEMPTED] kind=" + kind + " category=" + category + " stage=network"
         end if
+        print "[SEARCH][INDEX_CATEGORY_END] kind=" + kind + " category=" + category + " status=" + endStatus
     end if
     CreateObject("roFileSystem").Delete(rawPath)
     m.pendingDiskPrefix = ""

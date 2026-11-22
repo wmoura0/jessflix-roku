@@ -6,9 +6,17 @@ sub init()
     m.introAnim = m.top.findNode("introAnim")
     m.finishTimer = m.top.findNode("finishTimer")
     m.finishTimer.observeField("fire", "onSplashTimerFired")
+    m.top.observeField("visible", "onSplashVisibilityChanged")
 
     m.introAnim.control = "start"
     m.finishTimer.control = "start"
+end sub
+
+sub onSplashVisibilityChanged()
+    if m.top.visible = false then
+        if m.finishTimer <> invalid then m.finishTimer.control = "stop"
+        if m.introAnim <> invalid then m.introAnim.control = "stop"
+    end if
 end sub
 
 sub onStatusTextChanged()

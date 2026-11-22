@@ -18,6 +18,7 @@
         <field id="nextEpisodeRequest" type="assocarray" alwaysNotify="true" />
         <function name="stopPlayback" />
         <function name="restorePlayerFocus" />
+        <function name="demoteToPreview" />
         <field id="previewMode" type="boolean" value="false" onChange="onPreviewModeChanged" />
         <field id="previewStatus" type="assocarray" alwaysNotify="true" />
         <field id="playbackRequest" type="assocarray" onChange="onPlaybackRequestChanged" />
@@ -41,15 +42,15 @@
             enableUI="true" />
 
         <Group id="previewOverlay" translation="[1120,155]" visible="false">
-      <Label id="previewChannelLabel" translation="[22,18]" width="540" height="35" font="font:SmallBoldSystemFont" color="0xF7F7FAFF" />
+      <Label id="previewChannelLabel" translation="[22,18]" width="540" height="40" font="font:SmallBoldSystemFont" color="0xF7F7FAFF" />
       <Rectangle translation="[625,18]" width="116" height="38" color="0xEB040BFF" />
-      <Label translation="[625,18]" width="116" height="38" text="AO VIVO" horizAlign="center" font="font:SmallestBoldSystemFont" color="0xF7F7FAFF" />
+      <Label translation="[625,18]" width="116" height="38" text="AO VIVO" horizAlign="center" font="font:SmallBoldSystemFont" color="0xF7F7FAFF" />
     </Group>
 
         <!-- Overlay Superior de Informações e Status do Stream -->
         <Group id="osdOverlay" visible="true">
-            <Rectangle width="1920" height="128" color="0x030304D8" />
-            <Rectangle translation="[0, 127]" width="1920" height="2" color="0xEB040BFF" />
+            <Rectangle width="1920" height="136" color="0x030304D8" />
+            <Rectangle translation="[0, 135]" width="1920" height="2" color="0xEB040BFF" />
 
             <Poster
                 translation="[56, 28]"
@@ -60,9 +61,9 @@
 
             <Label
                 id="osdTitleLabel"
-                translation="[140, 26]"
+                translation="[140, 24]"
                 width="1240"
-                height="40"
+                height="44"
                 font="font:MediumBoldSystemFont"
                 color="0xF7F7FAFF"
                 text="Carregando reprodução..." />
@@ -71,8 +72,8 @@
                 id="osdSubtitleLabel"
                 translation="[140, 70]"
                 width="1240"
-                height="30"
-                font="font:SmallestSystemFont"
+                height="36"
+                font="font:SmallBoldSystemFont"
                 color="0xEB040BFF"
                 text="Preparando buffer de vídeo..." />
 
@@ -140,5 +141,86 @@
         <Timer id="osdHideTimer" repeat="false" duration="5" />
         <Timer id="progressSaveTimer" repeat="true" duration="15" />
         <Timer id="openWatchdogTimer" repeat="false" duration="25" />
+        <Timer id="reconnectTimer" repeat="false" duration="1" />
+        <Timer id="nextEpisodeTimer" repeat="true" duration="1" />
+        <Timer id="zappingHideTimer" repeat="false" duration="4" />
+
+        <!-- Overlay de Proximo Episodio (Contagem Regressiva Interativa) -->
+        <Group id="nextEpisodeOverlay" translation="[1120, 720]" visible="false">
+            <Rectangle width="740" height="280" color="0x030304F0" />
+            <Rectangle translation="[0, 0]" width="740" height="4" color="0xEB040BFF" />
+            <Label
+                id="nextEpisodeCountdownLabel"
+                translation="[32, 24]"
+                width="676"
+                height="36"
+                font="font:SmallBoldSystemFont"
+                color="0xEB040BFF"
+                text="Próximo episódio em 10s..." />
+            <Label
+                id="nextEpisodeTitleLabel"
+                translation="[32, 68]"
+                width="676"
+                height="44"
+                font="font:MediumBoldSystemFont"
+                color="0xF7F7FAFF"
+                text="Título do Episódio" />
+            <LayoutGroup id="nextEpisodeButtons" translation="[32, 136]" layoutDirection="horiz" itemSpacing="20">
+                <FocusableCard
+                    id="btnWatchNow"
+                    cardWidth="320"
+                    cardHeight="90"
+                    titleText="Assistir Agora"
+                    subtitleText="Iniciar reprodução"
+                    badgeText="OK"
+                    isFocused="true" />
+                <FocusableCard
+                    id="btnCancelNextEp"
+                    cardWidth="320"
+                    cardHeight="90"
+                    titleText="Cancelar"
+                    subtitleText="Permanecer no player"
+                    badgeText="ESC"
+                    isFocused="false" />
+            </LayoutGroup>
+        </Group>
+
+        <!-- Overlay de Zapping Rapido D-Pad -->
+        <Group id="zappingOverlay" translation="[60, 60]" visible="false">
+            <Rectangle width="640" height="150" color="0x030304E6" />
+            <Rectangle translation="[0, 0]" width="6" height="150" color="0xEB040BFF" />
+            <Label
+                id="zappingNumberLabel"
+                translation="[24, 18]"
+                width="140"
+                height="46"
+                font="font:LargeBoldSystemFont"
+                color="0xEB040BFF"
+                text="CH 01" />
+            <Label
+                id="zappingNameLabel"
+                translation="[180, 18]"
+                width="430"
+                height="46"
+                font="font:MediumBoldSystemFont"
+                color="0xF7F7FAFF"
+                text="Canal Ao Vivo" />
+            <Label
+                id="zappingEpgLabel"
+                translation="[24, 76]"
+                width="590"
+                height="34"
+                font="font:SmallSystemFont"
+                color="0xCCCCCCFF"
+                text="Programação Ao Vivo" />
+            <Label
+                id="zappingStatusLabel"
+                translation="[24, 112]"
+                width="590"
+                height="28"
+                font="font:TinySystemFont"
+                color="0x888888FF"
+                text="Sintonizando..." />
+        </Group>
     </children>
 </component>

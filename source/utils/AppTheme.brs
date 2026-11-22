@@ -1,6 +1,6 @@
 ' =============================================================================
-' AppTheme.brs — Paleta oficial de cores e constantes visuais do JessFlix
-' Tokens do arquivo Figma aprovado JessFlix — UI Roku
+' AppTheme.brs — Paleta oficial de cores e escala tipográfica 10-foot v1.7.5
+' Alto contraste para leitura confortável à distância em TV (Roku Express FHD)
 ' =============================================================================
 function GetAppTheme() as object
     ' Legacy key focusCyan remains an API alias; its value is the approved red.
@@ -14,9 +14,9 @@ function GetAppTheme() as object
         backgroundHeader: "0x030303FF",
         borderSubtle: "0x29292EFF",
         divider: "0x29292EFF",
-        textPrimary: "0xF7F7FAFF",
-        textSecondary: "0x9E9EA8FF",
-        textMuted: "0x9E9EA8FF",
+        textPrimary: "0xFAFAFFFF",
+        textSecondary: "0xCFCFD9FF",
+        textMuted: "0xB8B8C6FF",
         success: "0x00E676FF",
         warning: "0xFFB300FF",
         error: "0xEF5350FF"
@@ -41,4 +41,21 @@ function FormatDurationSeconds(totalSeconds as integer) as string
     end if
 
     return mStr + ":" + sStr
+end function
+
+' Escala tipográfica global v1.7.5 ampliada para leitura real em TV (10-foot UI / 1920x1080)
+function GetTypography() as object
+    return {
+        small: 26,
+        metadata: 27,
+        card: 28,
+        body: 29,
+        cardLarge: 30,
+        searchField: 33,
+        sectionCompact: 34,
+        section: 35,
+        titleCompact: 48,
+        title: 50,
+        hero: 52
+    }
 end function

@@ -69,3 +69,10 @@ sub CatalogStoreStaleTrace(reason as string, request as object, store as dynamic
     end for
     print "[JESSFLIX_LOG][CATALOG_STORE_STALE] reason=" + reason + " requestRevision=" + SafeToInt(request.revision, -1).ToStr() + " storeRevision=" + storeRevision.ToStr() + " requestScope=" + requestScope + " storeScope=" + storeScope + " mode=" + mode + " kind=" + kind + " category=" + category + " requestId=" + SafeToInt(request.requestId, 0).ToStr()
 end sub
+sub LogPerfMetric(metricName as string, durationMs as dynamic, extra = "" as string)
+    msStr = "0"
+    if durationMs <> invalid then msStr = durationMs.ToStr()
+    extraStr = ""
+    if extra <> "" then extraStr = " " + extra
+    print "[PERF][" + metricName + "] ms=" + msStr + extraStr
+end sub

@@ -199,11 +199,11 @@ sub onBusyStateChanged()
         m.btnLoadXtreamM3u.titleText = "Baixando lista M3U do servidor..."
         m.btnLoadXtreamM3u.badgeText = "AGUARDE"
     else
-        m.btnLoadM3u.titleText = "▶ Validar e Carregar Lista M3U"
+        m.btnLoadM3u.titleText = "Validar e Carregar Lista M3U"
         m.btnLoadM3u.badgeText = "ATIVAR"
-        m.btnConnectXtream.titleText = "▶ Conectar via API Xtream (Padrão Fire TV)"
+        m.btnConnectXtream.titleText = "Conectar via API Xtream (Padrão Fire TV)"
         m.btnConnectXtream.badgeText = "XTREAM"
-        m.btnLoadXtreamM3u.titleText = "▶ Carregar como Lista M3U Completa (get.php)"
+        m.btnLoadXtreamM3u.titleText = "Carregar como Lista M3U Completa (get.php)"
         m.btnLoadXtreamM3u.badgeText = "M3U GET"
     end if
 end sub
@@ -239,6 +239,9 @@ sub openKeyboardForField(targetKey as string, title as string, currentText as st
         kbNode.showTextEditBox = true
         kbNode.text = currentText
         m.keyboardMount.appendChild(kbNode)
+        if kbNode.textEditBox <> invalid then
+            kbNode.textEditBox.cursorPosition = Len(currentText)
+        end if
         m.activeKeyboard = kbNode
     end if
 
@@ -247,6 +250,9 @@ sub openKeyboardForField(targetKey as string, title as string, currentText as st
 
     if m.activeKeyboard <> invalid then
         m.activeKeyboard.setFocus(true)
+        if m.activeKeyboard.textEditBox <> invalid then
+            m.activeKeyboard.textEditBox.cursorPosition = Len(currentText)
+        end if
     else if m.kbButtonsFocusCatcher <> invalid then
         m.kbFocusZone = "buttons"
         m.kbButtonsFocusCatcher.setFocus(true)
@@ -427,7 +433,10 @@ function onKeyEvent(key as string, press as boolean) as boolean
                 m.kbFocusZone = "keyboard"
                 updateFocusVisuals()
                 if m.activeKeyboard <> invalid then
-                    m.activeKeyboard.setFocus(true)
+        m.activeKeyboard.setFocus(true)
+        if m.activeKeyboard.textEditBox <> invalid then
+            m.activeKeyboard.textEditBox.cursorPosition = Len(currentText)
+        end if
                 end if
                 return true
             else if key = "left" then

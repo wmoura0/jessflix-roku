@@ -47,6 +47,13 @@ sub init()
     m.stateCard0 = m.top.findNode("stateCard0")
     m.stateCard1 = m.top.findNode("stateCard1")
 
+        m.cwContextMenuGroup = m.top.findNode("cwContextMenuGroup")
+    m.cwItemTitleLabel = m.top.findNode("cwItemTitleLabel")
+    m.cwBtnRemoveBg = m.top.findNode("cwBtnRemoveBg")
+    m.cwBtnCancelBg = m.top.findNode("cwBtnCancelBg")
+    m.cwContextBtnIndex = 0
+    m.selectedCwItem = invalid
+
     m.model = {recentMovies: [], recentSeries: [], continueWatching: []}
     m.modelPending = false
     m.sourceMode = "none"
@@ -215,10 +222,18 @@ sub rebuildDynamicRowsLayout()
             if card.visible then
                 item = history[i]
                 card.titleText = SafeToString(item.title, "Continuar")
-                card.subtitleText = "Continuar em " + FormatDurationSeconds(SafeToInt(item.positionSecs, 0))
+                if SafeToInt(item.positionSecs, 0) >= 10 then
+                    card.subtitleText = "Continuar em " + FormatDurationSeconds(SafeToInt(item.positionSecs, 0))
+                    card.badgeText = "RETOMAR"
+                else if SafeToString(item.subtitle, "") <> "" then
+                    card.subtitleText = SafeToString(item.subtitle, "")
+                    card.badgeText = SafeToString(item.badge, "PRÓXIMO")
+                else
+                    card.subtitleText = "Próximo episódio"
+                    card.badgeText = SafeToString(item.badge, "PRÓXIMO")
+                end if
                 if m.top.figmaEnabled<>true then card.iconUri = SafeToString(item.iconUrl, "")
                 card.progressRatio = item.progressRatio
-                card.badgeText = "RETOMAR"
                 cards.Push(card)
                 items.Push(item)
             else
@@ -267,9 +282,9 @@ sub rebuildDynamicRowsLayout()
         end for
     end if
 
+    m.seriesRowGroup.visible = true
+    m.seriesRowGroup.translation = [72, curY]
     if serSlice.Count() > 0 then
-        m.seriesRowGroup.visible = true
-        m.seriesRowGroup.translation = [72, curY]
         populatePosterCardsRow(m.serCards, serSlice, 6, "SÉRIE")
         visSerCards = []
         for i = 0 to serSlice.Count() - 1
@@ -281,6 +296,29 @@ sub rebuildDynamicRowsLayout()
             height: 440,
             cards: visSerCards,
             items: serSlice
+        })
+        curY = curY + 470
+    else
+        ' Placeholder discreto para Novas Séries enquanto o catálogo é sincronizado
+        for i = 0 to 5
+            card = m.serCards[i]
+            if i = 0 then
+                card.visible = true
+                card.titleText = "Novas Séries"
+                card.metaText = "Carregando catálogo..."
+                card.badgeText = "SÉRIE"
+                card.iconUri = ""
+            else
+                card.visible = false
+                card.iconUri = ""
+            end if
+        end for
+        m.dynamicRows.Push({
+            rowKind: "media",
+            topY: curY,
+            height: 440,
+            cards: [m.serCards[0]],
+            items: [{ title: "Novas Séries", placeholder: true }]
         })
         curY = curY + 470
     end if
@@ -356,7 +394,7 @@ sub updateViewportScroll()
             inWindow = m.top.visible and row.topY+row.height > m.scrollY and row.topY < m.scrollY+1080
             for i=0 to row.cards.Count()-1
                 uri=""
-                if inWindow then uri=SafeToString(row.items[i].iconUrl,"")
+                if inWindow then uri=SafeToString(row.items[i].iconUrl, SafeToString(row.items[i].cover, ""))
                 row.cards[i].iconUri=uri
             end for
         end for
@@ -450,7 +488,13 @@ sub handleFavoriteShortcutOnHome()
         if dynIdx >= 0 and dynIdx < m.dynamicRows.Count() then
             rObj = m.dynamicRows[dynIdx]
             if rObj.rowKind = "media" and m.focusCol < rObj.items.Count() then
-                m.top.favoriteAction = rObj.items[m.focusCol]
+                item = rObj.items[m.focusCol]
+                isCwRow = (rObj.cards <> invalid and rObj.cards.Count() > 0 and rObj.cards[0].id = "cwCard0")
+                if isCwRow or (item <> invalid and item.isProgress = true) then
+                    showCwContextMenu(item)
+                else
+                    m.top.favoriteAction = item
+                end if
             end if
         end if
     end if
@@ -458,6 +502,33 @@ end sub
 
 function onKeyEvent(key as string, press as boolean) as boolean
     if not press then return false
+    if not m.top.isInFocusChain() then return false
+
+    ' Tratamento prioritário do Menu Contextual de Continuar assistindo
+    if m.cwContextMenuGroup <> invalid and m.cwContextMenuGroup.visible = true then
+        if key = "back" or key = "options" then
+            hideCwContextMenu()
+            return true
+        else if key = "up" or key = "down" then
+            if m.cwContextBtnIndex = 0 then
+                m.cwContextBtnIndex = 1
+            else
+                m.cwContextBtnIndex = 0
+            end if
+            updateCwContextMenuVisuals()
+            return true
+        else if key = "OK" then
+            if m.cwContextBtnIndex = 0 and m.selectedCwItem <> invalid then
+                remItem = m.selectedCwItem
+                hideCwContextMenu()
+                m.top.removeContinueWatching = { item: remItem }
+            else
+                hideCwContextMenu()
+            end if
+            return true
+        end if
+        return true
+    end if
     LogNavKey("home", key)
     if UiHomeKey(key) then return true
 
@@ -546,4 +617,33 @@ sub onHomeVisibilityChanged()
             end for
         end for
     end if
+end sub
+
+sub updateCwContextMenuVisuals()
+    if m.cwBtnRemoveBg = invalid or m.cwBtnCancelBg = invalid then return
+    if m.cwContextBtnIndex = 0 then
+        m.cwBtnRemoveBg.color = "0xEB040BFF"
+        m.cwBtnCancelBg.color = "0x222028FF"
+    else
+        m.cwBtnRemoveBg.color = "0x331018FF"
+        m.cwBtnCancelBg.color = "0xEB040BFF"
+    end if
+end sub
+
+sub showCwContextMenu(item as object)
+    if m.cwContextMenuGroup = invalid or item = invalid then return
+    m.selectedCwItem = item
+    m.cwContextBtnIndex = 0
+    if m.cwItemTitleLabel <> invalid then
+        m.cwItemTitleLabel.text = SafeToString(item.title, SafeToString(item.name, "Item selecionado"))
+    end if
+    updateCwContextMenuVisuals()
+    m.cwContextMenuGroup.visible = true
+end sub
+
+sub hideCwContextMenu()
+    if m.cwContextMenuGroup <> invalid then
+        m.cwContextMenuGroup.visible = false
+    end if
+    m.selectedCwItem = invalid
 end sub

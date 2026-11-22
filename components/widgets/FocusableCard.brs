@@ -136,18 +136,30 @@ sub onLayoutChanged()
     m.badgeBg.color = "0x0C1A2BFF"
     m.badgeLabel.color = "0xEB040BFF"
 
+    typo = GetTypography()
+    UiFont(m.badgeLabel, typo.small, true)
     if m.top.subtitleText = "" and h <= 84 then
-        m.titleLabel.font = "font:SmallBoldSystemFont"
-        m.titleLabel.translation = [textLeftX, (h - 40) / 2]
+        m.titleLabel.height = 38
+        UiFont(m.titleLabel, typo.cardLarge, true)
+        m.titleLabel.translation = [textLeftX, Int((h - 38) / 2)]
+        m.subtitleLabel.visible = false
         m.subtitleLabel.translation = [textLeftX, h]
     else if h < 112 then
-        m.titleLabel.font = "font:SmallBoldSystemFont"
-        m.titleLabel.translation = [textLeftX, 14]
+        m.titleLabel.height = 40
+        m.subtitleLabel.height = 36
+        m.subtitleLabel.visible = (m.top.subtitleText <> "")
+        UiFont(m.titleLabel, typo.cardLarge, true)
+        UiFont(m.subtitleLabel, typo.small, false)
+        m.titleLabel.translation = [textLeftX, 12]
         m.subtitleLabel.translation = [textLeftX, 50]
     else
-        m.titleLabel.font = "font:MediumBoldSystemFont"
+        m.titleLabel.height = 40
+        m.subtitleLabel.height = 38
+        m.subtitleLabel.visible = (m.top.subtitleText <> "")
+        UiFont(m.titleLabel, typo.sectionCompact, true)
+        UiFont(m.subtitleLabel, typo.metadata, false)
         m.titleLabel.translation = [textLeftX, 18]
-        m.subtitleLabel.translation = [textLeftX, 62]
+        m.subtitleLabel.translation = [textLeftX, 64]
     end if
 
     m.progressTrack.translation = [textLeftX, h - 16]
@@ -225,7 +237,7 @@ sub onFocusVisualChanged()
         m.glyphBox.color = "0xEB040B22"
         m.glyphLabel.color = m.top.accentColor
         m.titleLabel.color = "0xF7F7FAFF"
-        m.subtitleLabel.color = "0x9E9EA8FF"
+        m.subtitleLabel.color = "0xCFCFD9FF"
         m.surfaceRect.translation = [2, 2]
         m.surfaceRect.width = w - 4
         m.surfaceRect.height = h - 4

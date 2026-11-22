@@ -2,7 +2,8 @@
 ' Main.brs — Ponto de entrada nativo do aplicativo JessFlix para Roku TV
 ' =============================================================================
 sub Main(args as dynamic)
-    print "[JESSFLIX_LOG][APP_START] Inicializando aplicativo JessFlix Roku TV v1.7.2..."
+    print "[BOOT] Main started"
+    print "[JESSFLIX_LOG][APP_START] Inicializando aplicativo JessFlix Roku TV v2.0.2..."
 
     screen = CreateObject("roSGScreen")
     if screen = invalid then
@@ -17,7 +18,7 @@ sub Main(args as dynamic)
     m.global = screen.getGlobalNode()
     if m.global <> invalid then
         m.global.addFields({
-            appVersion: "1.7.2",
+            appVersion: "2.0.2",
             themePrimary: "0x3EA6FFFF",
             themeSurface: "0x1E2C42FF",
             themeFocusCyan: "0x00E5FFFF",

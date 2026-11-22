@@ -52,6 +52,14 @@ sub init()
     m.visibleEpisodes = []
     m.savedPositionSecs = 0
 
+    typo = GetTypography()
+    UiFont(m.headerTitleLabel, typo.section, true)
+    UiFont(m.mainTitleLabel, typo.titleCompact, true)
+    UiFont(m.badgesLabel, typo.metadata, true)
+    UiFont(m.plotLabel, typo.body, false)
+    UiFont(m.seasonsHeaderLabel, typo.body, true)
+    UiFont(m.top.findNode("vodTechHeaderLabel"), typo.body, true)
+    UiFont(m.vodTechDetailsLabel, typo.card, false)
     m.top.observeField("focusedChild", "onTopFocusChanged")
 end sub
 
@@ -92,7 +100,7 @@ sub onItemDataChanged()
     rating = SafeToString(item.rating, "")
     badge = SafeToString(item.badge, UCase(itemType))
     badgeParts = [badge]
-    if rating <> "" and rating <> "0" then badgeParts.Push("★ " + rating)
+    if rating <> "" and rating <> "0" then badgeParts.Push("Nota " + rating)
     subStr = SafeToString(item.subtitle, SafeToString(item.groupTitle, ""))
     if subStr <> "" then badgeParts.Push(subStr)
     m.badgesLabel.text = badgeParts.Join("   •   ")
@@ -107,7 +115,7 @@ sub onItemDataChanged()
     end if
     m.plotLabel.text = plot
 
-    itemId = SafeToString(item.id, "0")
+    itemId = ResolveStableMediaId(item, itemType)
     m.savedPositionSecs = GetPositionFromProgressList(m.top.continueWatchingItems, itemType, itemId)
 
 
@@ -122,6 +130,7 @@ sub onItemDataChanged()
     m.seasonOffset = 0
     m.epIndex = 0
     m.epPage = 0
+    m.userSelectedSeasonOrEpisode = false
 
     if m.isSeries then
         m.seriesSeasonsGroup.visible = true
@@ -129,6 +138,15 @@ sub onItemDataChanged()
         if item.seasons <> invalid and item.seasons.Count() > 0 and item.episodesBySeason <> invalid then
             m.seasonsData = item.seasons
             m.episodesMap = item.episodesBySeason
+            if m.top.resumeEpisodeId <> "" then
+                loc = SeriesResumeLocation(item, m.top.resumeEpisodeId)
+                if loc <> invalid then
+                    m.seasonIndex = loc.seasonIndex
+                    m.seasonOffset = Int(m.seasonIndex / 4) * 4
+                    m.epPage = Int(loc.episodeIndex / 6)
+                    m.epIndex = loc.episodeIndex mod 6
+                end if
+            end if
             populateSeasonsAndEpisodesUI()
         else if item.isDemo = true then
             setupDefaultDemoSeries()
@@ -192,11 +210,16 @@ sub onDetailedInfoChanged()
         m.seasonOffset = 0
         m.epPage = 0
         m.epIndex = 0
-        if info.resumeLocation <> invalid then
-            m.seasonIndex = info.resumeLocation.seasonIndex
+        m.userSelectedSeasonOrEpisode = false
+        loc = info.resumeLocation
+        if loc = invalid and m.top.resumeEpisodeId <> "" then
+            loc = SeriesResumeLocation(info, m.top.resumeEpisodeId)
+        end if
+        if loc <> invalid then
+            m.seasonIndex = loc.seasonIndex
             m.seasonOffset = Int(m.seasonIndex / 4) * 4
-            m.epPage = Int(info.resumeLocation.episodeIndex / 6)
-            m.epIndex = info.resumeLocation.episodeIndex mod 6
+            m.epPage = Int(loc.episodeIndex / 6)
+            m.epIndex = loc.episodeIndex mod 6
         end if
         populateSeasonsAndEpisodesUI()
         updateVisualFocus()
@@ -204,10 +227,22 @@ sub onDetailedInfoChanged()
         ext = UCase(SafeToString(info.containerExtension, "MP4"))
         dur = SafeToString(info.duration, "")
         gen = SafeToString(info.genre, "")
+        cast = SafeToString(info.cast, "")
+        director = SafeToString(info.director, "")
+        rating = SafeToString(info.rating, "")
+        releaseDate = SafeToString(info.releaseDate, "")
+
         extraLine = "Formato do Contêiner: " + ext
         if dur <> "" then extraLine = extraLine + "   •   Duração: " + dur
         if gen <> "" then extraLine = extraLine + "   •   Gênero: " + gen
-        m.vodTechDetailsLabel.text = extraLine + Chr(10) + "Regras de Progresso: Salva posição automaticamente a partir de 10s assistidos e conclui ao atingir 96%."
+        if releaseDate <> "" then extraLine = extraLine + "   •   Ano: " + releaseDate
+        if rating <> "" then extraLine = extraLine + "   •   Rating: " + rating
+
+        techLine = extraLine
+        if cast <> "" then techLine = techLine + Chr(10) + "Cast: " + cast
+        if director <> "" then techLine = techLine + "   •   Director: " + director
+
+        m.vodTechDetailsLabel.text = techLine + Chr(10) + "Regras de Progresso: Salva posição automaticamente a partir de 10s assistidos e conclui ao atingir 92%."
     end if
 end sub
 
@@ -276,6 +311,10 @@ sub renderEpisodesPage()
             baseSub = "Temporada " + SafeToInt(ep.seasonNumber, 1).ToStr() + " • Episódio " + SafeToInt(ep.episodeNum, 1).ToStr()
             if savedEpSecs >= 10 then
                 baseSub = baseSub + " • Retomar em " + FormatDurationSeconds(savedEpSecs)
+                epDur = SafeToInt(ep.durationSecs, 0)
+                if epDur > 0 then
+                    slot.progressRatio = (savedEpSecs / epDur)
+                end if
             end if
             slot.subtitleText = baseSub
             slot.badgeText = SafeToString(ep.badge, "EP")
@@ -304,7 +343,7 @@ end sub
 sub refreshPlayButtonState()
     if m.btnPlayPrimary = invalid then return
     if m.savedPositionSecs >= 10 then
-        m.btnPlayPrimary.titleText = "▶ Continuar em " + FormatDurationSeconds(m.savedPositionSecs)
+        m.btnPlayPrimary.titleText = "Continuar em " + FormatDurationSeconds(m.savedPositionSecs)
         m.btnPlayPrimary.subtitleText = "Retomar exatamente do ponto salvo"
         m.btnPlayPrimary.badgeText = "RETOMAR"
     else
@@ -315,10 +354,10 @@ sub refreshPlayButtonState()
                 if index >= m.currentEpisodes.Count() then index = 0
                 firstBadge = SafeToString(m.currentEpisodes[index].badge, "EP")
             end if
-            m.btnPlayPrimary.titleText = "▶ Assistir " + firstBadge
+            m.btnPlayPrimary.titleText = "Assistir " + firstBadge
             m.btnPlayPrimary.subtitleText = "Iniciar episódio da temporada selecionada"
         else
-            m.btnPlayPrimary.titleText = "▶ Assistir Filme"
+            m.btnPlayPrimary.titleText = "Assistir Filme"
             m.btnPlayPrimary.subtitleText = "Reproduzir em tela cheia"
         end if
         m.btnPlayPrimary.badgeText = "PLAY"
@@ -330,14 +369,15 @@ sub refreshFavoriteButtonState()
     if item = invalid then return
 
     itemType = NormalizeMediaTypeKey(SafeToString(item.itemType, SafeToString(item.contentType, "movie")))
-    isFav = IsItemInFavoritesList(m.top.favoriteItems, itemType, SafeToString(item.id, "0"))
+    stableId = ResolveStableMediaId(item, itemType)
+    isFav = IsItemInFavoritesList(m.top.favoriteItems, itemType, stableId)
     if isFav then
-        m.btnToggleFav.titleText = "★ Nos Meus Favoritos"
+        m.btnToggleFav.titleText = "Salvo nos Favoritos"
         m.btnToggleFav.subtitleText = "Pressione OK ou [*] para remover"
         m.btnToggleFav.badgeText = "SALVO"
         m.btnToggleFav.accentColor = "0x00E676FF"
     else
-        m.btnToggleFav.titleText = "☆ Adicionar aos Favoritos"
+        m.btnToggleFav.titleText = "Adicionar aos Favoritos"
         m.btnToggleFav.subtitleText = "Pressione OK ou [*] para salvar"
         m.btnToggleFav.badgeText = "FAVORITO"
         m.btnToggleFav.accentColor = "0xEB040BFF"
@@ -398,10 +438,27 @@ sub triggerPlayback(startFromZero as boolean, customEpisode = invalid as dynamic
     selectedEpisode = customEpisode
     nextEpisodeObj = invalid
 
-    if selectedEpisode = invalid and m.isSeries and m.currentEpisodes.Count() > 0 then
-        selectedIndex = m.epPage * 6 + m.epIndex
-        if selectedIndex >= m.currentEpisodes.Count() then selectedIndex = 0
-        selectedEpisode = m.currentEpisodes[selectedIndex]
+    if selectedEpisode = invalid and m.isSeries then
+        ' Prioridade máxima: localizar exatamente o episódio de retomada salvo (se o usuário não mudou manualmente temporada/episódio)
+        if m.userSelectedSeasonOrEpisode <> true and m.top.resumeEpisodeId <> "" and m.episodesMap <> invalid then
+            for each sKey in m.episodesMap
+                for each epCandidate in m.episodesMap[sKey]
+                    candId = SafeToString(epCandidate.id, "")
+                    candStream = SafeToString(epCandidate.streamId, "")
+                    candEp = SafeToString(epCandidate.episode_id, "")
+                    if SafeToString(epCandidate.id, "") = m.top.resumeEpisodeId or (candStream <> "" and candStream = m.top.resumeEpisodeId) or (candEp <> "" and candEp = m.top.resumeEpisodeId) then
+                        selectedEpisode = epCandidate
+                        exit for
+                    end if
+                end for
+                if selectedEpisode <> invalid then exit for
+            end for
+        end if
+        if selectedEpisode = invalid and m.currentEpisodes.Count() > 0 then
+            selectedIndex = m.epPage * 6 + m.epIndex
+            if selectedIndex >= m.currentEpisodes.Count() then selectedIndex = 0
+            selectedEpisode = m.currentEpisodes[selectedIndex]
+        end if
     end if
 
     if m.isSeries and selectedEpisode = invalid then
@@ -435,7 +492,7 @@ sub triggerPlayback(startFromZero as boolean, customEpisode = invalid as dynamic
     m.top.playAction = {
         id: targetIdStr,
         streamId: targetStreamInt,
-        seriesId: SafeToString(item.id, ""),
+        seriesId: SafeToString(item.seriesId, SafeToString(item.id, "")),
         itemType: itemType,
         contentType: itemType,
         title: playTitle,
@@ -513,6 +570,7 @@ function onKeyEvent(key as string, press as boolean) as boolean
                 end if
                 m.epPage = 0
                 m.epIndex = 0
+                m.userSelectedSeasonOrEpisode = true
                 populateSeasonsAndEpisodesUI()
             else
                 m.focusZone = "actions"
@@ -528,6 +586,7 @@ function onKeyEvent(key as string, press as boolean) as boolean
                 end if
                 m.epPage = 0
                 m.epIndex = 0
+                m.userSelectedSeasonOrEpisode = true
                 populateSeasonsAndEpisodesUI()
                 updateVisualFocus()
             end if
@@ -618,14 +677,21 @@ end function
 sub restoreFocus()
     if not m.top.visible then return
     if m.detailFocusCatcher = invalid then return
-    if m.isSeries and m.playbackMetadata <> invalid and m.top.resumeEpisodeId <> "" then
-        location = SeriesResumeLocation(m.playbackMetadata, m.top.resumeEpisodeId)
-        if location <> invalid then
-            m.seasonIndex = location.seasonIndex
-            m.seasonOffset = Int(m.seasonIndex / 4) * 4
-            m.epPage = Int(location.episodeIndex / 6)
-            m.epIndex = location.episodeIndex mod 6
-            populateSeasonsAndEpisodesUI()
+    if m.isSeries and m.top.resumeEpisodeId <> "" then
+        seriesSource = m.playbackMetadata
+        if seriesSource = invalid and m.seasonsData.Count() > 0 then
+            seriesSource = { seasons: m.seasonsData, episodesBySeason: m.episodesMap }
+        end if
+        if seriesSource <> invalid then
+            location = SeriesResumeLocation(seriesSource, m.top.resumeEpisodeId)
+            if location <> invalid then
+                m.seasonIndex = location.seasonIndex
+                m.seasonOffset = Int(m.seasonIndex / 4) * 4
+                m.epPage = Int(location.episodeIndex / 6)
+                m.epIndex = location.episodeIndex mod 6
+                m.userSelectedSeasonOrEpisode = false
+                populateSeasonsAndEpisodesUI()
+            end if
         end if
     end if
     onPersistenceDataChanged()

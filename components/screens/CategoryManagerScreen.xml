@@ -11,24 +11,25 @@
     <script type="text/brightscript" uri="pkg:/source/utils/UrlSanitizer.brs" />
     <script type="text/brightscript" uri="pkg:/source/utils/PerfDiagnostics.brs" />
     <script type="text/brightscript" uri="pkg:/source/models/CatalogModels.brs" />
+    <script type="text/brightscript" uri="pkg:/source/utils/FigmaUI.brs" />
     <script type="text/brightscript" uri="pkg:/components/screens/CategoryManagerScreen.brs" />
     <children>
         <Group id="categoryFocus" focusable="true" />
         <Rectangle width="1920" height="1080" color="0x030304FF" />
-        <Label translation="[72,36]" width="1750" height="48" font="font:MediumBoldSystemFont" color="0xF7F7FAFF" text="Gerenciar categorias" />
-        <FocusableCard id="tabLive" translation="[72,110]" cardWidth="360" cardHeight="72" titleText="Categorias de TV" />
-        <FocusableCard id="tabMovies" translation="[456,110]" cardWidth="360" cardHeight="72" titleText="Categorias de Filmes" />
-        <FocusableCard id="tabSeries" translation="[840,110]" cardWidth="360" cardHeight="72" titleText="Categorias de Séries" />
-        <FocusableCard id="restoreCategories" translation="[1248,110]" cardWidth="600" cardHeight="72" titleText="Restaurar categorias" />
-        <Label id="categoryCount" translation="[72,208]" width="1750" height="36" font="font:SmallSystemFont" color="0x9E9EA8FF" />
-        <FocusableCard id="categoryRow0" translation="[72,260]" cardWidth="1776" cardHeight="72" />
-        <FocusableCard id="categoryRow1" translation="[72,344]" cardWidth="1776" cardHeight="72" />
-        <FocusableCard id="categoryRow2" translation="[72,428]" cardWidth="1776" cardHeight="72" />
-        <FocusableCard id="categoryRow3" translation="[72,512]" cardWidth="1776" cardHeight="72" />
-        <FocusableCard id="categoryRow4" translation="[72,596]" cardWidth="1776" cardHeight="72" />
-        <FocusableCard id="categoryRow5" translation="[72,680]" cardWidth="1776" cardHeight="72" />
-        <FocusableCard id="categoryRow6" translation="[72,764]" cardWidth="1776" cardHeight="72" />
-        <FocusableCard id="categoryRow7" translation="[72,848]" cardWidth="1776" cardHeight="72" />
-        <Label id="categoryStatus" translation="[72,956]" width="1776" height="70" wrap="true" font="font:SmallSystemFont" color="0x9E9EA8FF" text="OK: ocultar/exibir • Voltar: Configurações. Favoritos explícitos continuam em Minha Lista; o filtro adulto permanece obrigatório." />
+        <Label id="categoryHeaderTitle" translation="[72,32]" width="1776" height="62" font="font:LargeBoldSystemFont" color="0xF7F7FAFF" text="Gerenciar categorias" />
+        <FocusableCard id="tabLive" translation="[72,104]" cardWidth="360" cardHeight="76" titleText="Categorias de TV" />
+        <FocusableCard id="tabMovies" translation="[456,104]" cardWidth="360" cardHeight="76" titleText="Categorias de Filmes" />
+        <FocusableCard id="tabSeries" translation="[840,104]" cardWidth="360" cardHeight="76" titleText="Categorias de Séries" />
+        <FocusableCard id="restoreCategories" translation="[1248,104]" cardWidth="600" cardHeight="76" titleText="Restaurar categorias" />
+        <Label id="categoryCount" translation="[72,196]" width="1776" height="40" font="font:SmallSystemFont" color="0xCFCFD9FF" />
+        <FocusableCard id="categoryRow0" translation="[72,244]" cardWidth="1776" cardHeight="74" />
+        <FocusableCard id="categoryRow1" translation="[72,328]" cardWidth="1776" cardHeight="74" />
+        <FocusableCard id="categoryRow2" translation="[72,412]" cardWidth="1776" cardHeight="74" />
+        <FocusableCard id="categoryRow3" translation="[72,496]" cardWidth="1776" cardHeight="74" />
+        <FocusableCard id="categoryRow4" translation="[72,580]" cardWidth="1776" cardHeight="74" />
+        <FocusableCard id="categoryRow5" translation="[72,664]" cardWidth="1776" cardHeight="74" />
+        <FocusableCard id="categoryRow6" translation="[72,748]" cardWidth="1776" cardHeight="74" />
+        <FocusableCard id="categoryRow7" translation="[72,832]" cardWidth="1776" cardHeight="74" />
+        <Label id="categoryStatus" translation="[72,934]" width="1776" height="76" wrap="true" font="font:SmallSystemFont" color="0xCFCFD9FF" text="OK: ocultar/exibir • Voltar: Configurações. Favoritos explícitos continuam em Minha Lista; o filtro adulto permanece obrigatório." />
     </children>
 </component>

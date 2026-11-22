@@ -62,11 +62,16 @@ sub RefreshPersonalIndex(store as object, favorites as dynamic, progress as dyna
     store.favoritesByType = {all: [], Canais: [], Filmes: [], "Séries": []}
     store.favoriteIds = {}
     store.favoriteGroups = {live: [], movies: [], series: []}
+
+    ' Favoritos preservados imediatamente a partir dos dados locais sem depender de store.byId
     if type(favorites) = "roArray" then
         for each reference in favorites
             key = NormalizeMediaTypeKey(SafeToString(reference.itemType, "live")) + ":" + SafeToString(reference.id, "")
             store.favoriteIds[key] = true
             item = store.byId[key]
+            if item = invalid then
+                item = reference
+            end if
             if item <> invalid then
                 store.favorites.Push(item)
                 store.favoritesByType.all.Push(item)
@@ -81,34 +86,47 @@ sub RefreshPersonalIndex(store as object, favorites as dynamic, progress as dyna
             end if
         end for
     end if
+
+    ' Histórico de Continuar assistindo nunca é descartado quando parent = invalid (modo disk-backed)
     store.progress = []
     if type(progress) = "roArray" then
         for each record in progress
-            if CanResumePlayback(SafeToInt(record.positionSecs, 0), SafeToInt(record.durationSecs, 0)) then
+            if IsValidContinueWatchingEntry(record) then
                 kind = NormalizeMediaTypeKey(SafeToString(record.itemType, "movie"))
                 id = SafeToString(record.id, "")
                 parentId = id
-                if kind = "series" then parentId = SafeToString(record.seriesId, "")
+                if kind = "series" and record.seriesId <> invalid and record.seriesId <> "" then parentId = SafeToString(record.seriesId, "")
                 parent = store.byId[kind + ":" + parentId]
+                copy = {}
+                for each key in record
+                    copy[key] = record[key]
+                end for
+                copy.isProgress = true
                 if parent <> invalid then
-                    group = "movies"
-                    if kind = "series" then group = "series"
-                    if not CategoryIsHidden(store.hidden, group, SafeToString(parent.categoryId, "0")) then
-                        copy = {}
-                        for each key in record
-                            copy[key] = record[key]
-                        end for
-                        copy.categoryId = parent.categoryId
-                        copy.iconUrl = parent.iconUrl
-                        copy.parentItem = parent
-                        copy.isProgress = true
-                        store.progress.Push(copy)
-                    end if
+                    copy.categoryId = SafeToString(parent.categoryId, copy.categoryId)
+                    if copy.iconUrl = "" then copy.iconUrl = SafeToString(parent.iconUrl, "")
+                    copy.parentItem = parent
+                end if
+                catGroupKey = kind
+                if kind = "movie" then catGroupKey = "movies"
+                catId = SafeToString(copy.categoryId, "")
+                adultMap = invalid
+                if store.diskAdultMaps <> invalid then adultMap = store.diskAdultMaps[catGroupKey]
+                catMapLoaded = (adultMap <> invalid and type(adultMap) = "roAssociativeArray" and adultMap.Count() > 0)
+                isHidden = false
+                if catId <> "" and catId <> "0" then isHidden = CategoryIsHidden(store.hidden, catGroupKey, catId)
+                isAdult = false
+                if catMapLoaded then
+                    isAdult = IsAdultMediaItem(copy, adultMap)
+                else
+                    isAdult = IsAdultMediaItem(copy, invalid)
+                end if
+                if not isHidden and not isAdult then
+                    store.progress.Push(copy)
                 end if
             end if
         end for
     end if
-    ' At most the persisted history (10), not the catalog.
     store.progress.SortBy("updatedAt", "r")
 end sub
 

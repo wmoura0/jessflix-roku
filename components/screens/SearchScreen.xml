@@ -2,7 +2,10 @@
 <component name="SearchScreen" extends="Group">
   <interface>
     <field id="statusMessage" type="string" onChange="onSearchStatusChanged" />
+    <field id="indexUpdating" type="boolean" value="false" onChange="onIndexUpdatingChanged" />
+    <field id="activeFilterType" type="string" value="all" alwaysNotify="true" />
     <function name="requestSearchPage" />
+    <function name="refreshProgressiveQuery" />
     <function name="suspendSearch" />
     <field id="searchRequest" type="assocarray" alwaysNotify="true" />
     <field id="searchResponse" type="assocarray" onChange="onSearchResponse" />
@@ -23,47 +26,49 @@
   <script type="text/brightscript" uri="pkg:/source/services/CatalogPolicy.brs" />
   <script type="text/brightscript" uri="pkg:/components/screens/SearchScreen.brs" />
   <children>
-    <Timer id="searchDebounce" duration="0.3" repeat="false" />
+    <Timer id="searchDebounce" duration="0.35" repeat="false" />
+    <Timer id="kbCursorTimer" duration="0.03" repeat="false" />
     <Rectangle translation="[0,0]" width="1920" height="1080" color="0x030304FF" />
     <Group focusable="true" id="searchFocusCatcher" />
-    <Label translation="[380,42]" width="700" height="56" text="Buscar" color="0xF7F7FAFF" font="font:SmallSystemFont" id="searchTitle" />
-    <Label translation="[382,98]" width="950" height="25" text="Encontre filmes, séries ou canais rapidamente" color="0xF7F7FAFF" font="font:SmallSystemFont" id="searchSubtitle" />
-    <FocusableCard translation="[340,30]" cardWidth="36" cardHeight="48" figmaStyle="button" titleText="‹" id="btnBack" visible="false" />
-    <FocusableCard translation="[380,160]" cardWidth="1450" cardHeight="70" figmaStyle="search" titleText="Digite o nome do título, canal ou gênero..." id="searchInputCard" />
-    <FocusableCard translation="[1720,250]" cardWidth="110" cardHeight="48" figmaStyle="pill" titleText="Limpar" id="btnClearQuery" />
-    <Label translation="[380,440]" width="1400" height="34" text="Sugestões para você" color="0xF7F7FAFF" font="font:SmallSystemFont" id="resultsStatusLabel" />
-    <FocusableCard translation="[380,325]" cardWidth="170" cardHeight="48" figmaStyle="pill" titleText="Todos" id="tabAll" />
-    <FocusableCard translation="[570,325]" cardWidth="170" cardHeight="48" figmaStyle="pill" titleText="Canais" id="tabLive" />
-    <FocusableCard translation="[760,325]" cardWidth="170" cardHeight="48" figmaStyle="pill" titleText="Filmes" id="tabMovies" />
-    <FocusableCard translation="[950,325]" cardWidth="170" cardHeight="48" figmaStyle="pill" titleText="Séries" id="tabSeries" />
-    <Label translation="[380,270]" width="1000" height="34" text="Filtrar resultados" color="0xF7F7FAFF" font="font:SmallSystemFont" id="searchFilterTitle" />
-    <FocusableCard translation="[380,495]" cardWidth="265" cardHeight="165" figmaStyle="landscape" titleText="" id="resSlot0" />
-    <FocusableCard translation="[670,495]" cardWidth="265" cardHeight="165" figmaStyle="landscape" titleText="" id="resSlot1" />
-    <FocusableCard translation="[960,495]" cardWidth="265" cardHeight="165" figmaStyle="landscape" titleText="" id="resSlot2" />
-    <FocusableCard translation="[1250,495]" cardWidth="265" cardHeight="165" figmaStyle="landscape" titleText="" id="resSlot3" />
-    <FocusableCard translation="[1540,495]" cardWidth="265" cardHeight="165" figmaStyle="landscape" titleText="" id="resSlot4" />
-    <FocusableCard translation="[380,695]" cardWidth="265" cardHeight="165" figmaStyle="landscape" titleText="" id="resSlot5" />
-    <FocusableCard id="resSlot6" cardWidth="220" cardHeight="150" figmaStyle="landscape" visible="false" />
-    <FocusableCard id="resSlot7" cardWidth="220" cardHeight="150" figmaStyle="landscape" visible="false" />
-    <FocusableCard id="resSlot8" cardWidth="220" cardHeight="150" figmaStyle="landscape" visible="false" />
-    <FocusableCard id="resSlot9" cardWidth="220" cardHeight="150" figmaStyle="landscape" visible="false" />
-    <FocusableCard id="resSlot10" cardWidth="220" cardHeight="150" figmaStyle="landscape" visible="false" />
-    <FocusableCard id="resSlot11" cardWidth="220" cardHeight="150" figmaStyle="landscape" visible="false" />
-    <FocusableCard id="resSlot12" cardWidth="220" cardHeight="150" figmaStyle="landscape" visible="false" />
-    <FocusableCard id="resSlot13" cardWidth="220" cardHeight="150" figmaStyle="landscape" visible="false" />
-    <FocusableCard id="resSlot14" cardWidth="220" cardHeight="150" figmaStyle="landscape" visible="false" />
-    <FocusableCard id="resSlot15" cardWidth="220" cardHeight="150" figmaStyle="landscape" visible="false" />
-    <FocusableCard id="resSlot16" cardWidth="220" cardHeight="150" figmaStyle="landscape" visible="false" />
-    <FocusableCard id="resSlot17" cardWidth="220" cardHeight="150" figmaStyle="landscape" visible="false" />
-    <Label id="sourceTitle0" width="1200" height="30" font="font:SmallBoldSystemFont" visible="false" color="0xF7F7FAFF" />
-    <Label id="sourceTitle1" width="1200" height="30" font="font:SmallBoldSystemFont" visible="false" color="0xF7F7FAFF" />
-    <Label id="sourceTitle2" width="1200" height="30" font="font:SmallBoldSystemFont" visible="false" color="0xF7F7FAFF" />
+    <Label translation="[84,28]" width="920" height="62" text="Buscar" color="0xFAFAFFFF" font="font:LargeBoldSystemFont" id="searchTitle" />
+    <Label translation="[86,92]" width="1180" height="38" text="Encontre filmes, séries ou canais rapidamente" color="0xCFCFD9FF" font="font:SmallSystemFont" id="searchSubtitle" />
+    <FocusableCard translation="[28,28]" cardWidth="44" cardHeight="54" figmaStyle="button" titleText="&lt;" id="btnBack" visible="false" />
+    <FocusableCard translation="[84,138]" cardWidth="1540" cardHeight="80" figmaStyle="search" titleText="Digite para buscar canais, filmes ou séries..." id="searchInputCard" />
+    <FocusableCard translation="[1644,144]" cardWidth="192" cardHeight="68" figmaStyle="pill" titleText="Limpar" id="btnClearQuery" />
+    <Label translation="[84,230]" width="920" height="40" text="Filtrar resultados" color="0xFAFAFFFF" font="font:MediumBoldSystemFont" id="searchFilterTitle" />
+    <FocusableCard translation="[84,276]" cardWidth="316" cardHeight="62" figmaStyle="pill" titleText="Todos" id="tabAll" />
+    <FocusableCard translation="[420,276]" cardWidth="316" cardHeight="62" figmaStyle="pill" titleText="Canais" id="tabLive" />
+    <FocusableCard translation="[756,276]" cardWidth="316" cardHeight="62" figmaStyle="pill" titleText="Filmes" id="tabMovies" />
+    <FocusableCard translation="[1092,276]" cardWidth="316" cardHeight="62" figmaStyle="pill" titleText="Séries" id="tabSeries" />
+    <Label translation="[84,350]" width="1210" height="40" text="Digite um título para buscar no catálogo." color="0xFAFAFFFF" font="font:MediumBoldSystemFont" id="resultsStatusLabel" />
+    <Label translation="[1310,350]" width="526" height="40" horizAlign="right" text="" color="0xCFCFD9FF" font="font:SmallSystemFont" visible="false" id="indexStatusLabel" />
+    <Label id="sourceTitle0" translation="[84,402]" width="1420" height="38" font="font:MediumBoldSystemFont" visible="false" color="0xFAFAFFFF" />
+    <Label id="sourceTitle1" translation="[84,612]" width="1420" height="38" font="font:MediumBoldSystemFont" visible="false" color="0xFAFAFFFF" />
+    <Label id="sourceTitle2" translation="[84,822]" width="1420" height="38" font="font:MediumBoldSystemFont" visible="false" color="0xFAFAFFFF" />
+    <FocusableCard translation="[84,404]" cardWidth="564" cardHeight="286" figmaStyle="landscape" titleText="" id="resSlot0" visible="false" />
+    <FocusableCard translation="[678,404]" cardWidth="564" cardHeight="286" figmaStyle="landscape" titleText="" id="resSlot1" visible="false" />
+    <FocusableCard translation="[1272,404]" cardWidth="564" cardHeight="286" figmaStyle="landscape" titleText="" id="resSlot2" visible="false" />
+    <FocusableCard translation="[84,710]" cardWidth="564" cardHeight="286" figmaStyle="landscape" titleText="" id="resSlot3" visible="false" />
+    <FocusableCard translation="[678,710]" cardWidth="564" cardHeight="286" figmaStyle="landscape" titleText="" id="resSlot4" visible="false" />
+    <FocusableCard translation="[1272,710]" cardWidth="564" cardHeight="286" figmaStyle="landscape" titleText="" id="resSlot5" visible="false" />
+    <FocusableCard id="resSlot6" cardWidth="278" cardHeight="156" figmaStyle="landscape" visible="false" />
+    <FocusableCard id="resSlot7" cardWidth="278" cardHeight="156" figmaStyle="landscape" visible="false" />
+    <FocusableCard id="resSlot8" cardWidth="278" cardHeight="156" figmaStyle="landscape" visible="false" />
+    <FocusableCard id="resSlot9" cardWidth="278" cardHeight="156" figmaStyle="landscape" visible="false" />
+    <FocusableCard id="resSlot10" cardWidth="278" cardHeight="156" figmaStyle="landscape" visible="false" />
+    <FocusableCard id="resSlot11" cardWidth="278" cardHeight="156" figmaStyle="landscape" visible="false" />
+    <FocusableCard id="resSlot12" cardWidth="278" cardHeight="156" figmaStyle="landscape" visible="false" />
+    <FocusableCard id="resSlot13" cardWidth="278" cardHeight="156" figmaStyle="landscape" visible="false" />
+    <FocusableCard id="resSlot14" cardWidth="278" cardHeight="156" figmaStyle="landscape" visible="false" />
+    <FocusableCard id="resSlot15" cardWidth="278" cardHeight="156" figmaStyle="landscape" visible="false" />
+    <FocusableCard id="resSlot16" cardWidth="278" cardHeight="156" figmaStyle="landscape" visible="false" />
+    <FocusableCard id="resSlot17" cardWidth="278" cardHeight="156" figmaStyle="landscape" visible="false" />
     <Group visible="false" id="keyboardOverlay">
       <Rectangle translation="[0,0]" width="1920" height="1080" color="0x000000EE" />
       <Group focusable="true" id="kbSearchButtonsFocusCatcher" />
-      <Group translation="[540,160]" id="searchKeyboardMount" />
-      <FocusableCard translation="[550,900]" cardWidth="380" cardHeight="70" figmaStyle="button" titleText="Buscar agora" id="kbBtnSearch" />
-      <FocusableCard translation="[980,900]" cardWidth="380" cardHeight="70" figmaStyle="button" titleText="Cancelar" id="kbBtnCancelSearch" />
+      <Group translation="[540,150]" id="searchKeyboardMount" />
+      <FocusableCard translation="[530,896]" cardWidth="410" cardHeight="82" figmaStyle="button" titleText="Buscar agora" id="kbBtnSearch" />
+      <FocusableCard translation="[980,896]" cardWidth="410" cardHeight="82" figmaStyle="button" titleText="Cancelar" id="kbBtnCancelSearch" />
     </Group>
   </children>
   <script type="text/brightscript" uri="pkg:/source/utils/FigmaUI.brs" />

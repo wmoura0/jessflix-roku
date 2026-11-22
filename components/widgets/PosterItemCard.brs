@@ -26,7 +26,7 @@ sub onCoverLoadStatus()
     st = m.coverPoster.loadStatus
     if st = "failed" then
         m.coverPoster.visible = false
-        m.placeholderGlyph.visible = (m.top.figmaStyle="")
+        m.placeholderGlyph.visible = true
     else if st = "ready" then
         m.coverPoster.visible = true
         m.placeholderGlyph.visible = false
@@ -67,11 +67,18 @@ sub onCardChanged()
     m.scrimPoster.width = w
     m.scrimPoster.height = scrimH
 
-    m.ratingBg.translation = [w - 96, 12]
-    m.titleLabel.translation = [14, h - 64]
-    m.titleLabel.width = w - 28
-    m.metaLabel.translation = [14, h - 34]
-    m.metaLabel.width = w - 28
+    typo = GetTypography()
+    m.ratingBg.translation = [w - 108, 12]
+    m.titleLabel.translation = [12, h - 88]
+    m.titleLabel.width = w - 24
+    m.titleLabel.height = 68
+    m.metaLabel.translation = [12, h - 32]
+    m.metaLabel.width = w - 24
+    m.metaLabel.height = 28
+    UiFont(m.titleLabel, typo.card, true)
+    UiFont(m.metaLabel, typo.small, false)
+    UiFont(m.badgeLabel, typo.small, true)
+    UiFont(m.ratingLabel, typo.small, true)
 
     m.focusFrame.translation = [-6, -6]
     m.focusFrame.width = w + 12
@@ -113,10 +120,10 @@ sub onCardChanged()
 
     if m.top.ratingText <> "" and m.top.ratingText <> "0" then
         m.ratingBg.visible = true
-        if Instr(1, m.top.ratingText, "★") > 0 then
+        if Instr(1, m.top.ratingText, "Nota") > 0 or Instr(1, m.top.ratingText, "FAV") > 0 then
             m.ratingLabel.text = m.top.ratingText
         else
-            m.ratingLabel.text = "★ " + m.top.ratingText
+            m.ratingLabel.text = m.top.ratingText
         end if
     else
         m.ratingBg.visible = false
@@ -138,8 +145,8 @@ sub onFocusChanged()
     else
         m.focusFrame.visible = false
         m.titleLabel.color = "0xF7F7FAFF"
-        m.metaLabel.color = "0x9E9EA8FF"
-        m.badgeLabel.color = "0x9E9EA8FF"
+        m.metaLabel.color = "0xCFCFD9FF"
+        m.badgeLabel.color = "0xCFCFD9FF"
     end if
     if m.top.figmaStyle <> "" then UiPosterLayout()
 end sub

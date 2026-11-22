@@ -211,26 +211,72 @@ function DiskBuildFile(path as string, prefix as string, kind as string, categor
     offset = 0
     fileSize = DiskFileSize(path)
     if fileSize < 0 then return invalid
-    while offset < fileSize and not state.failed
-        if m.top<>invalid then
-            if m.top.cancelRequested=true then state.failed=true
+    usedFastParse = false
+    if category <> "all" and fileSize > 0 and (fileSize <= 786432 or fileSize <= 2621440) then
+        rawJsonText = ReadAsciiFile(path)
+        if rawJsonText <> invalid and Len(rawJsonText) > 0 then
+            parsedArr = ParseJson(rawJsonText)
+            rawJsonText = ""
+            if type(parsedArr) = "roArray" then
+                usedFastParse = true
+                state.started = true
+                state.ended = true
+                state.depth = 0
+                itemTotal = parsedArr.Count()
+                for idx = 0 to itemTotal - 1
+                    if (idx and 63) = 0 and m.top <> invalid then
+                        if m.top.cancelRequested = true then
+                            state.failed = true
+                            exit for
+                        end if
+                    end if
+                    raw = parsedArr[idx]
+                    parsedArr[idx] = invalid
+                    if type(raw) <> "roAssociativeArray" then
+                        state.failed = true
+                        exit for
+                    end if
+                    row = DiskCompactRow(raw, state.kind, state.secrets)
+                    raw = invalid
+                    if row = invalid then
+                        state.failed = true
+                        exit for
+                    end if
+                    if state.categoryId <> "all" and row[2] <> state.categoryId then state.mismatch = true
+                    rowBytes = Len(row[0]) + Len(row[1]) + Len(row[2]) + Len(row[3]) + Len(row[4]) + 28
+                    if state.batch.Count() > 0 and state.batchBytes + rowBytes > 65536 then DiskFlush(state)
+                    state.batch.Push(row)
+                    state.batchBytes = state.batchBytes + rowBytes
+                    state.count = state.count + 1
+                    if state.batch.Count() = 64 or state.batchBytes >= 65536 then DiskFlush(state)
+                    if state.failed then exit for
+                end for
+                parsedArr = invalid
+            end if
         end if
-        if state.failed then exit while
-        length = fileSize - offset
-        if length > 65536 then length = 65536
-        bytes = DiskReadBytes(path, offset, length)
-        if bytes = invalid then
-            state.failed = true
-            exit while
-        end if
-        count = bytes.Count()
-        if count = 0 then
-            state.failed = true
-            exit while
-        end if
-        DiskFeed(state, bytes)
-        offset = offset + count
-    end while
+    end if
+    if not usedFastParse then
+        while offset < fileSize and not state.failed
+            if m.top<>invalid then
+                if m.top.cancelRequested=true then state.failed=true
+            end if
+            if state.failed then exit while
+            length = fileSize - offset
+            if length > 65536 then length = 65536
+            bytes = DiskReadBytes(path, offset, length)
+            if bytes = invalid then
+                state.failed = true
+                exit while
+            end if
+            count = bytes.Count()
+            if count = 0 then
+                state.failed = true
+                exit while
+            end if
+            DiskFeed(state, bytes)
+            offset = offset + count
+        end while
+    end if
     if not state.ended or state.depth <> 0 then state.failed = true
     if not state.failed then DiskFlush(state)
     if state.failed then
@@ -256,14 +302,18 @@ function DiskBuildFile(path as string, prefix as string, kind as string, categor
 end function
 
 sub DiskDelete(manifest as object)
+    if manifest = invalid then return
+    if Instr(1, SafeToString(manifest.prefix, ""), "jf_sidx_") > 0 then return
     DiskRemove(manifest.prefix + "_manifest.json")
     for page = 0 to manifest.pages - 1
         DiskRemove(manifest.prefix + "_" + page.ToStr() + ".json")
     end for
 end sub
 
-' Three category datasets per kind plus one explicit global search dataset.
+' Navigation cache LRU (<= 10 categories per kind, <= 64 MiB). Never touches jf_sidx_* SearchIndex files.
 function DiskCachePut(cache as object, manifest as object) as object
+    if manifest = invalid then return cache
+    if Instr(1, SafeToString(manifest.prefix, ""), "jf_sidx_") > 0 then return cache
     nextCache = []
     for each entry in cache
         if entry.kind = manifest.kind and (entry.categoryId = manifest.categoryId or (manifest.filterIgnored = true and entry.categoryId <> "all")) then
@@ -280,10 +330,10 @@ function DiskCachePut(cache as object, manifest as object) as object
             if entry.kind = manifest.kind and entry.categoryId <> "all" then categories = categories + 1
             bytes = bytes + entry.bytes
         end for
-        if categories <= 3 and bytes <= 33554432 then exit while
+        if categories <= 10 and bytes <= 67108864 then exit while
         if nextCache.Count() <= 1 then exit while
         index = 0
-        if categories > 3 then
+        if categories > 10 then
             while index < nextCache.Count() - 1
                 if nextCache[index].kind = manifest.kind and nextCache[index].categoryId <> "all" then exit while
                 index = index + 1
@@ -385,18 +435,18 @@ function DiskQuery(store as object, request as object) as object
                     if personal and category = "Filmes" and currentKind <> "movies" then matches = false
                     if personal and category = "Séries" and currentKind <> "series" then matches = false
                     if searching then
-                        matches = (query = "" or Instr(1, SearchNormalize(row[1]), query) > 0)
+                        matches = SearchMatchesNormalized(SearchNormalize(row[1]), query, SearchQueryTokens(query))
                         filter = SafeToString(request.filterType, "all")
                         if filter <> "all" and filter <> media then matches = false
                     end if
                     if personal and store.favoriteIds[key] = true then result.resolvedIds[key]=true
                     if matches then
                         if DiskRowAllowed(store, row, currentKind, personal) then
-                            if result.totalCount >= skip and result.items.Count() < size then
+                            if (not searching or result.resolvedIds[key] <> true) and result.totalCount >= skip and result.items.Count() < size then
                                 result.items.Push(DiskHydrate(row, currentKind))
                                 result.favoriteIds[key] = store.favoriteIds[key] = true
                             end if
-                            result.totalCount = result.totalCount + 1
+                            if not searching or result.resolvedIds[key] <> true then result.totalCount = result.totalCount + 1 : if searching then result.resolvedIds[key] = true
                             countInPage = countInPage + 1
                         end if
                     end if
@@ -486,29 +536,48 @@ sub DiskDecorateSummary(store as object, summary as object)
         summary.counts[kind] = store.diskVisibleTotals[kind]
     end for
     ' Resume records already have small metadata; do not require resident catalog objects.
+    summary.continueWatching = []
+    seenCwKeys = {}
     history = store.personalProgress
     if type(history) = "roArray" then
         for each record in history
             kind = "movies"
             if record.itemType = "series" then kind = "series"
-            if CanResumePlayback(SafeToInt(record.positionSecs, 0), SafeToInt(record.durationSecs, 0)) then
+            if IsValidContinueWatchingEntry(record) then
                 parent = {}
                 for each field in record
                     parent[field] = record[field]
                 end for
                 if kind = "series" then
-                    parent.id = record.seriesId
-                    parent.seriesId = SafeToInt(record.seriesId, 0)
+                    sIdStr = SafeToString(record.seriesId, SafeToString(record.id, ""))
+                    parent.id = sIdStr
+                    parent.seriesId = sIdStr
                 end if
-                if store.diskAdultMaps[kind].DoesExist(SafeToString(parent.categoryId, "")) and not IsAdultMediaItem(parent, store.diskAdultMaps[kind]) and not CategoryIsHidden(store.hidden, kind, SafeToString(parent.categoryId, "0")) then
-                    copy = {}
-                    for each field in record
-                        copy[field] = record[field]
-                    end for
-                    copy.parentItem = parent
-                    copy.isProgress = true
-                    summary.continueWatching.Push(copy)
-                    if summary.continueWatching.Count() >= 4 then exit for
+                catId = SafeToString(parent.categoryId, "")
+                adultMap = invalid
+                if store.diskAdultMaps <> invalid then adultMap = store.diskAdultMaps[kind]
+                catMapLoaded = (adultMap <> invalid and type(adultMap) = "roAssociativeArray" and adultMap.Count() > 0)
+                isHidden = false
+                if catId <> "" and catId <> "0" then isHidden = CategoryIsHidden(store.hidden, kind, catId)
+                isAdult = false
+                if catMapLoaded then
+                    isAdult = IsAdultMediaItem(parent, adultMap)
+                else
+                    isAdult = IsAdultMediaItem(parent, invalid)
+                end if
+                if not isHidden and not isAdult then
+                    cwKey = BuildCanonicalProgressKey(record)
+                    if cwKey = "" or not seenCwKeys.DoesExist(cwKey) then
+                        if cwKey <> "" then seenCwKeys[cwKey] = true
+                        copy = {}
+                        for each field in record
+                            copy[field] = record[field]
+                        end for
+                        copy.parentItem = parent
+                        copy.isProgress = true
+                        summary.continueWatching.Push(copy)
+                        if summary.continueWatching.Count() >= 4 then exit for
+                    end if
                 end if
             end if
         end for
@@ -554,7 +623,7 @@ function DiskSearchPage(store as object, request as object) as object
     filter = SafeToString(request.filterType, "all")
     for each entry in store.search
         if filter = "all" or filter = entry.kind then
-            if query = "" or Instr(1, entry.text, query) > 0 then memory.Push(entry.item)
+            if SearchMatchesNormalized(entry.text, query, SearchQueryTokens(query)) then memory.Push(entry.item)
         end if
     end for
     request.mode = "search"
@@ -815,7 +884,7 @@ function DiskResolveLocal(request as object) as object
             matches = false
             if searching then
                 text = SearchNormalize(SafeToString(item.title,SafeToString(item.name,"")) + " " + SafeToString(item.groupTitle,SafeToString(item.subtitle,"")))
-                matches = (filter = "all" or filter = media) and (query = "" or Instr(1,text,query)>0)
+                matches = (filter = "all" or filter = media) and SearchMatchesNormalized(text, query, SearchQueryTokens(query))
                 if CategoryIsHidden(hidden,kind,SafeToString(item.categoryId,"0")) then matches = false
             else
                 matches = context.favoriteIds[key] = true
@@ -910,15 +979,67 @@ function DiskManifestValid(entry as object) as boolean
 end function
 
 function SearchNormalize(text as string) as string
-    text=LCase(text.Trim())
-    if m.searchAccentRegex=invalid then m.searchAccentRegex=CreateObject("roRegex","[áàâãäéèêëíìîïóòôõöúùûüç]","")
-    if not m.searchAccentRegex.IsMatch(text) then return text
-    accents=["á","à","â","ã","ä","é","è","ê","ë","í","ì","î","ï","ó","ò","ô","õ","ö","ú","ù","û","ü","ç"]
-    plain=["a","a","a","a","a","e","e","e","e","i","i","i","i","o","o","o","o","o","u","u","u","u","c"]
-    for index=0 to accents.Count()-1
-        text=text.Replace(accents[index],plain[index])
+    if text = "" then return ""
+    text = LCase(text.Trim())
+    if text = "" then return ""
+    if m.searchAccentRegex = invalid then
+        m.searchAccentRegex = CreateObject("roRegex", "[áàâãäéèêëíìîïóòôõöúùûüçñýÁÀÂÃÄÉÈÊËÍÌÎÏÓÒÔÕÖÚÙÛÜÇÑÝ]", "")
+    end if
+    if m.searchPunctRegex = invalid then
+        m.searchPunctRegex = CreateObject("roRegex", "[^a-z0-9 ]+", "")
+    end if
+    if m.searchSpacesRegex = invalid then
+        m.searchSpacesRegex = CreateObject("roRegex", "  +", "")
+    end if
+    if m.searchAccentRegex.IsMatch(text) then
+        accents = ["á","à","â","ã","ä","é","è","ê","ë","í","ì","î","ï","ó","ò","ô","õ","ö","ú","ù","û","ü","ç","ñ","ý","Á","À","Â","Ã","Ä","É","È","Ê","Ë","Í","Ì","Î","Ï","Ó","Ò","Ô","Õ","Ö","Ú","Ù","Û","Ü","Ç","Ñ","Ý"]
+        plain = ["a","a","a","a","a","e","e","e","e","i","i","i","i","o","o","o","o","o","u","u","u","u","c","n","y","a","a","a","a","a","e","e","e","e","i","i","i","i","o","o","o","o","o","u","u","u","u","c","n","y"]
+        for index = 0 to accents.Count() - 1
+            text = text.Replace(accents[index], plain[index])
+        end for
+    end if
+    if m.searchPunctRegex.IsMatch(text) then
+        text = m.searchPunctRegex.ReplaceAll(text, " ")
+    end if
+    if Instr(1, text, "  ") > 0 then
+        text = m.searchSpacesRegex.ReplaceAll(text, " ")
+    end if
+    return text.Trim()
+end function
+
+function SearchNormalizeTitle(text as string) as string
+    return SearchNormalize(text)
+end function
+
+function SearchSafeNormRow(normVal as string, rawVal as string) as string
+    if normVal = "" then return SearchNormalizeTitle(rawVal)
+    if m.searchDirtyNormRegex = invalid then
+        m.searchDirtyNormRegex = CreateObject("roRegex", "[^a-z0-9 ]", "")
+    end if
+    if m.searchDirtyNormRegex.IsMatch(normVal) then return SearchNormalizeTitle(rawVal)
+    return normVal
+end function
+
+function SearchQueryTokens(normQuery as string) as object
+    if normQuery = "" then return []
+    rawParts = normQuery.Split(" ")
+    tokens = []
+    for each part in rawParts
+        if part <> "" then tokens.Push(part)
     end for
-    return text
+    return tokens
+end function
+
+function SearchMatchesNormalized(normText as string, normQuery as string, queryTokens as object) as boolean
+    if normQuery = "" then return true
+    if normText = "" then return false
+    if Instr(1, normText, normQuery) > 0 then return true
+    tCount = queryTokens.Count()
+    if tCount <= 1 then return false
+    for tIdx = 0 to tCount - 1
+        if Instr(1, normText, queryTokens[tIdx]) = 0 then return false
+    end for
+    return true
 end function
 
 ' One scalar range per category, created during compact parsing. No ID/item index.
@@ -967,72 +1088,1495 @@ function DiskRangePage(store as object,request as object) as dynamic
     return result
 end function
 
-' Independent bounded windows: a full Live page cannot consume the VOD budget.
-function DiskResolveSearch(request as object) as object
-    filter=SafeToString(request.filterType,"all")
-    kinds=["live","movies","series"]
-    filters={live:"live",movies:"movie",series:"series"}
-    groups={live:[],movies:[],series:[]}:totals={live:0,movies:0,series:0}
-    states={}:results={}:cursors={}:complete=true:continuing=false:pending="":missing="":anyFailed=false
-    for each kind in kinds
-        wanted=filter="all" or filter=filters[kind]
-        if wanted then
-            print "[JESSFLIX_LOG][SEARCH_SOURCE_BEGIN] type="+kind
-            input={}
-            for each key in request
-                input[key]=request[key]
-            end for
-            input.filterType=filters[kind]:input.pageSize=6
-            if filter="all" and request.sourcePages<>invalid then input.page=SafeToInt(request.sourcePages[kind],0)
-            input.searchCursor=invalid
-            if request.searchCursors<>invalid then input.searchCursor=request.searchCursors[kind]
-            ready=true:failed=false
-            if request.globalSearch=true and kind<>"live" and request.query<>"" then
-                ready=false
-                for each manifest in request.diskCatalogs
-                    if manifest.kind=kind and manifest.categoryId="all" then ready=true
-                end for
-                if request.sourceFailures<>invalid then failed=request.sourceFailures[kind]=true
-            end if
-            input.indexPending=""
-            if not ready and not failed then input.indexPending=kind
-            input.indexFailed=failed
-            result=invalid
-            if request.sourceResults<>invalid then result=request.sourceResults[kind]
-            if result=invalid then result=DiskResolveLocal(input)
-            if result.cacheMiss=true then missing=kind:complete=false
-            groups[kind]=result.items:totals[kind]=result.totalCount
-            state="ready"
-            if not ready then
-                state="indexing":complete=false
-                if pending="" and not failed then pending=kind
-            end if
-            if failed then state="failed":complete=false:anyFailed=true
-            if result.partial=true then
-                state="scanning":complete=false:continuing=true
-                cursors[kind]=result.searchCursor
-            else if ready and result.cacheMiss<>true then
-                results[kind]=result
-                print "[JESSFLIX_LOG][SEARCH_SOURCE_READY] type="+kind+" count="+result.totalCount.ToStr()
-            end if
-            states[kind]=state
+' =============================================================================
+' SEARCH INDEX v1 (jf_sidx_*) - Persistente, Compacto, Atomico e Independente do LRU
+' =============================================================================
+
+function SearchIndexScopeHash(scopeKey as string) as string
+    cleanScope = SafeToString(scopeKey, "unconfigured_scope")
+    return BuildM3uScopeKey("https://sidx.invalid/" + cleanScope)
+end function
+
+function SearchIndexCatHash(category as string) as string
+    return BuildM3uScopeKey("https://sidxcat.invalid/" + SafeToString(category, "0"))
+end function
+
+function SearchIndexPrimaryRoot() as string
+    if m.sidxPrimaryRoot <> invalid and m.sidxPrimaryRoot <> "" then return m.sidxPrimaryRoot
+    fs = CreateObject("roFileSystem")
+    root = "tmp:/"
+    if fs <> invalid and fs.Exists("cachefs:/") then
+        probePath = "cachefs:/jf_sidx_probe.tmp"
+        if WriteAsciiFile(probePath, "ok") then
+            if fs.Exists(probePath) and ReadAsciiFile(probePath) = "ok" then root = "cachefs:/"
+            fs.Delete(probePath)
         end if
-    end for
-    items=[]:total=0
-    for each kind in kinds
-        for each item in groups[kind]
-            items.Push(item)
-        end for
-        total=total+totals[kind]
-    end for
-    response={items:items,groups:groups,sourceTotals:totals,sourceStates:states,sourceResults:results,searchCursors:cursors,hasContinuation:continuing,partial:continuing,allSourcesComplete:complete,indexPending:pending,totalCount:total,page:SafeToInt(request.page,0),residentCount:items.Count(),pendingNetwork:pending<>""}
-    response.searchFailed=anyFailed
-    if missing<>"" then response.cacheMiss=true:response.missingKind=missing
-    if filter<>"all" then
-        for each kind in kinds
-            if filter=filters[kind] and cursors[kind]<>invalid then response.searchCursor=cursors[kind]
+    end if
+    m.sidxPrimaryRoot = root
+    return root
+end function
+
+function SearchIndexCandidateRoots() as object
+    primary = SearchIndexPrimaryRoot()
+    if primary = "cachefs:/" then return ["cachefs:/", "tmp:/"]
+    return ["tmp:/"]
+end function
+
+function SearchIndexMetaPath(root as string, scopeHash as string, kind as string) as string
+    return root + "jf_sidx_v1_" + scopeHash + "_" + kind + "_meta.json"
+end function
+
+function SearchIndexChunkPath(root as string, scopeHash as string, kind as string, catHash as string, gen as integer, cIdx as integer) as string
+    return root + "jf_sidx_v1_" + scopeHash + "_" + kind + "_s_" + catHash + "_g" + gen.ToStr() + "_" + cIdx.ToStr() + ".json"
+end function
+
+function SearchIndexAtomicWrite(targetPath as string, jsonText as string, keepBackup as boolean) as boolean
+    fs = CreateObject("roFileSystem")
+    if fs = invalid then return false
+    tmpPath = targetPath + ".tmp"
+    bakPath = targetPath + ".bak"
+    fs.Delete(tmpPath)
+    if not WriteAsciiFile(tmpPath, jsonText) then return false
+    expectedBytes = DiskUtf8Size(jsonText)
+    if not fs.Exists(tmpPath) or DiskFileSize(tmpPath) <> expectedBytes then
+        fs.Delete(tmpPath)
+        return false
+    end if
+    parsedCheck = ParseJson(ReadAsciiFile(tmpPath))
+    if parsedCheck = invalid then
+        fs.Delete(tmpPath)
+        return false
+    end if
+    parsedCheck = invalid
+    hadOriginal = fs.Exists(targetPath)
+    if hadOriginal then
+        origBytes = DiskFileSize(targetPath)
+        fs.Delete(bakPath)
+        bakOk = fs.Rename(targetPath, bakPath)
+        if not bakOk then
+            copiedBak = fs.CopyFile(targetPath, bakPath)
+            bakValid = (copiedBak and fs.Exists(bakPath) and origBytes > 0 and DiskFileSize(bakPath) = origBytes)
+            if bakValid and keepBackup then
+                bakValid = (ParseJson(ReadAsciiFile(bakPath)) <> invalid)
+            end if
+            if not bakValid then
+                fs.Delete(bakPath)
+                fs.Delete(tmpPath)
+                return false
+            end if
+            fs.Delete(targetPath)
+        end if
+    end if
+    movedOk = fs.Rename(tmpPath, targetPath)
+    if not movedOk then
+        movedOk = fs.CopyFile(tmpPath, targetPath)
+        fs.Delete(tmpPath)
+    end if
+    commitValid = (movedOk and fs.Exists(targetPath) and DiskFileSize(targetPath) = expectedBytes)
+    if commitValid and keepBackup then
+        commitValid = (ParseJson(ReadAsciiFile(targetPath)) <> invalid)
+    end if
+    if not commitValid then
+        fs.Delete(tmpPath)
+        fs.Delete(targetPath)
+        if hadOriginal and fs.Exists(bakPath) then
+            if not fs.Rename(bakPath, targetPath) then
+                fs.CopyFile(bakPath, targetPath)
+            end if
+        end if
+        return false
+    end if
+    if not keepBackup then fs.Delete(bakPath)
+    return true
+end function
+
+function SearchIndexParseValidMeta(rawText as string, scopeHash as string, kind as string) as dynamic
+    if rawText = invalid or Len(rawText.Trim()) = 0 then return invalid
+    parsed = ParseJson(rawText)
+    if type(parsed) <> "roAssociativeArray" then return invalid
+    if SafeToInt(parsed.version, 0) <> 1 then return invalid
+    if SafeToString(parsed.scopeHash, "") <> scopeHash then return invalid
+    if SafeToString(parsed.kind, "") <> kind then return invalid
+    if type(parsed.segments) <> "roAssociativeArray" then return invalid
+    return parsed
+end function
+
+function SearchIndexReadMeta(scopeKey as string, kind as string) as object
+    scopeHash = SearchIndexScopeHash(scopeKey)
+    fs = CreateObject("roFileSystem")
+    roots = SearchIndexCandidateRoots()
+    if fs <> invalid then
+        for each root in roots
+            metaPath = SearchIndexMetaPath(root, scopeHash, kind)
+            if fs.Exists(metaPath) then
+                parsed = SearchIndexParseValidMeta(ReadAsciiFile(metaPath), scopeHash, kind)
+                if parsed <> invalid then return {root: root, scopeHash: scopeHash, meta: parsed, existed: true}
+            end if
+            if fs.Exists(metaPath + ".bak") then
+                parsed = SearchIndexParseValidMeta(ReadAsciiFile(metaPath + ".bak"), scopeHash, kind)
+                if parsed <> invalid then return {root: root, scopeHash: scopeHash, meta: parsed, existed: true}
+            end if
         end for
     end if
+    freshSegments = CreateObject("roAssociativeArray")
+    freshSegments.SetModeCaseSensitive()
+    return {
+        root: SearchIndexPrimaryRoot(),
+        scopeHash: scopeHash,
+        meta: {version: 1, scopeHash: scopeHash, kind: kind, updatedAt: 0, segments: freshSegments},
+        existed: false
+    }
+end function
+
+function SearchIndexSanitizePoster(rawPoster as dynamic, secrets = invalid as dynamic) as string
+    poster = SafeToString(rawPoster, "").Trim()
+    if poster = "" then return ""
+    low = LCase(poster)
+    if Left(low, 7) <> "http://" and Left(low, 8) <> "https://" then return ""
+    if Instr(1, low, "player_api.php") > 0 or Instr(1, low, "/get.php") > 0 then return ""
+    if SanitizeUrl(poster) <> poster then return ""
+    if Instr(1, poster, "@") > 0 then return ""
+    if type(secrets) = "roArray" then
+        for each rawSecret in secrets
+            secret = SafeToString(rawSecret, "")
+            if secret <> "" then
+                lowSecret = LCase(secret)
+                lowEnc = LCase(PercentEncodeComponent(secret))
+                if Instr(1, low, lowSecret) > 0 or Instr(1, low, lowEnc) > 0 then return ""
+            end if
+        end for
+    end if
+    return poster
+end function
+
+function SearchIndexLastSlash(urlText as string) as integer
+    idx = Len(urlText)
+    while idx > 9
+        if Mid(urlText, idx, 1) = "/" then return idx
+        idx = idx - 1
+    end while
+    return 0
+end function
+
+function SearchIndexEncodePoster(posterUrl as string, bases as object, baseMap as object, stats as object) as string
+    if posterUrl = "" then return ""
+    rawLen = DiskUtf8Size(posterUrl)
+    stats.rawPosterBytes = stats.rawPosterBytes + rawLen
+    slashIdx = SearchIndexLastSlash(posterUrl)
+    if slashIdx > 9 and slashIdx < Len(posterUrl) then
+        baseDir = Left(posterUrl, slashIdx)
+        if SanitizeUrl(baseDir) <> baseDir or Instr(1, baseDir, "@") > 0 then return ""
+        tailPart = Mid(posterUrl, slashIdx + 1)
+        bIdx = baseMap[baseDir]
+        if bIdx = invalid and bases.Count() < 64 then
+            bIdx = bases.Count()
+            bases.Push(baseDir)
+            baseMap[baseDir] = bIdx
+        end if
+        if bIdx <> invalid then
+            shortRef = "@" + bIdx.ToStr() + "/" + tailPart
+            stats.storedPosterBytes = stats.storedPosterBytes + DiskUtf8Size(shortRef)
+            return shortRef
+        end if
+    end if
+    stats.storedPosterBytes = stats.storedPosterBytes + rawLen
+    return posterUrl
+end function
+
+function SearchIndexExpandPoster(posterRef as string, bases as dynamic) as string
+    if posterRef = "" then return ""
+    if Left(posterRef, 1) = "@" and type(bases) = "roArray" then
+        slashIdx = Instr(2, posterRef, "/")
+        if slashIdx > 2 then
+            bIdx = SafeToInt(Mid(posterRef, 2, slashIdx - 2), -1)
+            if bIdx >= 0 and bIdx < bases.Count() then
+                return SafeToString(bases[bIdx], "") + Mid(posterRef, slashIdx + 1)
+            end if
+        end if
+    end if
+    return posterRef
+end function
+
+function SearchIndexHydrateRow(sRow as object, kind as string, bases as dynamic) as object
+    mediaType = "movie"
+    if kind = "series" then mediaType = "series"
+    poster = SearchIndexExpandPoster(SafeToString(sRow[4], ""), bases)
+    addedTs = 0
+    if sRow.Count() >= 7 then addedTs = SafeToInt(sRow[6], 0)
+    rawExt = SafeToString(sRow[5], "")
+    if Left(rawExt, 1) = "." then rawExt = Mid(rawExt, 2)
+    if rawExt = "" then rawExt = "mp4"
+    item = {
+        id: sRow[0],
+        title: sRow[1],
+        name: sRow[1],
+        categoryId: sRow[3],
+        iconUrl: poster,
+        cover: poster,
+        containerExtension: rawExt,
+        addedTimestamp: addedTs,
+        itemType: mediaType,
+        contentType: mediaType
+    }
+    item.streamId = SafeToInt(sRow[0], 0)
+    if kind = "series" then
+        item.seriesId = SafeToInt(sRow[0], 0)
+    end if
+    return item
+end function
+
+function SearchIndexRowAllowed(adultMap as object, hiddenMap as object, kind as string, sRow as object) as boolean
+    classification = adultMap[sRow[3]]
+    if type(classification) = "roBoolean" or type(classification) = "Boolean" then
+        if classification then return false
+    else
+        if IsAdultMediaItem({categoryId: sRow[3], title: sRow[1]}, adultMap) then return false
+    end if
+    if CategoryIsHidden(hiddenMap, kind, sRow[3]) then return false
+    return true
+end function
+
+function SearchIndexReadChunk(chunkPath as string) as dynamic
+    fs = CreateObject("roFileSystem")
+    if fs = invalid then return invalid
+    if not fs.Exists(chunkPath) then return invalid
+    rawText = ReadAsciiFile(chunkPath)
+    if rawText = invalid or Len(rawText.Trim()) = 0 then return invalid
+    parsed = ParseJson(rawText)
+    if type(parsed) <> "roAssociativeArray" then return invalid
+    if SafeToInt(parsed.v, 0) <> 1 then return invalid
+    if type(parsed.rows) <> "roArray" then return invalid
+    for each sRow in parsed.rows
+        if type(sRow) <> "roArray" then return invalid
+        if sRow.Count() < 6 then return invalid
+        if (type(sRow[0]) <> "roString" and type(sRow[0]) <> "String") or (type(sRow[2]) <> "roString" and type(sRow[2]) <> "String") then return invalid
+    end for
+    return parsed
+end function
+
+function SearchIndexNewSegmentState(root as string, scopeHash as string, kind as string, category as string, catHash as string, nextGen as integer, secrets as dynamic) as object
+    baseMap = CreateObject("roAssociativeArray")
+    baseMap.SetModeCaseSensitive()
+    seenIds = CreateObject("roAssociativeArray")
+    seenIds.SetModeCaseSensitive()
+    return {
+        root: root,
+        scopeHash: scopeHash,
+        kind: kind,
+        categoryId: category,
+        catHash: catHash,
+        gen: nextGen,
+        secrets: secrets,
+        depth: 0,
+        quoted: false,
+        escaped: false,
+        started: false,
+        ended: false,
+        expect: "value",
+        failed: false,
+        record: DiskNewBytes(),
+        rows: [],
+        bases: [],
+        baseMap: baseMap,
+        seenIds: seenIds,
+        rowBytesAccum: 0,
+        chunks: 0,
+        chunkSizes: [],
+        count: 0,
+        bytes: 0,
+        rawPosterBytes: 0,
+        storedPosterBytes: 0,
+        parseMode: "stream_64k",
+        parseJsonMs: 0,
+        normMs: 0,
+        chunkMs: 0,
+        diskMs: 0,
+        metaMs: 0
+    }
+end function
+
+sub SearchIndexFlushChunk(state as object)
+    if state.rows.Count() = 0 then return
+    clockChunk = PerfStart()
+    if state.bases.Count() > 0 then
+        state.storedPosterBytes = state.storedPosterBytes + DiskUtf8Size(FormatJson(state.bases))
+    end if
+    chunkObj = {v: 1, bases: state.bases, rows: state.rows}
+    chunkText = FormatJson(chunkObj)
+    chunkBytes = DiskUtf8Size(chunkText)
+    state.chunkMs = state.chunkMs + clockChunk.TotalMilliseconds()
+    if state.bytes + chunkBytes > 25165824 then
+        state.failed = true
+        return
+    end if
+    clockDisk = PerfStart()
+    chunkPath = SearchIndexChunkPath(state.root, state.scopeHash, state.kind, state.catHash, state.gen, state.chunks)
+    if not SearchIndexAtomicWrite(chunkPath, chunkText, false) then
+        if state.chunks = 0 and state.root = "cachefs:/" then
+            state.root = "tmp:/"
+            chunkPath = SearchIndexChunkPath(state.root, state.scopeHash, state.kind, state.catHash, state.gen, state.chunks)
+            if not SearchIndexAtomicWrite(chunkPath, chunkText, false) then
+                state.diskMs = state.diskMs + clockDisk.TotalMilliseconds()
+                state.failed = true
+                return
+            end if
+        else
+            state.diskMs = state.diskMs + clockDisk.TotalMilliseconds()
+            state.failed = true
+            return
+        end if
+    end if
+    state.diskMs = state.diskMs + clockDisk.TotalMilliseconds()
+    state.chunkSizes.Push(chunkBytes)
+    state.bytes = state.bytes + chunkBytes
+    state.chunks = state.chunks + 1
+    state.rows = []
+    state.bases = []
+    state.baseMap = CreateObject("roAssociativeArray")
+    state.baseMap.SetModeCaseSensitive()
+    state.rowBytesAccum = 0
+end sub
+
+sub SearchIndexPushRecord(state as object, stableId as string, titleText as string, rowCatId as string, rawPoster as string, extText as string, addedTs as integer)
+    if stableId = "" then return
+    mediaType = "movie"
+    if state.kind = "series" then mediaType = "series"
+    dedupKey = mediaType + ":" + stableId
+    if state.seenIds[dedupKey] = true then return
+    state.seenIds[dedupKey] = true
+    clockNorm = PerfStart()
+    cleanPoster = SearchIndexSanitizePoster(rawPoster, state.secrets)
+    posterRef = SearchIndexEncodePoster(cleanPoster, state.bases, state.baseMap, state)
+    normTitle = SearchNormalizeTitle(titleText)
+    state.normMs = state.normMs + clockNorm.TotalMilliseconds()
+    sidxRow = [stableId, titleText, normTitle, rowCatId, posterRef, extText, addedTs]
+    rowBytes = Len(stableId) + (Len(titleText) * 2) + Len(normTitle) + Len(rowCatId) + Len(posterRef) + Len(extText) + 32
+    if state.rows.Count() > 0 and (state.rows.Count() >= 250 or state.rowBytesAccum + rowBytes > 49152) then
+        SearchIndexFlushChunk(state)
+        if state.failed then return
+        ' Re-encode poster against fresh chunk base table so @idx always resolves within its own chunk!
+        state.rawPosterBytes = state.rawPosterBytes - DiskUtf8Size(cleanPoster)
+        state.storedPosterBytes = state.storedPosterBytes - DiskUtf8Size(posterRef)
+        posterRef = SearchIndexEncodePoster(cleanPoster, state.bases, state.baseMap, state)
+        sidxRow = [stableId, titleText, normTitle, rowCatId, posterRef, extText, addedTs]
+        rowBytes = Len(stableId) + (Len(titleText) * 2) + Len(normTitle) + Len(rowCatId) + Len(posterRef) + Len(extText) + 32
+    end if
+    state.rows.Push(sidxRow)
+    state.rowBytesAccum = state.rowBytesAccum + rowBytes
+    state.count = state.count + 1
+    if state.rows.Count() >= 250 or state.rowBytesAccum >= 49152 then
+        SearchIndexFlushChunk(state)
+    end if
+end sub
+
+sub SearchIndexFeedBytes(state as object, bytes as object)
+    mediaType = "movie"
+    if state.kind = "series" then mediaType = "series"
+    for each byte in bytes
+        if state.failed then return
+        if state.depth = 0 then
+            if byte <> 9 and byte <> 10 and byte <> 13 and byte <> 32 then
+                if not state.started then
+                    if byte <> 91 then
+                        state.failed = true
+                        return
+                    end if
+                    state.started = true
+                else if state.ended then
+                    state.failed = true
+                else if byte = 93 and state.expect <> "object" then
+                    state.ended = true
+                else if byte = 44 and state.expect = "separator" then
+                    state.expect = "object"
+                else if byte = 123 and state.expect <> "separator" then
+                    state.depth = 1
+                    state.record.Push(byte)
+                else
+                    state.failed = true
+                end if
+            end if
+        else
+            state.record.Push(byte)
+            if state.record.Count() > 262144 then
+                state.failed = true
+                return
+            end if
+            if state.escaped then
+                state.escaped = false
+            else if state.quoted and byte = 92 then
+                state.escaped = true
+            else if byte = 34 then
+                state.quoted = not state.quoted
+            else if not state.quoted then
+                if byte = 123 then state.depth = state.depth + 1
+                if byte = 125 then state.depth = state.depth - 1
+            end if
+            if state.depth = 0 then
+                clockRecParse = PerfStart()
+                rawObj = ParseJson(state.record.ToAsciiString())
+                state.parseJsonMs = state.parseJsonMs + clockRecParse.TotalMilliseconds()
+                state.record = DiskNewBytes()
+                if type(rawObj) <> "roAssociativeArray" then
+                    state.failed = true
+                    return
+                end if
+                stableId = ResolveStableMediaId(rawObj, mediaType)
+                if stableId = "" then
+                    state.failed = true
+                    return
+                end if
+                titleText = SafeToString(rawObj.name, SafeToString(rawObj.title, ""))
+                rowCatId = SafeToString(rawObj.category_id, state.categoryId)
+                rawPoster = SafeToString(rawObj.stream_icon, SafeToString(rawObj.cover, ""))
+                extText = SafeToString(rawObj.container_extension, "")
+                addedTs = SafeToInt(rawObj.added, 0)
+                rawObj = invalid
+                SearchIndexPushRecord(state, stableId, titleText, rowCatId, rawPoster, extText, addedTs)
+                state.expect = "separator"
+            end if
+        end if
+    end for
+end sub
+
+sub SearchIndexCleanupGenChunks(root as string, scopeHash as string, kind as string, catHash as string, gen as integer, chunkCount as integer)
+    for cIdx = 0 to chunkCount - 1
+        DiskRemove(SearchIndexChunkPath(root, scopeHash, kind, catHash, gen, cIdx))
+    end for
+end sub
+
+function SearchIndexCommitSegment(metaCtx as object, state as object, oldSeg as dynamic, abortBeforeMeta = false as boolean) as dynamic
+    if state.failed or abortBeforeMeta then
+        SearchIndexCleanupGenChunks(state.root, state.scopeHash, state.kind, state.catHash, state.gen, state.chunks)
+        return invalid
+    end if
+    clockMeta = PerfStart()
+    segEntry = {
+        categoryId: state.categoryId,
+        catHash: state.catHash,
+        root: state.root,
+        gen: state.gen,
+        chunks: state.chunks,
+        chunkSizes: state.chunkSizes,
+        count: state.count,
+        bytes: state.bytes,
+        rawPosterBytes: state.rawPosterBytes,
+        storedPosterBytes: state.storedPosterBytes,
+        updatedAt: CreateObject("roDateTime").AsSeconds()
+    }
+    metaCtx.meta.segments[state.catHash] = segEntry
+    metaCtx.meta.updatedAt = segEntry.updatedAt
+    metaPath = SearchIndexMetaPath(state.root, state.scopeHash, state.kind)
+    if not SearchIndexAtomicWrite(metaPath, FormatJson(metaCtx.meta), true) then
+        if state.root = "cachefs:/" then
+            metaPath = SearchIndexMetaPath("tmp:/", state.scopeHash, state.kind)
+            if not SearchIndexAtomicWrite(metaPath, FormatJson(metaCtx.meta), true) then
+                SearchIndexCleanupGenChunks(state.root, state.scopeHash, state.kind, state.catHash, state.gen, state.chunks)
+                return invalid
+            end if
+        else
+            SearchIndexCleanupGenChunks(state.root, state.scopeHash, state.kind, state.catHash, state.gen, state.chunks)
+            return invalid
+        end if
+    end if
+    if type(oldSeg) = "roAssociativeArray" then
+        oldGen = SafeToInt(oldSeg.gen, 0)
+        oldChunks = SafeToInt(oldSeg.chunks, 0)
+        oldRoot = SafeToString(oldSeg.root, metaCtx.root)
+        if oldGen > 0 and oldGen <> state.gen and oldChunks > 0 then
+            SearchIndexCleanupGenChunks(oldRoot, state.scopeHash, state.kind, state.catHash, oldGen, oldChunks)
+        end if
+    end if
+    state.metaMs = state.metaMs + clockMeta.TotalMilliseconds()
+    segEntry.timings = {
+        mode: state.parseMode,
+        parseMs: state.parseJsonMs,
+        normMs: state.normMs,
+        chunkMs: state.chunkMs,
+        diskMs: state.diskMs,
+        metaMs: state.metaMs
+    }
+    return segEntry
+end function
+
+function SearchIndexBuildFromRawFile(path as string, scopeKey as string, kind as string, category as string, secrets = invalid as dynamic, abortBeforeMeta = false as boolean) as dynamic
+    fileSize = DiskFileSize(path)
+    if fileSize < 0 then return invalid
+    metaCtx = SearchIndexReadMeta(scopeKey, kind)
+    catHash = SearchIndexCatHash(category)
+    oldSeg = metaCtx.meta.segments[catHash]
+    nextGen = 1
+    if type(oldSeg) = "roAssociativeArray" then nextGen = SafeToInt(oldSeg.gen, 0) + 1
+    state = SearchIndexNewSegmentState(metaCtx.root, metaCtx.scopeHash, kind, category, catHash, nextGen, secrets)
+    usedFastNative = false
+    if fileSize > 0 and (fileSize <= 786432 or fileSize <= 2621440) then
+        clockNative = PerfStart()
+        rawJsonText = ReadAsciiFile(path)
+        if rawJsonText <> invalid and Len(rawJsonText) > 0 then
+            parsedArr = ParseJson(rawJsonText)
+            rawJsonText = ""
+            state.parseJsonMs = state.parseJsonMs + clockNative.TotalMilliseconds()
+            if type(parsedArr) = "roArray" then
+                usedFastNative = true
+                state.parseMode = "native_json"
+                state.started = true
+                state.ended = true
+                state.depth = 0
+                mediaType = "movie"
+                if kind = "series" then mediaType = "series"
+                itemTotal = parsedArr.Count()
+                for idx = 0 to itemTotal - 1
+                    if (idx and 63) = 0 and m.top <> invalid then
+                        if m.top.cancelRequested = true then
+                            state.failed = true
+                            exit for
+                        end if
+                    end if
+                    rawObj = parsedArr[idx]
+                    parsedArr[idx] = invalid
+                    if type(rawObj) <> "roAssociativeArray" then
+                        state.failed = true
+                        exit for
+                    end if
+                    stableId = ResolveStableMediaId(rawObj, mediaType)
+                    if stableId = "" then
+                        state.failed = true
+                        exit for
+                    end if
+                    titleText = SafeToString(rawObj.name, SafeToString(rawObj.title, ""))
+                    rowCatId = SafeToString(rawObj.category_id, category)
+                    rawPoster = SafeToString(rawObj.stream_icon, SafeToString(rawObj.cover, ""))
+                    extText = SafeToString(rawObj.container_extension, "")
+                    addedTs = SafeToInt(rawObj.added, 0)
+                    rawObj = invalid
+                    SearchIndexPushRecord(state, stableId, titleText, rowCatId, rawPoster, extText, addedTs)
+                    if state.failed then exit for
+                end for
+                parsedArr = invalid
+            end if
+        end if
+    end if
+    if not usedFastNative then
+        offset = 0
+        while offset < fileSize and not state.failed
+            if m.top <> invalid then
+                if m.top.cancelRequested = true then state.failed = true
+            end if
+            if state.failed then exit while
+            length = fileSize - offset
+            if length > 65536 then length = 65536
+            bytes = DiskReadBytes(path, offset, length)
+            if bytes = invalid then
+                state.failed = true
+                exit while
+            end if
+            count = bytes.Count()
+            if count = 0 then
+                state.failed = true
+                exit while
+            end if
+            SearchIndexFeedBytes(state, bytes)
+            offset = offset + count
+        end while
+    end if
+    if not state.ended or state.depth <> 0 then state.failed = true
+    if not state.failed then SearchIndexFlushChunk(state)
+    return SearchIndexCommitSegment(metaCtx, state, oldSeg, abortBeforeMeta)
+end function
+
+function SearchIndexWriteFromNavManifest(scopeKey as string, kind as string, category as string, navManifest as object, secrets = invalid as dynamic) as dynamic
+    if type(navManifest) <> "roAssociativeArray" then return invalid
+    if not DiskManifestValid(navManifest) then return invalid
+    metaCtx = SearchIndexReadMeta(scopeKey, kind)
+    catHash = SearchIndexCatHash(category)
+    oldSeg = metaCtx.meta.segments[catHash]
+    nextGen = 1
+    if type(oldSeg) = "roAssociativeArray" then nextGen = SafeToInt(oldSeg.gen, 0) + 1
+    state = SearchIndexNewSegmentState(metaCtx.root, metaCtx.scopeHash, kind, category, catHash, nextGen, secrets)
+    state.parseMode = "nav_manifest"
+    mediaType = "movie"
+    if kind = "series" then mediaType = "series"
+    for pIdx = 0 to SafeToInt(navManifest.pages, 0) - 1
+        clockNavRead = PerfStart()
+        navRows = DiskReadJson(navManifest.prefix + "_" + pIdx.ToStr() + ".json")
+        state.parseJsonMs = state.parseJsonMs + clockNavRead.TotalMilliseconds()
+        if type(navRows) <> "roArray" then
+            state.failed = true
+            exit for
+        end if
+        for each nRow in navRows
+            stub = {id: SafeToString(nRow[0], "")}
+            if kind = "series" then stub.seriesId = stub.id else stub.streamId = stub.id
+            stableId = ResolveStableMediaId(stub, mediaType)
+            SearchIndexPushRecord(state, stableId, SafeToString(nRow[1], ""), SafeToString(nRow[2], category), SafeToString(nRow[3], ""), SafeToString(nRow[4], ""), SafeToInt(nRow[5], 0))
+            if state.failed then exit for
+        end for
+        navRows = invalid
+        if state.failed then exit for
+    end for
+    if not state.failed then SearchIndexFlushChunk(state)
+    return SearchIndexCommitSegment(metaCtx, state, oldSeg, false)
+end function
+
+function SearchIndexInspectSegment(metaCtx as object, seg as object, kind as string, logMissing as boolean, deepParse = false as boolean) as boolean
+    if type(seg) <> "roAssociativeArray" then return false
+    chunkCount = SafeToInt(seg.chunks, -1)
+    segCount = SafeToInt(seg.count, -1)
+    if chunkCount < 0 or (chunkCount = 0 and segCount > 0) then return false
+    segRoot = SafeToString(seg.root, metaCtx.root)
+    catHash = SafeToString(seg.catHash, "")
+    gen = SafeToInt(seg.gen, 1)
+    fs = CreateObject("roFileSystem")
+    if fs = invalid then return false
+    for cIdx = 0 to chunkCount - 1
+        chunkPath = SearchIndexChunkPath(segRoot, metaCtx.scopeHash, kind, catHash, gen, cIdx)
+        if not fs.Exists(chunkPath) then
+            if logMissing then
+                print "[SEARCH][CHUNK_MISSING] kind=" + kind + " category=" + SafeToString(seg.categoryId, "") + " chunk=" + cIdx.ToStr()
+            end if
+            return false
+        end if
+        actualSz = DiskFileSize(chunkPath)
+        if actualSz <= 2 then
+            if logMissing then
+                print "[SEARCH][CHUNK_MISSING] kind=" + kind + " category=" + SafeToString(seg.categoryId, "") + " chunk=" + cIdx.ToStr()
+            end if
+            return false
+        end if
+        if type(seg.chunkSizes) = "roArray" and cIdx < seg.chunkSizes.Count() then
+            expectedSz = SafeToInt(seg.chunkSizes[cIdx], -1)
+            if expectedSz > 0 and actualSz <> expectedSz then
+                if logMissing then
+                    print "[SEARCH][CHUNK_MISSING] kind=" + kind + " category=" + SafeToString(seg.categoryId, "") + " chunk=" + cIdx.ToStr()
+                end if
+                return false
+            end if
+        end if
+        if deepParse then
+            chunkObj = SearchIndexReadChunk(chunkPath)
+            if chunkObj = invalid then
+                if logMissing then
+                    print "[SEARCH][CHUNK_MISSING] kind=" + kind + " category=" + SafeToString(seg.categoryId, "") + " chunk=" + cIdx.ToStr()
+                end if
+                return false
+            end if
+            chunkObj = invalid
+        end if
+    end for
+    return true
+end function
+
+function SearchIndexHasValidSegment(scopeKey as string, kind as string, category as string) as boolean
+    metaCtx = SearchIndexReadMeta(scopeKey, kind)
+    if not metaCtx.existed then return false
+    catHash = SearchIndexCatHash(category)
+    seg = metaCtx.meta.segments[catHash]
+    if type(seg) <> "roAssociativeArray" then return false
+    return SearchIndexInspectSegment(metaCtx, seg, kind, false, false)
+end function
+
+function SearchIndexMaterializeNavManifest(scopeKey as string, kind as string, category as string, navPrefix as string, compactPolicy = invalid as dynamic) as dynamic
+    metaCtx = SearchIndexReadMeta(scopeKey, kind)
+    if not metaCtx.existed then return invalid
+    catHash = SearchIndexCatHash(category)
+    seg = metaCtx.meta.segments[catHash]
+    if type(seg) <> "roAssociativeArray" then return invalid
+    navState = DiskParserState(navPrefix, kind, category)
+    if type(compactPolicy) = "roAssociativeArray" then
+        if compactPolicy.kind = kind and compactPolicy.categoryId = category then
+            navState.policyContext = {hidden: compactPolicy.hidden, diskAdultMaps: {}}
+            navState.policyContext.diskAdultMaps[kind] = compactPolicy.adult
+            navState.policyStats = {pages: [], total: 0}
+            navState.categoryRanges = {}
+            navState.rangePolicyKey = SafeToString(compactPolicy.rangeKey, "")
+            navState.policyKey = compactPolicy.key
+        end if
+    end if
+    segRoot = SafeToString(seg.root, metaCtx.root)
+    gen = SafeToInt(seg.gen, 1)
+    for cIdx = 0 to SafeToInt(seg.chunks, 0) - 1
+        chunkPath = SearchIndexChunkPath(segRoot, metaCtx.scopeHash, kind, SafeToString(seg.catHash, catHash), gen, cIdx)
+        chunkObj = SearchIndexReadChunk(chunkPath)
+        if chunkObj = invalid then
+            print "[SEARCH][CHUNK_MISSING] kind=" + kind + " category=" + category + " chunk=" + cIdx.ToStr()
+            navState.failed = true
+            exit for
+        end if
+        bases = chunkObj.bases
+        for each sRow in chunkObj.rows
+            hydratedPoster = SearchIndexExpandPoster(SafeToString(sRow[4], ""), bases)
+            addedTs = 0
+            if sRow.Count() >= 7 then addedTs = SafeToInt(sRow[6], 0)
+            compactRow = [SafeToString(sRow[0], ""), SafeToString(sRow[1], ""), SafeToString(sRow[3], category), hydratedPoster, SafeToString(sRow[5], ""), addedTs]
+            if category <> "all" and compactRow[2] <> category then navState.mismatch = true
+            rowBytes = Len(compactRow[0]) + Len(compactRow[1]) + Len(compactRow[2]) + Len(compactRow[3]) + Len(compactRow[4]) + 28
+            if navState.batch.Count() > 0 and navState.batchBytes + rowBytes > 65536 then DiskFlush(navState)
+            navState.batch.Push(compactRow)
+            navState.batchBytes = navState.batchBytes + rowBytes
+            navState.count = navState.count + 1
+            if navState.batch.Count() = 64 or navState.batchBytes >= 65536 then DiskFlush(navState)
+            if navState.failed then exit for
+        end for
+        chunkObj = invalid
+        if navState.failed then exit for
+    end for
+    if not navState.failed then DiskFlush(navState)
+    if navState.failed then
+        DiskRemove(navPrefix + "_" + navState.pages.ToStr() + ".json")
+        DiskDelete({prefix: navPrefix, pages: navState.pages})
+        return invalid
+    end if
+    manifest = {version: 153, kind: kind, categoryId: category, prefix: navPrefix, pages: navState.pages, totalAvailable: navState.count, bytes: navState.bytes, filterIgnored: navState.mismatch, residentCount: 0}
+    if navState.policyStats <> invalid then
+        manifest.pageStats = navState.policyStats
+        manifest.policyKey = navState.policyKey
+        manifest.categoryRanges = navState.categoryRanges
+        manifest.rangePolicyKey = navState.rangePolicyKey
+    end if
+    if not DiskWrite(navPrefix + "_manifest.json", FormatJson(manifest)) then
+        DiskDelete(manifest)
+        return invalid
+    end if
+    return manifest
+end function
+
+function SearchIndexWarmInspect(scopeKey as string) as object
+    clockWarm = PerfStart()
+    validSeries = CreateObject("roAssociativeArray")
+    validSeries.SetModeCaseSensitive()
+    validMovies = CreateObject("roAssociativeArray")
+    validMovies.SetModeCaseSensitive()
+    validCategories = {series: validSeries, movies: validMovies}
+    corruptCategories = {series: [], movies: []}
+    totalRecords = 0
+    totalChunks = 0
+    totalBytes = 0
+    rawPosterBytes = 0
+    storedPosterBytes = 0
+    activeRoot = SearchIndexPrimaryRoot()
+    seriesValidCount = 0
+    moviesValidCount = 0
+
+    for each kind in ["series", "movies"]
+        metaCtx = SearchIndexReadMeta(scopeKey, kind)
+        if metaCtx.existed then
+            activeRoot = metaCtx.root
+            for each catKey in metaCtx.meta.segments
+                seg = metaCtx.meta.segments[catKey]
+                catId = SafeToString(seg.categoryId, "")
+                if catId <> "" and SearchIndexInspectSegment(metaCtx, seg, kind, true, false) then
+                    validCategories[kind][catId] = true
+                    if kind = "series" then seriesValidCount = seriesValidCount + 1 else moviesValidCount = moviesValidCount + 1
+                    totalRecords = totalRecords + SafeToInt(seg.count, 0)
+                    totalChunks = totalChunks + SafeToInt(seg.chunks, 0)
+                    totalBytes = totalBytes + SafeToInt(seg.bytes, 0)
+                    rawPosterBytes = rawPosterBytes + SafeToInt(seg.rawPosterBytes, 0)
+                    storedPosterBytes = storedPosterBytes + SafeToInt(seg.storedPosterBytes, 0)
+                else if catId <> "" then
+                    corruptCategories[kind].Push(catId)
+                end if
+            end for
+        end if
+    end for
+
+    elapsedWarmMs = clockWarm.TotalMilliseconds()
+    print "[SEARCH][WARM_START] root=" + activeRoot + " series_cats=" + seriesValidCount.ToStr() + " movies_cats=" + moviesValidCount.ToStr() + " records=" + totalRecords.ToStr() + " chunks=" + totalChunks.ToStr() + " bytes=" + totalBytes.ToStr() + " elapsedMs=" + elapsedWarmMs.ToStr()
+    return {
+        validCategories: validCategories,
+        corruptCategories: corruptCategories,
+        seriesValidCount: seriesValidCount,
+        moviesValidCount: moviesValidCount,
+        totalRecords: totalRecords,
+        totalChunks: totalChunks,
+        totalBytes: totalBytes,
+        rawPosterBytes: rawPosterBytes,
+        storedPosterBytes: storedPosterBytes,
+        elapsedMs: elapsedWarmMs,
+        root: activeRoot
+    }
+end function
+
+function SearchNewTaskCache() as object
+    return {
+        scopeKey: "",
+        liveRev: -1,
+        liveRows: [],
+        queryLru: [],
+        prefixCache: invalid,
+        chunkCache: {},
+        chunkCacheOrder: []
+    }
+end function
+
+function SearchBuildLivePoolRows(livePool as dynamic) as object
+    rows = []
+    if type(livePool) <> "roArray" then return rows
+    seenLive = CreateObject("roAssociativeArray")
+    seenLive.SetModeCaseSensitive()
+    for each liveItem in livePool
+        if type(liveItem) = "roAssociativeArray" then
+            liveId = ResolveStableMediaId(liveItem, "live")
+            if liveId = "" then liveId = SafeToString(liveItem.id, "")
+            liveKey = "live:" + liveId
+            if seenLive[liveKey] <> true then
+                seenLive[liveKey] = true
+                liveCatId = SafeToString(liveItem.categoryId, "0")
+                groupText = SafeToString(liveItem.groupTitle, SafeToString(liveItem.subtitle, ""))
+                liveTitle = SafeToString(liveItem.title, SafeToString(liveItem.name, "")) + " " + groupText
+                rows.Push({
+                    key: liveKey,
+                    catId: liveCatId,
+                    norm: SearchNormalizeTitle(liveTitle),
+                    normGroup: SearchNormalizeTitle(groupText),
+                    item: liveItem
+                })
+            end if
+        end if
+    end for
+    return rows
+end function
+
+function SearchIndexSignature(scopeKey as string, manifests as object, hidden as object) as string
+    parts = [scopeKey]
+    for each kind in ["series", "movies"]
+        metaCtx = SearchIndexReadMeta(scopeKey, kind)
+        parts.Push(kind + ":" + SafeToInt(metaCtx.meta.updatedAt, 0).ToStr() + ":" + metaCtx.meta.segments.Count().ToStr())
+    end for
+    for each mEntry in manifests
+        if type(mEntry) = "roAssociativeArray" then
+            parts.Push(SafeToString(mEntry.prefix, "") + ":" + SafeToInt(mEntry.pages, 0).ToStr())
+        end if
+    end for
+    parts.Push(FormatJson(hidden))
+    return BuildM3uScopeKey("https://sidxsig.invalid/" + parts.Join("|"))
+end function
+
+function SearchAssembleResponseFromMatches(request as object, filter as string, reqPage as integer, pageSize as integer, matchRows as object, totals as object, corruptSegments as object, favoriteMap as object, manifests as object, liveGroupHints as object) as object
+    groups = {live: [], movies: [], series: []}
+    states = {live: "ready", movies: "ready", series: "ready"}
+    for each kind in ["live", "movies", "series"]
+        kindPage = reqPage
+        if filter = "all" and type(request.sourcePages) = "roAssociativeArray" then kindPage = SafeToInt(request.sourcePages[kind], 0)
+        if kindPage < 0 then kindPage = 0
+        kindSkip = kindPage * pageSize
+        kindArr = matchRows[kind]
+        if type(kindArr) = "roArray" then
+            for idx = kindSkip to kindArr.Count() - 1
+                if groups[kind].Count() >= pageSize then exit for
+                groups[kind].Push(kindArr[idx].item)
+            end for
+        end if
+    end for
+
+    normQuery = SearchNormalizeTitle(SafeToString(request.query, ""))
+    complete = true
+    pending = ""
+    anyFailed = false
+    for each kind in ["movies", "series"]
+        ready = true
+        failed = false
+        if request.globalSearch = true and normQuery <> "" then
+            ready = false
+            if request.searchIndexComplete <> invalid and request.searchIndexComplete[kind] = true and corruptSegments[kind].Count() = 0 then
+                ready = true
+            else
+                for each mEntry in manifests
+                    if mEntry.kind = kind and mEntry.categoryId = "all" then ready = true
+                end for
+            end if
+            if request.sourceFailures <> invalid then failed = (request.sourceFailures[kind] = true)
+        end if
+        if not ready then
+            states[kind] = "indexing"
+            complete = false
+            if pending = "" and not failed then pending = kind
+        end if
+        if failed and totals[kind] = 0 and not ready then
+            states[kind] = "failed"
+            complete = false
+            anyFailed = true
+        end if
+    end for
+
+    items = []
+    grandTotal = totals.live + totals.movies + totals.series
+    selectedTotal = grandTotal
+    if filter = "live" then
+        items = groups.live
+        selectedTotal = totals.live
+    else if filter = "movie" then
+        items = groups.movies
+        selectedTotal = totals.movies
+    else if filter = "series" then
+        items = groups.series
+        selectedTotal = totals.series
+    else
+        for each kind in ["live", "movies", "series"]
+            for each grpItem in groups[kind]
+                items.Push(grpItem)
+            end for
+        end for
+    end if
+
+    respFavs = {}
+    for each outItem in items
+        itKey = NormalizeMediaTypeKey(SafeToString(outItem.itemType, "live")) + ":" + SafeToString(outItem.id, "")
+        respFavs[itKey] = (favoriteMap[itKey] = true)
+    end for
+
     if complete then print "[JESSFLIX_LOG][SEARCH_ALL_SOURCES_COMPLETE]"
+
+    return {
+        items: items,
+        groups: groups,
+        sourceTotals: totals,
+        sourceStates: states,
+        sourceResults: {},
+        searchCursors: {},
+        corruptSegments: corruptSegments,
+        liveGroupHints: liveGroupHints,
+        hasContinuation: false,
+        partial: false,
+        allSourcesComplete: complete,
+        indexPending: pending,
+        totalCount: selectedTotal,
+        grandTotal: grandTotal,
+        page: reqPage,
+        favoriteIds: respFavs,
+        residentCount: items.Count(),
+        pendingNetwork: (pending <> ""),
+        searchProgressText: SafeToString(request.searchProgressText, ""),
+        searchFailed: anyFailed,
+        queryGeneration: SafeToInt(request.queryGeneration, 0)
+    }
+end function
+
+' Independent bounded windows + SearchIndex v1 local scan with bounded Query LRU + Prefix/Incremental Segment Cache.
+function DiskResolveSearch(request as object, taskCache = invalid as dynamic) as object
+    clockScan = PerfStart()
+    filter = SafeToString(request.filterType, "all")
+    rawQuery = SafeToString(request.query, "")
+    normQuery = SearchNormalizeTitle(rawQuery)
+    queryTokens = SearchQueryTokens(normQuery)
+    pageSize = SafeToInt(request.pageSize, 6)
+    if pageSize < 1 or pageSize > 8 then pageSize = 6
+    reqPage = SafeToInt(request.page, 0)
+    if reqPage < 0 then reqPage = 0
+
+    if normQuery = "" and request.globalSearch = true then
+        emptyGroups = {live: [], movies: [], series: []}
+        emptyTotals = {live: 0, movies: 0, series: 0}
+        emptyStates = {live: "ready", movies: "ready", series: "ready"}
+        return {
+            items: [],
+            groups: emptyGroups,
+            sourceTotals: emptyTotals,
+            sourceStates: emptyStates,
+            sourceResults: {},
+            searchCursors: {},
+            corruptSegments: {movies: [], series: []},
+            liveGroupHints: [],
+            hasContinuation: false,
+            partial: false,
+            allSourcesComplete: true,
+            indexPending: "",
+            totalCount: 0,
+            grandTotal: 0,
+            page: 0,
+            favoriteIds: {},
+            residentCount: 0,
+            pendingNetwork: false,
+            searchProgressText: "",
+            searchFailed: false,
+            queryGeneration: SafeToInt(request.queryGeneration, 0)
+        }
+    end if
+    print "[SEARCH][LOCAL_SCAN_BEGIN] filter=" + filter + " qlen=" + Len(normQuery).ToStr()
+
+    scopeKey = SafeToString(request.scopeKey, "")
+    hidden = request.hidden
+    if type(hidden) <> "roAssociativeArray" then hidden = {}
+    adultMaps = {}
+    catInputs = {live: request.liveCategories, movies: request.vodCategories, series: request.seriesCategories}
+    for each kind in ["live", "movies", "series"]
+        cats = catInputs[kind]
+        if type(cats) <> "roArray" then cats = []
+        adultMaps[kind] = CatalogCategoryMap(cats)
+    end for
+
+    favoriteMap = {}
+    if type(request.favorites) = "roArray" then
+        for each ref in request.favorites
+            refKey = NormalizeMediaTypeKey(SafeToString(ref.itemType, "live")) + ":" + SafeToString(ref.id, "")
+            favoriteMap[refKey] = true
+        end for
+    end if
+
+    manifests = request.diskCatalogs
+    if type(manifests) <> "roArray" then manifests = []
+
+    ' Synchronize Task-local liveRows cache (eliminates cross-thread deep-copy of 2,177 channels per keystroke)
+    liveRows = []
+    if type(taskCache) = "roAssociativeArray" then
+        if taskCache.scopeKey <> scopeKey then
+            taskCache.scopeKey = scopeKey
+            taskCache.liveRev = -1
+            taskCache.liveRows = []
+            taskCache.queryLru = []
+            taskCache.prefixCache = invalid
+            taskCache.chunkCache = {}
+            taskCache.chunkCacheOrder = []
+        end if
+        reqLiveRev = SafeToInt(request.liveRevision, -1)
+        if type(request.live) = "roArray" then
+            taskCache.liveRows = SearchBuildLivePoolRows(request.live)
+            taskCache.liveRev = reqLiveRev
+        else if request.needLivePoolCheck = true and (taskCache.liveRev <> reqLiveRev or type(taskCache.liveRows) <> "roArray") then
+            return {needLivePool: true, queryGeneration: SafeToInt(request.queryGeneration, 0)}
+        end if
+        liveRows = taskCache.liveRows
+    else if type(request.live) = "roArray" then
+        liveRows = SearchBuildLivePoolRows(request.live)
+    end if
+
+    sidxSig = ""
+    if scopeKey <> "" and type(taskCache) = "roAssociativeArray" then
+        sidxSig = SearchIndexSignature(scopeKey, manifests, hidden) + "|lrev=" + SafeToInt(taskCache.liveRev, -1).ToStr()
+        ' 1. Bounded 8-entry Query LRU check (instant <2ms filter tab switches & repeated queries)
+        for lruIdx = 0 to taskCache.queryLru.Count() - 1
+            entry = taskCache.queryLru[lruIdx]
+            if entry.normQuery = normQuery and entry.sig = sidxSig and entry.complete = true then
+                taskCache.queryLru.Delete(lruIdx)
+                taskCache.queryLru.Push(entry)
+                cachedResp = SearchAssembleResponseFromMatches(request, filter, reqPage, pageSize, entry.matches, entry.totals, {movies: [], series: []}, favoriteMap, manifests, entry.liveHints)
+                scanElapsed = clockScan.TotalMilliseconds()
+                print "[SEARCH][CACHE_HIT] type=query_lru qlen=" + Len(normQuery).ToStr() + " elapsedMs=" + scanElapsed.ToStr()
+                print "[SEARCH][LOCAL_SCAN_MS] elapsedMs=" + scanElapsed.ToStr() + " chunks=0 source=query_lru"
+                print "[SEARCH][LOCAL_SCAN_END] live=" + entry.totals.live.ToStr() + " movies=" + entry.totals.movies.ToStr() + " series=" + entry.totals.series.ToStr() + " chunks=0"
+                return cachedResp
+            end if
+        end for
+
+        ' 2. Bounded <= 400-row Prefix Narrowing Cache (e.g. pad -> padr -> padri with 0 disk I/O when signature matches!)
+        pCache = taskCache.prefixCache
+        if type(pCache) = "roAssociativeArray" and pCache.capped = false and pCache.corruptCount = 0 and Len(normQuery) >= Len(pCache.normQuery) and pCache.normQuery <> "" and Left(normQuery, Len(pCache.normQuery)) = pCache.normQuery then
+            if pCache.sig = sidxSig then
+                narrowed = {live: [], movies: [], series: []}
+                narrowTotals = {live: 0, movies: 0, series: 0}
+                for each kind in ["live", "movies", "series"]
+                    for each cand in pCache.matches[kind]
+                        if SearchMatchesNormalized(cand.norm, normQuery, queryTokens) then
+                            narrowed[kind].Push(cand)
+                            narrowTotals[kind] = narrowTotals[kind] + 1
+                        end if
+                    end for
+                end for
+                totalNarrow = narrowTotals.live + narrowTotals.movies + narrowTotals.series
+                if totalNarrow <= 400 then
+                    taskCache.prefixCache = {
+                        normQuery: normQuery,
+                        sig: sidxSig,
+                        capped: false,
+                        corruptCount: 0,
+                        segGens: pCache.segGens,
+                        matches: narrowed,
+                        totals: narrowTotals,
+                        liveHints: pCache.liveHints
+                    }
+                    if taskCache.queryLru.Count() >= 8 then taskCache.queryLru.Shift()
+                    isAllReady = (request.searchIndexComplete <> invalid and request.searchIndexComplete.movies = true and request.searchIndexComplete.series = true)
+                    taskCache.queryLru.Push({normQuery: normQuery, sig: sidxSig, complete: isAllReady, matches: narrowed, totals: narrowTotals, liveHints: pCache.liveHints})
+                end if
+                narrowResp = SearchAssembleResponseFromMatches(request, filter, reqPage, pageSize, narrowed, narrowTotals, {movies: [], series: []}, favoriteMap, manifests, pCache.liveHints)
+                scanElapsed = clockScan.TotalMilliseconds()
+                print "[SEARCH][CACHE_HIT] type=prefix_narrow fromLen=" + Len(pCache.normQuery).ToStr() + " toLen=" + Len(normQuery).ToStr() + " elapsedMs=" + scanElapsed.ToStr()
+                print "[SEARCH][LOCAL_SCAN_MS] elapsedMs=" + scanElapsed.ToStr() + " chunks=0 source=prefix_narrow"
+                print "[SEARCH][LOCAL_SCAN_END] live=" + narrowTotals.live.ToStr() + " movies=" + narrowTotals.movies.ToStr() + " series=" + narrowTotals.series.ToStr() + " chunks=0"
+                return narrowResp
+            end if
+        end if
+    end if
+
+    print "[SEARCH][CACHE_MISS] qlen=" + Len(normQuery).ToStr() + " filter=" + filter
+
+    groups = {live: [], movies: [], series: []}
+    totals = {live: 0, movies: 0, series: 0}
+    states = {live: "ready", movies: "ready", series: "ready"}
+    corruptMoviesMap = CreateObject("roAssociativeArray")
+    corruptMoviesMap.SetModeCaseSensitive()
+    corruptSeriesMap = CreateObject("roAssociativeArray")
+    corruptSeriesMap.SetModeCaseSensitive()
+    corruptMaps = {movies: corruptMoviesMap, series: corruptSeriesMap}
+    chunksScanned = 0
+
+    ' Bounded collector (<= 400 rows total) so we only populate Query LRU / Prefix Cache when small in RAM
+    boundedMatches = {live: [], movies: [], series: []}
+    boundedTotalStored = 0
+    boundedCapped = false
+    segGensNow = CreateObject("roAssociativeArray")
+    segGensNow.SetModeCaseSensitive()
+    liveHintMap = CreateObject("roAssociativeArray")
+    liveHintMap.SetModeCaseSensitive()
+    liveGroupHints = []
+
+    ' Check if we can incrementally scan ONLY newly added SearchIndex segments for the exact same active query!
+    canIncrementalSeg = false
+    prevSegCache = invalid
+    if type(taskCache) = "roAssociativeArray" and type(taskCache.prefixCache) = "roAssociativeArray" then
+        prevSegCache = taskCache.prefixCache
+        if prevSegCache.normQuery = normQuery and prevSegCache.capped = false and prevSegCache.corruptCount = 0 and manifests.Count() = 0 then
+            canIncrementalSeg = true
+        end if
+    end if
+
+    ' 1. Live TV (pre-normalized rows, deduplicated by live:<stableId>)
+    livePage = reqPage
+    if filter = "all" and type(request.sourcePages) = "roAssociativeArray" then livePage = SafeToInt(request.sourcePages.live, 0)
+    if livePage < 0 then livePage = 0
+    liveSkip = livePage * pageSize
+    for each lRow in liveRows
+        if SearchMatchesNormalized(lRow.norm, normQuery, queryTokens) then
+            if not CategoryIsHidden(hidden, "live", lRow.catId) and not IsAdultMediaItem(lRow.item, adultMaps.live) then
+                if totals.live >= liveSkip and groups.live.Count() < pageSize then
+                    groups.live.Push(lRow.item)
+                end if
+                totals.live = totals.live + 1
+                if lRow.normGroup <> "" and liveHintMap[lRow.normGroup] <> true and liveGroupHints.Count() < 6 then
+                    liveHintMap[lRow.normGroup] = true
+                    liveGroupHints.Push(lRow.normGroup)
+                end if
+                if not boundedCapped then
+                    if boundedTotalStored < 400 then
+                        boundedMatches.live.Push({norm: lRow.norm, key: lRow.key, segTag: "live", item: lRow.item})
+                        boundedTotalStored = boundedTotalStored + 1
+                    else
+                        boundedCapped = true
+                    end if
+                end if
+            end if
+        end if
+    end for
+
+    ' 2. Movies & Series (SearchIndex v1 jf_sidx_* + unindexed jf_153_* navigation fallback + M3U pools)
+    memPools = {movies: request.movies, series: request.series}
+
+    for each kind in ["movies", "series"]
+        mediaType = "movie"
+        if kind = "series" then mediaType = "series"
+        kindPage = reqPage
+        if filter = "all" and type(request.sourcePages) = "roAssociativeArray" then kindPage = SafeToInt(request.sourcePages[kind], 0)
+        if kindPage < 0 then kindPage = 0
+        kindSkip = kindPage * pageSize
+
+        seenKindIds = CreateObject("roAssociativeArray")
+        seenKindIds.SetModeCaseSensitive()
+        sidxCovered = CreateObject("roAssociativeArray")
+        sidxCovered.SetModeCaseSensitive()
+
+        if scopeKey <> "" then
+            metaCtx = SearchIndexReadMeta(scopeKey, kind)
+            if metaCtx.existed then
+                for each catKey in metaCtx.meta.segments
+                    seg = metaCtx.meta.segments[catKey]
+                    if type(seg) = "roAssociativeArray" then
+                        segCatId = SafeToString(seg.categoryId, "")
+                        segRoot = SafeToString(seg.root, metaCtx.root)
+                        segGen = SafeToInt(seg.gen, 1)
+                        segHash = SafeToString(seg.catHash, catKey)
+                        segChunks = SafeToInt(seg.chunks, 0)
+                        segTag = kind + ":" + segHash + ":g" + segGen.ToStr()
+                        segGensNow[segTag] = true
+
+                        if canIncrementalSeg and prevSegCache.segGens[segTag] = true then
+                            sidxCovered[segCatId] = true
+                            for each cachedHit in prevSegCache.matches[kind]
+                                if cachedHit.segTag = segTag and seenKindIds[cachedHit.key] <> true then
+                                    seenKindIds[cachedHit.key] = true
+                                    if totals[kind] >= kindSkip and groups[kind].Count() < pageSize then
+                                        groups[kind].Push(cachedHit.item)
+                                    end if
+                                    totals[kind] = totals[kind] + 1
+                                    if not boundedCapped then
+                                        if boundedTotalStored < 400 then
+                                            boundedMatches[kind].Push(cachedHit)
+                                            boundedTotalStored = boundedTotalStored + 1
+                                        else
+                                            boundedCapped = true
+                                        end if
+                                    end if
+                                end if
+                            end for
+                        else
+                            segValid = true
+                            for cIdx = 0 to segChunks - 1
+                                chunkPath = SearchIndexChunkPath(segRoot, metaCtx.scopeHash, kind, segHash, segGen, cIdx)
+                                chunkObj = invalid
+                                if type(taskCache) = "roAssociativeArray" and type(taskCache.chunkCache) = "roAssociativeArray" and taskCache.chunkCache.DoesExist(chunkPath) then
+                                    chunkObj = taskCache.chunkCache[chunkPath]
+                                else
+                                    chunkObj = SearchIndexReadChunk(chunkPath)
+                                    if chunkObj <> invalid and type(taskCache) = "roAssociativeArray" and type(taskCache.chunkCache) = "roAssociativeArray" then
+                                        if taskCache.chunkCacheOrder = invalid then taskCache.chunkCacheOrder = []
+                                        if taskCache.chunkCacheOrder.Count() >= 50 then
+                                            evictedChunkPath = taskCache.chunkCacheOrder.Shift()
+                                            taskCache.chunkCache.Delete(evictedChunkPath)
+                                        end if
+                                        taskCache.chunkCache[chunkPath] = chunkObj
+                                        taskCache.chunkCacheOrder.Push(chunkPath)
+                                    end if
+                                end if
+                                if chunkObj = invalid then
+                                    segValid = false
+                                    if segCatId <> "" then corruptMaps[kind][segCatId] = true
+                                    print "[SEARCH][CHUNK_MISSING] kind=" + kind + " category=" + segCatId + " chunk=" + cIdx.ToStr()
+                                else
+                                    chunksScanned = chunksScanned + 1
+                                    bases = chunkObj.bases
+                                    for each sRow in chunkObj.rows
+                                        rowNorm = SearchSafeNormRow(SafeToString(sRow[2], ""), SafeToString(sRow[1], ""))
+                                        if SearchMatchesNormalized(rowNorm, normQuery, queryTokens) then
+                                            dedupKey = mediaType + ":" + sRow[0]
+                                            if seenKindIds[dedupKey] <> true then
+                                                if SearchIndexRowAllowed(adultMaps[kind], hidden, kind, sRow) then
+                                                    seenKindIds[dedupKey] = true
+                                                    hydratedItem = invalid
+                                                    if totals[kind] >= kindSkip and groups[kind].Count() < pageSize then
+                                                        hydratedItem = SearchIndexHydrateRow(sRow, kind, bases)
+                                                        groups[kind].Push(hydratedItem)
+                                                    end if
+                                                    totals[kind] = totals[kind] + 1
+                                                    if not boundedCapped then
+                                                        if boundedTotalStored < 400 then
+                                                            if hydratedItem = invalid then hydratedItem = SearchIndexHydrateRow(sRow, kind, bases)
+                                                            boundedMatches[kind].Push({norm: rowNorm, key: dedupKey, segTag: segTag, item: hydratedItem})
+                                                            boundedTotalStored = boundedTotalStored + 1
+                                                        else
+                                                            boundedCapped = true
+                                                        end if
+                                                    end if
+                                                end if
+                                            end if
+                                        end if
+                                    end for
+                                end if
+                                chunkObj = invalid
+                            end for
+                            if segValid and segCatId <> "" then sidxCovered[segCatId] = true
+                        end if
+                    end if
+                end for
+            end if
+        end if
+
+        ' Fallback scan on any navigation manifest (jf_153_*) not yet covered by valid jf_sidx_* segment
+        navContext = {diskAdultMaps: adultMaps, hidden: hidden}
+        for each mEntry in manifests
+            if type(mEntry) = "roAssociativeArray" and mEntry.kind = kind then
+                mCatId = SafeToString(mEntry.categoryId, "")
+                if sidxCovered[mCatId] <> true then
+                    for mPage = 0 to SafeToInt(mEntry.pages, 0) - 1
+                        mRows = DiskReadJson(mEntry.prefix + "_" + mPage.ToStr() + ".json")
+                        if type(mRows) = "roArray" then
+                            chunksScanned = chunksScanned + 1
+                            for each mRow in mRows
+                                mNorm = SearchNormalizeTitle(mRow[1])
+                                if SearchMatchesNormalized(mNorm, normQuery, queryTokens) then
+                                    mKey = mediaType + ":" + mRow[0]
+                                    if seenKindIds[mKey] <> true then
+                                        if DiskRowAllowed(navContext, mRow, kind, false) then
+                                            seenKindIds[mKey] = true
+                                            hydNav = invalid
+                                            if totals[kind] >= kindSkip and groups[kind].Count() < pageSize then
+                                                hydNav = DiskHydrate(mRow, kind)
+                                                groups[kind].Push(hydNav)
+                                            end if
+                                            totals[kind] = totals[kind] + 1
+                                            if not boundedCapped then
+                                                if boundedTotalStored < 400 then
+                                                    if hydNav = invalid then hydNav = DiskHydrate(mRow, kind)
+                                                    boundedMatches[kind].Push({norm: mNorm, key: mKey, segTag: "nav:" + mEntry.prefix, item: hydNav})
+                                                    boundedTotalStored = boundedTotalStored + 1
+                                                else
+                                                    boundedCapped = true
+                                                end if
+                                            end if
+                                        end if
+                                    end if
+                                end if
+                            end for
+                        end if
+                        mRows = invalid
+                    end for
+                end if
+            end if
+        end for
+
+        ' M3U / resident fallback pool when present
+        memPool = memPools[kind]
+        if type(memPool) = "roArray" then
+            for each memItem in memPool
+                if type(memItem) = "roAssociativeArray" then
+                    memId = ResolveStableMediaId(memItem, mediaType)
+                    if memId = "" then memId = SafeToString(memItem.id, "")
+                    memKey = mediaType + ":" + memId
+                    if seenKindIds[memKey] <> true then
+                        memCatId = SafeToString(memItem.categoryId, "0")
+                        memTitle = SafeToString(memItem.title, SafeToString(memItem.name, "")) + " " + SafeToString(memItem.groupTitle, SafeToString(memItem.subtitle, ""))
+                        memNorm = SearchNormalizeTitle(memTitle)
+                        if SearchMatchesNormalized(memNorm, normQuery, queryTokens) and not CategoryIsHidden(hidden, kind, memCatId) and not IsAdultMediaItem(memItem, adultMaps[kind]) then
+                            seenKindIds[memKey] = true
+                            if totals[kind] >= kindSkip and groups[kind].Count() < pageSize then
+                                groups[kind].Push(memItem)
+                            end if
+                            totals[kind] = totals[kind] + 1
+                            if not boundedCapped then
+                                if boundedTotalStored < 400 then
+                                    boundedMatches[kind].Push({norm: memNorm, key: memKey, segTag: "mem", item: memItem})
+                                    boundedTotalStored = boundedTotalStored + 1
+                                else
+                                    boundedCapped = true
+                                end if
+                            end if
+                        end if
+                    end if
+                end if
+            end for
+        end if
+    end for
+
+    corruptSegments = {movies: [], series: []}
+    totalCorruptCount = 0
+    for each kind in ["movies", "series"]
+        for each cCat in corruptMaps[kind]
+            corruptSegments[kind].Push(cCat)
+            totalCorruptCount = totalCorruptCount + 1
+        end for
+    end for
+
+    complete = true
+    pending = ""
+    anyFailed = false
+    for each kind in ["movies", "series"]
+        ready = true
+        failed = false
+        if request.globalSearch = true and normQuery <> "" then
+            ready = false
+            if request.searchIndexComplete <> invalid and request.searchIndexComplete[kind] = true and corruptSegments[kind].Count() = 0 then
+                ready = true
+            else
+                for each mEntry in manifests
+                    if mEntry.kind = kind and mEntry.categoryId = "all" then ready = true
+                end for
+            end if
+            if request.sourceFailures <> invalid then failed = (request.sourceFailures[kind] = true)
+        end if
+        if not ready then
+            states[kind] = "indexing"
+            complete = false
+            if pending = "" and not failed then pending = kind
+        end if
+        if failed and totals[kind] = 0 and not ready then
+            states[kind] = "failed"
+            complete = false
+            anyFailed = true
+        end if
+    end for
+
+    ' Save bounded cache entries if <= 400 rows (strictly bounded RAM < 96 KB)
+    if type(taskCache) = "roAssociativeArray" and normQuery <> "" and sidxSig <> "" then
+        if not boundedCapped and totalCorruptCount = 0 then
+            taskCache.prefixCache = {
+                normQuery: normQuery,
+                sig: sidxSig,
+                capped: false,
+                corruptCount: 0,
+                segGens: segGensNow,
+                matches: boundedMatches,
+                totals: totals,
+                liveHints: liveGroupHints
+            }
+            if complete then
+                if taskCache.queryLru.Count() >= 8 then taskCache.queryLru.Shift()
+                taskCache.queryLru.Push({
+                    normQuery: normQuery,
+                    sig: sidxSig,
+                    complete: true,
+                    matches: boundedMatches,
+                    totals: totals,
+                    liveHints: liveGroupHints
+                })
+            end if
+        else
+            taskCache.prefixCache = {
+                normQuery: normQuery,
+                sig: sidxSig,
+                capped: true,
+                corruptCount: totalCorruptCount,
+                segGens: segGensNow,
+                matches: {live: [], movies: [], series: []},
+                totals: totals,
+                liveHints: liveGroupHints
+            }
+        end if
+    end if
+
+    items = []
+    grandTotal = totals.live + totals.movies + totals.series
+    selectedTotal = grandTotal
+    if filter = "live" then
+        items = groups.live
+        selectedTotal = totals.live
+    else if filter = "movie" then
+        items = groups.movies
+        selectedTotal = totals.movies
+    else if filter = "series" then
+        items = groups.series
+        selectedTotal = totals.series
+    else
+        for each kind in ["live", "movies", "series"]
+            for each grpItem in groups[kind]
+                items.Push(grpItem)
+            end for
+        end for
+    end if
+
+    respFavs = {}
+    for each outItem in items
+        itKey = NormalizeMediaTypeKey(SafeToString(outItem.itemType, "live")) + ":" + SafeToString(outItem.id, "")
+        respFavs[itKey] = (favoriteMap[itKey] = true)
+    end for
+
+    scanElapsed = clockScan.TotalMilliseconds()
+    scanSource = "disk_scan"
+    if canIncrementalSeg then scanSource = "incremental_seg"
+    if canIncrementalSeg then
+        print "[SEARCH][CACHE_HIT] type=incremental_seg chunks=" + chunksScanned.ToStr() + " elapsedMs=" + scanElapsed.ToStr()
+    end if
+    print "[SEARCH][LOCAL_SCAN_MS] elapsedMs=" + scanElapsed.ToStr() + " chunks=" + chunksScanned.ToStr() + " source=" + scanSource
+    print "[SEARCH][LOCAL_SCAN_END] live=" + totals.live.ToStr() + " movies=" + totals.movies.ToStr() + " series=" + totals.series.ToStr() + " chunks=" + chunksScanned.ToStr()
+    if complete then print "[JESSFLIX_LOG][SEARCH_ALL_SOURCES_COMPLETE]"
+
+    response = {
+        items: items,
+        groups: groups,
+        sourceTotals: totals,
+        sourceStates: states,
+        sourceResults: {},
+        searchCursors: {},
+        corruptSegments: corruptSegments,
+        liveGroupHints: liveGroupHints,
+        hasContinuation: false,
+        partial: false,
+        allSourcesComplete: complete,
+        indexPending: pending,
+        totalCount: selectedTotal,
+        grandTotal: grandTotal,
+        page: reqPage,
+        favoriteIds: respFavs,
+        residentCount: items.Count(),
+        pendingNetwork: (pending <> ""),
+        searchProgressText: SafeToString(request.searchProgressText, ""),
+        searchFailed: anyFailed,
+        queryGeneration: SafeToInt(request.queryGeneration, 0)
+    }
     return response
 end function

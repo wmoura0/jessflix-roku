@@ -59,7 +59,7 @@
 
             <!-- Coluna Esquerda: Status do Sistema e SceneGraph -->
             <Group translation="[60, 115]">
-                <Label width="600" height="30" font="font:SmallestBoldSystemFont" color="0xEB040BFF" text="1. ESTADO DO SISTEMA LOCAL E INTERFACE" />
+                <Label width="600" height="30" font="font:SmallBoldSystemFont" color="0xEB040BFF" text="1. ESTADO DO SISTEMA LOCAL E INTERFACE" />
 
                 <Label translation="[0, 45]" width="260" height="30" font="font:SmallSystemFont" color="0x9E9EA8FF" text="• Leitura Flash/Registry:" />
                 <Label id="lblRegistry" translation="[270, 45]" width="330" height="30" font="font:SmallBoldSystemFont" color="0xFFB300FF" text="PENDENTE" />
@@ -79,7 +79,7 @@
 
             <!-- Coluna Direita: Status de Rede, Servidor e Catálogo -->
             <Group translation="[720, 115]">
-                <Label width="600" height="30" font="font:SmallestBoldSystemFont" color="0xEB040BFF" text="2. ESTADO DA REDE E SERVIDOR XTREAM" />
+                <Label width="600" height="30" font="font:SmallBoldSystemFont" color="0xEB040BFF" text="2. ESTADO DA REDE E SERVIDOR XTREAM" />
 
                 <Label translation="[0, 45]" width="260" height="30" font="font:SmallSystemFont" color="0x9E9EA8FF" text="• Conexão ao Servidor:" />
                 <Label id="lblServer" translation="[270, 45]" width="330" height="30" font="font:SmallBoldSystemFont" color="0x9E9EA8FF" text="AGUARDANDO" />
@@ -101,7 +101,7 @@
             <Group translation="[60, 395]">
                 <Rectangle width="1280" height="120" color="0x152336FF" />
                 <Rectangle width="6" height="120" color="0xEB040BFF" />
-                <Label translation="[25, 18]" width="1230" height="25" font="font:SmallestBoldSystemFont" color="0x9E9EA8FF" text="ÚLTIMO EVENTO REGISTRADO PELO APLICATIVO:" />
+                <Label translation="[25, 18]" width="1230" height="30" font="font:SmallBoldSystemFont" color="0x9E9EA8FF" text="ÚLTIMO EVENTO REGISTRADO PELO APLICATIVO:" />
                 <Label id="lblLastEvent" translation="[25, 52]" width="1230" height="50" wrap="true" font="font:SmallBoldSystemFont" color="0xFFFFFFFF" text="Inicializando aplicação JessFlix Roku TV..." />
             </Group>
 
@@ -121,14 +121,14 @@
                 <Group id="btnHomeOffline">
                     <Rectangle id="borderBtn0" width="410" height="74" color="0xEB040BFF" />
                     <Rectangle id="bgBtn0" translation="[3, 3]" width="404" height="68" color="0x121214FF" />
-                    <Label id="lblBtn0" width="410" height="74" horizAlign="center" vertAlign="center" font="font:SmallBoldSystemFont" color="0xFFFFFFFF" text="▶ ABRIR HOME (MODO OFFLINE)" />
+                    <Label id="lblBtn0" width="410" height="74" horizAlign="center" vertAlign="center" font="font:SmallBoldSystemFont" color="0xFFFFFFFF" text="ABRIR HOME (MODO OFFLINE)" />
                 </Group>
 
                 <!-- Botão 1: Abrir Configurações -->
                 <Group id="btnSettings" translation="[440, 0]">
                     <Rectangle id="borderBtn1" width="380" height="74" color="0x121214FF" />
                     <Rectangle id="bgBtn1" translation="[2, 2]" width="376" height="70" color="0x111E2EFF" />
-                    <Label id="lblBtn1" width="380" height="74" horizAlign="center" vertAlign="center" font="font:SmallBoldSystemFont" color="0x9E9EA8FF" text="⚙ ABRIR CONFIGURAÇÕES" />
+                    <Label id="lblBtn1" width="380" height="74" horizAlign="center" vertAlign="center" font="font:SmallBoldSystemFont" color="0x9E9EA8FF" text="ABRIR CONFIGURAÇÕES" />
                 </Group>
 
                 <!-- Botão 2: Fechar Diagnóstico (Se Home estiver pronta) -->
@@ -145,7 +145,7 @@
                 width="1280"
                 height="30"
                 horizAlign="center"
-                font="font:SmallestSystemFont"
+                font="font:SmallSystemFont"
                 color="0x777780FF"
                 text="Use [Esquerda/Direita] no controle remoto para selecionar e [OK] para executar." />
         </Group>

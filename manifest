@@ -1,8 +1,8 @@
 # Identidade e Metadados do Canal Roku
 title=JessFlix
 subtitle=Sua TV & Streaming
-major_version=1
-minor_version=7
+major_version=2
+minor_version=0
 build_version=2
 
 # Ícones oficiais do Canal Roku (Proporção 4:3 FHD/HD e SD)
@@ -13,8 +13,8 @@ mm_icon_focus_sd=pkg:/images/channel_poster_sd.png
 # Telas de Abertura (Splash Screen Nativa Roku)
 splash_screen_fhd=pkg:/images/splash_fhd.png
 splash_screen_hd=pkg:/images/splash_hd.png
-splash_color=#070F18
-splash_min_time=1200
+splash_color=#050507
+splash_min_time=600
 
 # Resolução Base da Interface SceneGraph (1080p Full HD com escalonamento automático para 720p HD)
 ui_resolutions=fhd

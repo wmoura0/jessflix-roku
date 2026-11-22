@@ -53,8 +53,8 @@
                 id="lanHintLabel"
                 translation="[74, 36]"
                 width="1700"
-                height="24"
-                font="font:SmallestSystemFont"
+                height="30"
+                font="font:SmallSystemFont"
                 color="0x9E9EA8FF"
                 text="Configure URL M3U ou conta Xtream. A fonte anterior é preservada caso uma nova URL falhe na validação." />
         </Group>
@@ -70,7 +70,7 @@
                 height="50"
                 wrap="true"
                 vertAlign="center"
-                font="font:SmallestBoldSystemFont"
+                font="font:SmallBoldSystemFont"
                 color="0xEB040BFF"
                 text="Informe sua URL M3U à esquerda ou Servidor/Usuário/Senha à direita (mesma fonte do Fire TV)." />
         </Group>
@@ -91,23 +91,23 @@
             <Label
                 translation="[36, 62]"
                 width="800"
-                height="44"
+                height="52"
                 wrap="true"
-                font="font:SmallestSystemFont"
+                font="font:SmallSystemFont"
                 color="0x9E9EA8FF"
                 text="Carrega automaticamente TV ao vivo, Filmes, Séries (Temporadas/Episódios) e logotipos." />
 
             <!-- Item 0: Nome da Lista -->
             <Label
-                translation="[36, 120]"
+                translation="[36, 118]"
                 width="800"
-                height="24"
-                font="font:SmallestBoldSystemFont"
+                height="30"
+                font="font:SmallBoldSystemFont"
                 color="0x9E9EA8FF"
                 text="1. NOME DA LISTA (Pressione OK para editar)" />
             <FocusableCard
                 id="fieldM3uName"
-                translation="[36, 148]"
+                translation="[36, 150]"
                 cardWidth="800"
                 cardHeight="92"
                 titleText="Minha Lista M3U"
@@ -116,10 +116,10 @@
 
             <!-- Item 1: URL da Lista M3U -->
             <Label
-                translation="[36, 258]"
+                translation="[36, 254]"
                 width="800"
-                height="24"
-                font="font:SmallestBoldSystemFont"
+                height="30"
+                font="font:SmallBoldSystemFont"
                 color="0xEB040BFF"
                 text="2. URL DA LISTA M3U / M3U8 (Pressione OK para digitar)" />
             <FocusableCard
@@ -138,7 +138,7 @@
                 translation="[36, 418]"
                 cardWidth="800"
                 cardHeight="108"
-                titleText="▶ Validar e Carregar Lista M3U"
+                titleText="Validar e Carregar Lista M3U"
                 subtitleText="Valida a lista antes de substituir a configuração salva"
                 badgeText="ATIVAR"
                 accentColor="0xEB040BFF" />
@@ -184,23 +184,23 @@
             <Label
                 translation="[36, 62]"
                 width="800"
-                height="44"
+                height="52"
                 wrap="true"
-                font="font:SmallestSystemFont"
+                font="font:SmallSystemFont"
                 color="0x9E9EA8FF"
                 text="Informe Servidor/DNS, Usuário e Senha para conectar via API Xtream ou gerar a lista M3U (get.php)." />
 
             <!-- Item 5: Servidor -->
             <Label
-                translation="[36, 120]"
+                translation="[36, 118]"
                 width="800"
-                height="24"
-                font="font:SmallestBoldSystemFont"
+                height="30"
+                font="font:SmallBoldSystemFont"
                 color="0x9E9EA8FF"
                 text="1. SERVIDOR / DNS (ex: http://servidor.dominio)" />
             <FocusableCard
                 id="fieldServer"
-                translation="[36, 148]"
+                translation="[36, 150]"
                 cardWidth="800"
                 cardHeight="86"
                 titleText="(Pressione OK para informar o servidor)"
@@ -209,10 +209,10 @@
 
             <!-- Item 6: Usuário -->
             <Label
-                translation="[36, 248]"
+                translation="[36, 244]"
                 width="800"
-                height="24"
-                font="font:SmallestBoldSystemFont"
+                height="30"
+                font="font:SmallBoldSystemFont"
                 color="0x9E9EA8FF"
                 text="2. USUÁRIO" />
             <FocusableCard
@@ -226,10 +226,10 @@
 
             <!-- Item 7: Senha -->
             <Label
-                translation="[36, 376]"
+                translation="[36, 372]"
                 width="800"
-                height="24"
-                font="font:SmallestBoldSystemFont"
+                height="30"
+                font="font:SmallBoldSystemFont"
                 color="0x9E9EA8FF"
                 text="3. SENHA (Oculta e protegida)" />
             <FocusableCard
@@ -257,7 +257,7 @@
                 translation="[36, 602]"
                 cardWidth="800"
                 cardHeight="96"
-                titleText="▶ Conectar via API Xtream (Padrão Fire TV)"
+                titleText="Conectar via API Xtream (Padrão Fire TV)"
                 subtitleText="Autentica em player_api.php e sincroniza Canais, Filmes e Séries"
                 badgeText="XTREAM"
                 accentColor="0xEB040BFF" />
@@ -268,7 +268,7 @@
                 translation="[36, 714]"
                 cardWidth="800"
                 cardHeight="96"
-                titleText="▶ Carregar como Lista M3U Completa (get.php)"
+                titleText="Carregar como Lista M3U Completa (get.php)"
                 subtitleText="Monta a URL M3U oficial do servidor e baixa a lista completa"
                 badgeText="M3U GET"
                 accentColor="0xEB040BFF" />
@@ -296,8 +296,8 @@
                 <Label
                     translation="[48, 72]"
                     width="1344"
-                    height="28"
-                    font="font:SmallestSystemFont"
+                    height="34"
+                    font="font:SmallSystemFont"
                     color="0x9E9EA8FF"
                     text="Digite no teclado Roku. Desça com [Baixo] até 'Confirmar' (ou pressione [Play/Pause]). [Voltar] cancela sem apagar." />
 

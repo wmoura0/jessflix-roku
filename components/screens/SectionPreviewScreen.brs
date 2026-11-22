@@ -300,7 +300,7 @@ sub onSectionDataChanged()
             id: "action_retry_load",
             itemType: "action_retry",
             contentType: "action_retry",
-            title: "↻ Tentar Carregar Lista Novamente",
+            title: "Tentar Carregar Lista Novamente",
             subtitle: SanitizeErrorMessage(m.catalogError),
             badge: "REPETIR"
         })
@@ -308,7 +308,7 @@ sub onSectionDataChanged()
             id: "m3u_add",
             itemType: "action_add_m3u",
             contentType: "action_add_m3u",
-            title: "⚙ Revisar Fonte da Lista em Configurações",
+            title: "Revisar Fonte da Lista em Configurações",
             subtitle: "Abrir gerenciador de URL M3U ou servidor Xtream",
             badge: "FONTE"
         })
@@ -370,7 +370,7 @@ sub onCategoryContentChanged()
                 itemType: "action_retry",
                 contentType: "action_retry",
                 categoryId: catId,
-                title: "↻ Tentar Carregar Novamente",
+                title: "Tentar Carregar Novamente",
                 subtitle: SanitizeErrorMessage(content.errorMessage),
                 badge: "REPETIR"
             }
@@ -495,7 +495,7 @@ sub renderGrid()
                 if it.progressRatio<>invalid then pSlot.progressRatio=it.progressRatio
                 pSlot.badgeText = baseBadge
                 if isFav then
-                    pSlot.ratingText = "★"
+                    pSlot.ratingText = "FAV"
                 else
                     pSlot.ratingText = SafeToString(it.rating, "")
                 end if
@@ -513,7 +513,7 @@ sub renderGrid()
                     cSlot.itemNumber=number
                 end if
                 if isFav then
-                    cSlot.badgeText = "★ " + baseBadge
+                    cSlot.badgeText = "FAV - " + baseBadge
                     cSlot.accentColor = "0x00E676FF"
                 else
                     cSlot.badgeText = baseBadge
@@ -704,6 +704,10 @@ function onKeyEvent(key as string, press as boolean) as boolean
         return true
     end if
 
+    if key = "options" and m.focusZone <> "grid" then
+        return true ' Consome a tecla options fora do grid para que não vaze ao MainScene
+    end if
+
     if m.focusZone = "top" then
         if key = "left" then
             m.topPillIndex = 0
@@ -851,12 +855,6 @@ function onKeyEvent(key as string, press as boolean) as boolean
                 updateVisualFocus()
             end if
             return true
-        else if key = "OK" or key = "play" then
-            idx = (m.gridRow * m.gridColsCount) + m.gridCol
-            if idx < visCount then
-                m.top.selectedItem = m.visibleItems[idx]
-            end if
-            return true
         else if key = "options" then
             idx = (m.gridRow * m.gridColsCount) + m.gridCol
             if idx < visCount then
@@ -864,7 +862,19 @@ function onKeyEvent(key as string, press as boolean) as boolean
                 rawT = SafeToString(selected.itemType, "")
                 if rawT <> "action_add_m3u" and rawT <> "action_retry" and rawT <> "action_select_m3u" then
                     m.top.favoriteAction = selected
+                    ' Feedback visual imediato no card focado
+                    favKey = NormalizeMediaTypeKey(rawT) + ":" + SafeToString(selected.id, "")
+                    wasFav = (m.pageFavoriteIds[favKey] = true)
+                    m.pageFavoriteIds[favKey] = not wasFav
+                    renderGrid()
+                    updateVisualFocus()
                 end if
+            end if
+            return true
+        else if key = "OK" or key = "play" then
+            idx = (m.gridRow * m.gridColsCount) + m.gridCol
+            if idx < visCount then
+                m.top.selectedItem = m.visibleItems[idx]
             end if
             return true
         end if
@@ -1032,7 +1042,7 @@ sub applyPagedSectionData(data as object)
             end if
         end for
     end if
-    m.catOffset = Int(m.catIndex / 8) * 8
+    m.catOffset = Int(m.catIndex / SectionCategoryCapacity()) * SectionCategoryCapacity()
     m.totalItems = data.totalCount
     syncGridModeDimensions()
     renderSidebar()
@@ -1086,9 +1096,13 @@ sub onPageResponse()
     if m.filteredItems.Count() > 0 and m.focusZone = "sidebar" and m.currentSectionKey<>"favorites" and m.preserveFilterFocus<>true and m.top.sidebarFocused<>true then m.focusZone = "grid"
     m.preserveFilterFocus=false
     m.itemsHeaderLabel.text = SafeToString(m.activeFilterCatObj.name, "Itens") + " (" + m.totalItems.ToStr() + ")"
+    clockNode = PerfStart()
+    print "[CATEGORY][NODE_BUILD_BEGIN] kind=" + m.currentSectionKey + " category=" + currentCategory + " count=" + m.filteredItems.Count().ToStr()
     m.applyingPage = true
     renderGrid()
     m.applyingPage = false
+    elapsedNode = clockNode.TotalMilliseconds()
+    print "[CATEGORY][NODE_BUILD_END] kind=" + m.currentSectionKey + " category=" + currentCategory + " elapsedMs=" + elapsedNode.ToStr()
     if data.requiresSelection = true then
         m.itemsHeaderLabel.text = "Selecione uma categoria à esquerda."
         m.detailTitleLabel.text = "Escolha uma categoria"
@@ -1102,6 +1116,9 @@ sub onPageResponse()
         CategoryTrace("CATEGORY_EMPTY_CONFIRMED", m.currentSectionKey, currentCategory, 0, m.pageRequestId)
     end if
     CategoryTrace("CATEGORY_PAGE_PUBLISHED", m.currentSectionKey, currentCategory, m.visibleItems.Count(), m.pageRequestId)
+    totalCategoryMs = 0
+    if m.categorySelectClock <> invalid then totalCategoryMs = m.categorySelectClock.TotalMilliseconds()
+    print "[CATEGORY][PUBLISH] kind=" + m.currentSectionKey + " category=" + currentCategory + " totalElapsedMs=" + totalCategoryMs.ToStr() + " count=" + m.visibleItems.Count().ToStr()
     if m.visibleItems.Count()>0 then CategoryTrace("CATEGORY_VISIBLE",m.currentSectionKey,currentCategory,m.visibleItems.Count(),m.pageRequestId)
     if m.currentSectionKey = "live" then CategoryTrace("LIVE_PAGE_PUBLISHED", m.currentSectionKey, currentCategory, m.visibleItems.Count(), m.pageRequestId)
     if m.visibleItems.Count()>0 and m.firstVisibleClock<>invalid then
@@ -1139,6 +1156,8 @@ function activateSectionCategory(selection as object) as boolean
     key=selection.section+":"+selection.categoryId+":"+SafeToInt(selection.selectionId,0).ToStr()
     if m.lastActivation=key then return false
     m.lastActivation=key
+    m.categorySelectClock = PerfStart()
+    print "[CATEGORY][SELECT] kind=" + selection.section + " category=" + SafeToString(selection.categoryId, "all") + " reqId=" + SafeToInt(selection.selectionId, 0).ToStr()
     m.categoryContext=SafeToInt(m.categoryContext,0)+1
     m.categoryExplicit=true:m.activeFilterCatObj=target
     m.itemPage=0:m.gridRow=0:m.gridCol=0
@@ -1162,4 +1181,14 @@ sub requestActiveCategoryFirstPage()
     m.itemPage=0
     requestCurrentPage()
     CategoryTrace("CATEGORY_PAGE_REQUESTED",m.currentSectionKey,SafeToString(m.activeFilterCatObj.id,"all"),-1,m.pageRequestId)
+end sub
+
+sub updateFavoriteState(itemObj as object, isAdded as boolean)
+    if itemObj = invalid then return
+    normType = NormalizeMediaTypeKey(SafeToString(itemObj.itemType, SafeToString(itemObj.contentType, "live")))
+    favKey = normType + ":" + SafeToString(itemObj.id, "")
+    if m.pageFavoriteIds = invalid then m.pageFavoriteIds = {}
+    m.pageFavoriteIds[favKey] = isAdded
+    renderGrid()
+    updateVisualFocus()
 end sub

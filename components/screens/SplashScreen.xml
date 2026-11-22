@@ -25,7 +25,7 @@
             translation="[660, 220]"
             width="600"
             height="600"
-            color="0x0D1B2CFF"
+            color="0x220508FF"
             opacity="0.0" />
 
         <!-- Grupo Central de Identidade Visual -->
@@ -66,7 +66,7 @@
                 width="600"
                 height="32"
                 horizAlign="center"
-                font="font:SmallestBoldSystemFont"
+                font="font:SmallBoldSystemFont"
                 color="0x9E9EA8FF"
                 text="SUA TV &amp; STREAMING" />
 
@@ -108,6 +108,6 @@
         </Animation>
 
         <!-- Timer de conclusão da Splash (1.7s) -->
-        <Timer id="finishTimer" repeat="false" duration="1.7" />
+        <Timer id="finishTimer" repeat="false" duration="0.8" />
     </children>
 </component>

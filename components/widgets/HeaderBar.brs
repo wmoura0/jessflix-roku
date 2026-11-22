@@ -75,11 +75,11 @@ sub onSyncStatusChanged()
         end if
     else if statusTxt <> "" then
         m.syncDot.color = "0x00E676FF"
-        m.brandTagline.color = "0x9E9EA8FF"
+        m.brandTagline.color = "0xCFCFD9FF"
         m.brandTagline.text = statusTxt
     else
         m.syncDot.color = "0x777780FF"
-        m.brandTagline.color = "0x9E9EA8FF"
+        m.brandTagline.color = "0xCFCFD9FF"
         m.brandTagline.text = "Sua TV & Streaming"
     end if
 end sub
@@ -95,15 +95,16 @@ sub onFocusIndexChanged()
             if i = 0 then
                 m.navLabels[i].color = "0xFFFFFFFF"
             else
-                m.navLabels[i].color = "0x9E9EA8FF"
+                m.navLabels[i].color = "0xCFCFD9FF"
             end if
         end if
     end for
 end sub
 
 sub onHeaderVisibilityChanged()
-    m.clockTimer.control="stop"
-    if m.top.visible then m.clockTimer.control="start"
-    if type(m.clockTimeLabel.font)="roSGNode" then m.clockTimeLabel.font.size=28
-    if type(m.clockDateLabel.font)="roSGNode" then m.clockDateLabel.font.size=16
+    m.clockTimer.control = "stop"
+    if m.top.visible then m.clockTimer.control = "start"
+    typo = GetTypography()
+    UiFont(m.clockTimeLabel, typo.section, true)
+    UiFont(m.clockDateLabel, typo.small, false)
 end sub

@@ -303,7 +303,7 @@ function ParseXtreamVodStream(json as object) as object
 
     subText = "Filme VOD (" + UCase(ext) + ")"
     if rating <> "" and rating <> "0" then
-        subText = "★ " + rating + " • " + subText
+        subText = "Nota " + rating + " • " + subText
     end if
 
     return {
@@ -338,7 +338,7 @@ function ParseXtreamSeriesItem(json as object) as object
 
     subText = "Série sob demanda"
     if genre <> "" then subText = genre
-    if rating <> "" and rating <> "0" then subText = "★ " + rating + " • " + subText
+    if rating <> "" and rating <> "0" then subText = "Nota " + rating + " • " + subText
 
     return {
         id: seriesId.ToStr(),
@@ -539,20 +539,28 @@ function ParseXtreamSeriesEpisode(epJson as object, fallbackSeason as integer, f
         info = epJson.info
     end if
 
-    epId = SafeToInt(epJson.id, SafeToInt(epJson.episode_id, SafeToInt(epJson.stream_id, SafeToInt(info.id, 0))))
+    rawEpId = SafeToString(epJson.id, SafeToString(epJson.episode_id, SafeToString(epJson.stream_id, SafeToString(info.id, ""))))
+    epId = SafeToInt(rawEpId, 0)
+    idStr = rawEpId
+    if epId > 0 then idStr = epId.ToStr()
+    if idStr = "" then idStr = "0"
+
     epNum = SafeToInt(epJson.episode_num, SafeToInt(info.episode_num, fallbackEpNum))
     seasonNum = SafeToInt(epJson.season, SafeToInt(info.season, fallbackSeason))
     rawTitle = SafeToString(epJson.title, SafeToString(info.title, "Episódio " + epNum.ToStr()))
     ext = LCase(SafeToString(epJson.container_extension, ""))
     if ext = "" then ext = LCase(SafeToString(info.container_extension, ""))
+    if Left(ext, 1) = "." then ext = Mid(ext, 2)
+    if ext = "" then ext = "mp4"
     plot = SafeToString(info.plot, SafeToString(epJson.plot, ""))
     duration = SafeToString(info.duration, "")
     durationSecs = SafeToInt(info.duration_secs, 0)
     directSrc = SafeToString(epJson.direct_source, "")
     if directSrc = "" then directSrc = SafeToString(info.direct_source, "")
+    if directSrc = "" and epJson.url <> invalid then directSrc = SafeToString(epJson.url, "")
 
     return {
-        id: epId.ToStr(),
+        id: idStr,
         streamId: epId,
         episodeNum: epNum,
         seasonNumber: seasonNum,
@@ -713,10 +721,11 @@ end function
 
 function PlaybackContainerFormat(container as string) as string
     ext = LCase(container.Trim())
+    if Left(ext, 1) = "." then ext = Mid(ext, 2)
     if ext = "ts" then return "ts"
     if ext = "m3u8" or ext = "hls" then return "hls"
     if ext = "mkv" then return "mkv"
-    if ext = "mp4" or ext = "m4v" or ext = "mov" then return "mp4"
+    if ext = "mp4" or ext = "m4v" or ext = "mov" or ext = "avi" then return "mp4"
     return ""
 end function
 
@@ -738,21 +747,52 @@ end function
 function BuildExactXtreamCandidates(kind as string, serverUrl as string, username as string, password as string, streamId as integer, container as string, directSource as string) as object
     result = []
     ext = LCase(container.Trim())
-    if ext = "" then ext = PlaybackUrlContainer(directSource)
+    if Left(ext, 1) = "." then ext = Mid(ext, 2)
+    if ext = "" and directSource <> "" then ext = PlaybackUrlContainer(directSource)
+    if ext = "" then ext = "mp4"
     fmt = PlaybackContainerFormat(ext)
-    if fmt = "" then return result
+    if fmt = "" then
+        fmt = "mp4"
+        ext = "mp4"
+    end if
     if Left(LCase(directSource), 7) = "http://" or Left(LCase(directSource), 8) = "https://" then
         directFormat = PlaybackContainerFormat(PlaybackUrlContainer(directSource))
         if directFormat = "" then directFormat = fmt
         result.Push({url: directSource.Trim(), streamFormat: directFormat, isLive: false})
     end if
     if streamId > 0 and NormalizeServerUrl(serverUrl) <> "" and username <> "" and password <> "" then
-        if not CreateObject("roRegex", "^[a-z0-9]+$", "").IsMatch(ext) then return result
-        url = NormalizeServerUrl(serverUrl) + "/" + kind + "/" + PercentEncodeComponent(username) + "/" + PercentEncodeComponent(password) + "/" + streamId.ToStr() + "." + ext
-        if result.Count() = 0 then
+        if not CreateObject("roRegex", "^[a-z0-9]+$", "").IsMatch(ext) then ext = "mp4"
+        baseUrl = NormalizeServerUrl(serverUrl) + "/" + kind + "/" + PercentEncodeComponent(username) + "/" + PercentEncodeComponent(password) + "/" + streamId.ToStr()
+        url = baseUrl + "." + ext
+        primaryExists = false
+        for each cand in result
+            if cand.url = url then
+                primaryExists = true
+                exit for
+            end if
+        end for
+        if not primaryExists then
             result.Push({url: url, streamFormat: fmt, isLive: false})
-        else if result[0].url <> url then
-            result.Push({url: url, streamFormat: fmt, isLive: false})
+        end if
+
+        altExt = ""
+        if ext = "mp4" then
+            altExt = "mkv"
+        else if ext = "mkv" then
+            altExt = "mp4"
+        end if
+        if altExt <> "" then
+            altUrl = baseUrl + "." + altExt
+            altExists = false
+            for each cand in result
+                if cand.url = altUrl then
+                    altExists = true
+                    exit for
+                end if
+            end for
+            if not altExists then
+                result.Push({url: altUrl, streamFormat: altExt, isLive: false})
+            end if
         end if
     end if
     return result
@@ -786,15 +826,90 @@ function CanResumePlayback(positionSecs as integer, durationSecs as integer) as 
     return true
 end function
 
+' Validação unificada para itens de Continuar assistindo (suporta retomada >= 10s e próximo episódio promovido em pos 0)
+function IsValidContinueWatchingEntry(entry as dynamic) as boolean
+    if entry = invalid or type(entry) <> "roAssociativeArray" then return false
+    posSecs = SafeToInt(entry.positionSecs, 0)
+    durSecs = SafeToInt(entry.durationSecs, 0)
+    if CanResumePlayback(posSecs, durSecs) then return true
+    normType = NormalizeMediaTypeKey(SafeToString(entry.itemType, SafeToString(entry.contentType, "movie")))
+    if normType = "series" then
+        nextEpId = SafeToString(entry.resumeEpisodeId, SafeToString(entry.episodeId, ""))
+        lastDone = SafeToString(entry.lastCompletedEpisodeId, "")
+        if nextEpId <> "" and posSecs = 0 and (lastDone <> "" or entry.isNextEpisodeReady = true or Instr(1, SafeToString(entry.subtitle, ""), "Próximo episódio") > 0) then
+            return true
+        end if
+    end if
+    return false
+end function
+
+' Constrói chave canônica composta por tipo de mídia e ID estável da entidade (seriesId para séries, id/streamId para filmes)
+function BuildCanonicalProgressKey(item as dynamic) as string
+    if item = invalid or type(item) <> "roAssociativeArray" then return ""
+    normType = NormalizeMediaTypeKey(SafeToString(item.itemType, SafeToString(item.contentType, "movie")))
+    if normType = "live" then return ""
+    if normType = "series" then
+        sId = SafeToString(item.seriesId, SafeToString(item.series_id, ""))
+        if sId = "" and item.parentItem <> invalid then
+            sId = SafeToString(item.parentItem.seriesId, SafeToString(item.parentItem.id, ""))
+        end if
+        if sId = "" then sId = SafeToString(item.id, "")
+        if sId = "" then return ""
+        return "series:" + sId
+    end if
+    mId = ResolveStableMediaId(item, normType)
+    if mId = "" then mId = SafeToString(item.id, "")
+    if mId = "" then return ""
+    return normType + ":" + mId
+end function
+
+' Verifica em memória se um item está na lista de favoritos (comparando tipo normalizado + id estável)
+' Identificador único e estável para qualquer mídia (Live, VOD ou Série)
+function ResolveStableMediaId(item as dynamic, mediaType = "" as string) as string
+    if item = invalid then return ""
+    if type(item) = "roString" or type(item) = "String" then return item
+    if type(item) <> "roAssociativeArray" then return ""
+
+    normType = mediaType
+    if normType = "" then
+        normType = SafeToString(item.itemType, SafeToString(item.contentType, ""))
+    end if
+    normType = NormalizeMediaTypeKey(normType)
+
+    ' 1. Se for série, prioriza seriesId ou series_id
+    if normType = "series" then
+        sId = SafeToString(item.seriesId, SafeToString(item.series_id, ""))
+        if sId <> "" and sId <> "0" then return sId
+    end if
+
+    ' 2. Se for filme ou canal ao vivo, prioriza streamId ou stream_id
+    if normType = "movie" or normType = "live" then
+        strId = SafeToString(item.streamId, SafeToString(item.stream_id, ""))
+        if strId <> "" and strId <> "0" then return strId
+    end if
+
+    ' 3. Id direto do item se for não-vazio e diferente de 0
+    rawId = SafeToString(item.id, "")
+    if rawId <> "" and rawId <> "0" then return rawId
+
+    ' 4. Fallback numérico
+    if item.streamId <> invalid and SafeToInt(item.streamId, 0) > 0 then return item.streamId.ToStr()
+    if item.seriesId <> invalid and SafeToInt(item.seriesId, 0) > 0 then return item.seriesId.ToStr()
+
+    return rawId
+end function
+
 ' Verifica em memória se um item está na lista de favoritos (comparando tipo normalizado + id estável)
 function IsItemInFavoritesList(favList as dynamic, itemType as string, itemId as string) as boolean
     if favList = invalid or type(favList) <> "roArray" then return false
-    if itemId = "" then return false
+    stableTargetId = itemId
+    if stableTargetId = "" then return false
     normTargetType = NormalizeMediaTypeKey(itemType)
     for each f in favList
         if type(f) = "roAssociativeArray" then
             fType = NormalizeMediaTypeKey(SafeToString(f.itemType, SafeToString(f.contentType, "live")))
-            if fType = normTargetType and SafeToString(f.id, "") = itemId then
+            fId = ResolveStableMediaId(f, fType)
+            if fType = normTargetType and fId = stableTargetId then
                 return true
             end if
         end if
@@ -805,20 +920,34 @@ end function
 ' Recupera em memória a posição salva (em segundos) para um filme ou episódio
 function GetPositionFromProgressList(progressList as dynamic, itemType as string, streamId as string) as integer
     if progressList = invalid or type(progressList) <> "roArray" then return 0
+    stableTargetId = streamId
+    if stableTargetId = "" then return 0
     normTargetType = NormalizeMediaTypeKey(itemType)
     for each item in progressList
         if type(item) = "roAssociativeArray" then
             itType = NormalizeMediaTypeKey(SafeToString(item.itemType, SafeToString(item.contentType, "movie")))
-            if itType = normTargetType and SafeToString(item.id, "") = streamId then
-                return SafeToInt(item.positionSecs, 0)
+            if itType = normTargetType then
+                isMatch = false
+                if normTargetType = "series" then
+                    sId = SafeToString(item.seriesId, SafeToString(item.id, ""))
+                    epId = SafeToString(item.episodeId, SafeToString(item.resumeEpisodeId, ""))
+                    if sId = stableTargetId or epId = stableTargetId or SafeToString(item.id, "") = stableTargetId then
+                        isMatch = true
+                    end if
+                else
+                    itId = ResolveStableMediaId(item, itType)
+                    if itId = stableTargetId or SafeToString(item.id, "") = stableTargetId then
+                        isMatch = true
+                    end if
+                end if
+                if isMatch then
+                    return SafeToInt(item.positionSecs, 0)
+                end if
             end if
         end if
     end for
     return 0
 end function
-
-' Alterna um favorito em uma lista em memória e retorna { isAdded, favorites }
-' Preserva todos os metadados reais de reprodução M3U/Xtream (streamUrl, streamFormat, groupTitle, iconUrl, etc.)
 function ToggleItemInFavoritesList(scopeKey as string, currentFavs as dynamic, itemObj as object) as object
     favs = []
     if currentFavs <> invalid and type(currentFavs) = "roArray" then
@@ -828,10 +957,10 @@ function ToggleItemInFavoritesList(scopeKey as string, currentFavs as dynamic, i
         return { isAdded: false, favorites: favs }
     end if
 
-    itemId = SafeToString(itemObj.id, "")
     rawType = SafeToString(itemObj.itemType, SafeToString(itemObj.contentType, "live"))
     normType = NormalizeMediaTypeKey(rawType)
-    if itemId = "" or normType = "action_add_m3u" or normType = "action_retry" or normType = "action_select_m3u" then
+    stableId = ResolveStableMediaId(itemObj, normType)
+    if stableId = "" or normType = "action_add_m3u" or normType = "action_retry" or normType = "action_select_m3u" then
         return { isAdded: false, favorites: favs }
     end if
 
@@ -840,7 +969,8 @@ function ToggleItemInFavoritesList(scopeKey as string, currentFavs as dynamic, i
     for each f in favs
         if type(f) = "roAssociativeArray" then
             fType = NormalizeMediaTypeKey(SafeToString(f.itemType, SafeToString(f.contentType, "live")))
-            if fType = normType and SafeToString(f.id, "") = itemId then
+            fId = ResolveStableMediaId(f, fType)
+            if fType = normType and fId = stableId then
                 wasFound = true
             else
                 newList.Push(f)
@@ -858,9 +988,9 @@ function ToggleItemInFavoritesList(scopeKey as string, currentFavs as dynamic, i
     if normType = "series" then defaultBadge = "SÉRIE"
 
     favEntry = {
-        id: itemId,
-        streamId: SafeToInt(itemObj.streamId, 0),
-        seriesId: SafeToString(itemObj.seriesId, ""),
+        id: stableId,
+        streamId: SafeToInt(itemObj.streamId, SafeToInt(stableId, 0)),
+        seriesId: SafeToString(itemObj.seriesId, stableId),
         scopeKey: scopeKey,
         itemType: normType,
         contentType: normType,
@@ -905,19 +1035,35 @@ function UpsertItemInProgressList(currentProgress as dynamic, mediaItem as objec
 
     itemId = SafeToString(mediaItem.id, "")
     normType = NormalizeMediaTypeKey(SafeToString(mediaItem.itemType, SafeToString(mediaItem.contentType, "movie")))
-    seriesId = SafeToString(mediaItem.seriesId, "")
+    seriesId = SafeToString(mediaItem.seriesId, SafeToString(mediaItem.series_id, ""))
+    if seriesId = "" and normType = "series" and mediaItem.episode <> invalid and mediaItem.episode.seriesId <> invalid then
+        seriesId = SafeToString(mediaItem.episode.seriesId, "")
+    end if
+    if seriesId = "" and normType = "series" and mediaItem.parentItem <> invalid then
+        seriesId = SafeToString(mediaItem.parentItem.seriesId, SafeToString(mediaItem.parentItem.id, ""))
+    end if
     if itemId = "" or normType = "live" then return currentList
 
     filteredList = []
     previousValidItem = invalid
 
+    ' Uma série possui uma única entrada unificada no histórico (com o episódio mais recente assistido)
     for each existing in currentList
         if type(existing) = "roAssociativeArray" then
             sameEntry = false
             exType = NormalizeMediaTypeKey(SafeToString(existing.itemType, SafeToString(existing.contentType, "")))
             if exType = normType then
-                if SafeToString(existing.id, "") = itemId then
-                    sameEntry = true
+                if normType = "series" then
+                    exSeriesId = SafeToString(existing.seriesId, "")
+                    if seriesId <> "" and exSeriesId <> "" and exSeriesId = seriesId then
+                        sameEntry = true
+                    else if SafeToString(existing.id, "") = itemId or SafeToString(existing.episodeId, "") = itemId then
+                        sameEntry = true
+                    end if
+                else
+                    if SafeToString(existing.id, "") = itemId then
+                        sameEntry = true
+                    end if
                 end if
             end if
 
@@ -929,12 +1075,119 @@ function UpsertItemInProgressList(currentProgress as dynamic, mediaItem as objec
         end if
     end for
 
+    if seriesId = "" and normType = "series" and previousValidItem <> invalid then
+        seriesId = SafeToString(previousValidItem.seriesId, "")
+    end if
+
     completed = IsPlaybackCompleted(positionSecs, durationSecs)
     resumable = CanResumePlayback(positionSecs, durationSecs)
 
+    ' Proteção contra callbacks atrasados ou inicialização temporária (pos < 10s não autoriza zerar progresso válido)
+    dt = CreateObject("roDateTime")
+    nowSecs = dt.AsSeconds()
+    if not resumable and not completed and previousValidItem <> invalid then
+        resumable = true
+        positionSecs = SafeToInt(previousValidItem.positionSecs, positionSecs)
+        durationSecs = SafeToInt(previousValidItem.durationSecs, durationSecs)
+    else if resumable and previousValidItem <> invalid then
+        prevPos = SafeToInt(previousValidItem.positionSecs, 0)
+        prevUpdated = SafeToInt(previousValidItem.updatedAt, 0)
+        ' Se o novo progresso for muito menor mas ocorreu há poucos segundos, protege contra gravação defasada
+        if positionSecs < prevPos and (nowSecs - prevUpdated) < 10 then
+            positionSecs = prevPos
+        end if
+    end if
+
+    seasonNum = 1
+    episodeNum = 1
+    epId = itemId
+    if mediaItem.episode <> invalid then
+        ep = mediaItem.episode
+        epId = SafeToString(ep.id, itemId)
+        seasonNum = SafeToInt(ep.seasonNumber, 1)
+        episodeNum = SafeToInt(ep.episodeNum, 1)
+    else if previousValidItem <> invalid and previousValidItem.episode <> invalid then
+        ep = previousValidItem.episode
+        epId = SafeToString(ep.id, itemId)
+        seasonNum = SafeToInt(ep.seasonNumber, 1)
+        episodeNum = SafeToInt(ep.episodeNum, 1)
+    else if mediaItem.seasonNumber <> invalid then
+        seasonNum = SafeToInt(mediaItem.seasonNumber, 1)
+        episodeNum = SafeToInt(mediaItem.episodeNumber, SafeToInt(mediaItem.episodeNum, 1))
+    end if
+
+    episodeMetadata = {
+        id: epId,
+        seasonNumber: seasonNum,
+        episodeNum: episodeNum,
+        containerExtension: SafeToString(mediaItem.containerExtension, "mp4")
+    }
+
     updatedList = []
-    if resumable then
-        dt = CreateObject("roDateTime")
+
+    ' CONF-03: Se episódio de série foi concluído, avançar para o próximo episódio se disponível
+    nextEpObj = invalid
+    if normType = "series" and completed then
+        if mediaItem.nextEpisode <> invalid and type(mediaItem.nextEpisode) = "roAssociativeArray" then
+            nextEpObj = mediaItem.nextEpisode
+        else if previousValidItem <> invalid and previousValidItem.nextEpisode <> invalid then
+            nextEpObj = previousValidItem.nextEpisode
+        end if
+    end if
+
+    if nextEpObj <> invalid then
+        nextEpId = SafeToString(nextEpObj.id, "")
+        nextSeason = SafeToInt(nextEpObj.seasonNumber, seasonNum)
+        nextEpNum = SafeToInt(nextEpObj.episodeNum, episodeNum + 1)
+        nextSub = "T" + nextSeason.ToStr() + " • E" + nextEpNum.ToStr() + " • Próximo episódio"
+        nextBadge = "T" + nextSeason.ToStr() + ":E" + nextEpNum.ToStr()
+        nextEpMetadata = {
+            id: nextEpId,
+            seasonNumber: nextSeason,
+            episodeNum: nextEpNum,
+            containerExtension: SafeToString(nextEpObj.containerExtension, SafeToString(mediaItem.containerExtension, "mp4"))
+        }
+        canonicalId = seriesId
+        if canonicalId = "" then canonicalId = itemId
+        nextEpUrl = SafeToString(nextEpObj.streamUrl, "")
+        if mediaItem.sourceMode = "xtream" then nextEpUrl = ""
+        advancedEntry = {
+            version: 1,
+            id: canonicalId,
+            seriesId: seriesId,
+            episodeId: nextEpId,
+            resumeEpisodeId: nextEpId,
+            seasonNumber: nextSeason,
+            episodeNumber: nextEpNum,
+            categoryId: SafeToString(mediaItem.categoryId, ""),
+            episode: nextEpMetadata,
+            itemType: "series",
+            contentType: "series",
+            title: SafeToString(mediaItem.title, "Série"),
+            subtitle: nextSub,
+            iconUrl: SafeToString(mediaItem.iconUrl, ""),
+            containerExtension: SafeToString(nextEpObj.containerExtension, SafeToString(mediaItem.containerExtension, "mp4")),
+            streamFormat: SafeToString(nextEpObj.streamFormat, ""),
+            streamUrl: nextEpUrl,
+            positionSecs: 0,
+            durationSecs: 0,
+            progressRatio: 0.0,
+            badge: nextBadge,
+            isProgress: true,
+            isDemo: (mediaItem.isDemo = true),
+            scopeKey: SafeToString(mediaItem.scopeKey, ""),
+            isNextEpisodeReady: true,
+            lastCompletedEpisodeId: epId,
+            updatedAt: nowSecs
+        }
+        if mediaItem.parentItem <> invalid then
+            advancedEntry.parentItem = mediaItem.parentItem
+        else if previousValidItem <> invalid and previousValidItem.parentItem <> invalid then
+            advancedEntry.parentItem = previousValidItem.parentItem
+        end if
+        updatedList.Push(advancedEntry)
+        print "[PROGRESS][SERIES_ADVANCED_TO_NEXT_EPISODE] series=" + seriesId + " completedEp=" + epId + " nextEp=" + nextEpId
+    else if resumable then
         ratio = positionSecs / durationSecs
         if ratio > 1.0 then ratio = 1.0
         baseSub = SafeToString(mediaItem.subtitle, "")
@@ -947,16 +1200,19 @@ function UpsertItemInProgressList(currentProgress as dynamic, mediaItem as objec
         else
             subFormatted = "Em " + FormatDurationSeconds(positionSecs)
         end if
-        episodeMetadata = invalid
-        if mediaItem.episode <> invalid then
-            ep = mediaItem.episode
-            episodeMetadata = {id: ep.id, seasonNumber: ep.seasonNumber, episodeNum: ep.episodeNum, containerExtension: ep.containerExtension}
-        end if
+
         savedUrl = SafeToString(mediaItem.streamUrl, "")
         if mediaItem.sourceMode = "xtream" then savedUrl = ""
+        canonicalId = itemId
+        if normType = "series" and seriesId <> "" then canonicalId = seriesId
         newEntry = {
-            id: itemId,
+            version: 1,
+            id: canonicalId,
+            episodeId: epId,
+            resumeEpisodeId: epId,
             seriesId: seriesId,
+            seasonNumber: seasonNum,
+            episodeNumber: episodeNum,
             categoryId: SafeToString(mediaItem.categoryId, ""),
             episode: episodeMetadata,
             itemType: normType,
@@ -971,9 +1227,22 @@ function UpsertItemInProgressList(currentProgress as dynamic, mediaItem as objec
             durationSecs: durationSecs,
             progressRatio: ratio,
             badge: SafeToString(mediaItem.badge, UCase(normType)),
+            isProgress: true,
             isDemo: (mediaItem.isDemo = true),
-            updatedAt: dt.AsSeconds()
+            scopeKey: SafeToString(mediaItem.scopeKey, ""),
+            updatedAt: nowSecs
         }
+        if mediaItem.parentItem <> invalid then
+            newEntry.parentItem = mediaItem.parentItem
+        else if previousValidItem <> invalid and previousValidItem.parentItem <> invalid then
+            newEntry.parentItem = previousValidItem.parentItem
+        end if
+        if mediaItem.nextEpisode <> invalid then
+            newEntry.nextEpisode = mediaItem.nextEpisode
+        else if previousValidItem <> invalid and previousValidItem.nextEpisode <> invalid then
+            newEntry.nextEpisode = previousValidItem.nextEpisode
+        end if
+
         updatedList.Push(newEntry)
     else if not completed and previousValidItem <> invalid then
         updatedList.Push(previousValidItem)
@@ -986,15 +1255,70 @@ function UpsertItemInProgressList(currentProgress as dynamic, mediaItem as objec
 
     return updatedList
 end function
+function RemoveItemFromProgressList(currentProgress as dynamic, itemOrId as dynamic, itemType = "" as string, seriesId = "" as string) as object
+    if currentProgress = invalid or type(currentProgress) <> "roArray" then return []
+    cleanId = ""
+    cleanType = NormalizeMediaTypeKey(SafeToString(itemType, ""))
+    cleanSeriesId = SafeToString(seriesId, "")
+    if type(itemOrId) = "roAssociativeArray" then
+        if cleanType = "" then cleanType = NormalizeMediaTypeKey(SafeToString(itemOrId.itemType, SafeToString(itemOrId.contentType, "movie")))
+        cleanId = SafeToString(itemOrId.id, "")
+        if cleanSeriesId = "" then cleanSeriesId = SafeToString(itemOrId.seriesId, "")
+        if cleanSeriesId = "" and itemOrId.parentItem <> invalid then
+            cleanSeriesId = SafeToString(itemOrId.parentItem.seriesId, SafeToString(itemOrId.parentItem.id, ""))
+        end if
+    else
+        cleanId = SafeToString(itemOrId, "")
+        if cleanType = "" then cleanType = "movie"
+    end if
+    retained = []
+    for each item in currentProgress
+        if type(item) = "roAssociativeArray" then
+            itId = SafeToString(item.id, "")
+            itEpId = SafeToString(item.episodeId, SafeToString(item.resumeEpisodeId, ""))
+            itType = NormalizeMediaTypeKey(SafeToString(item.itemType, SafeToString(item.contentType, "movie")))
+            itSeriesId = SafeToString(item.seriesId, "")
+            if itSeriesId = "" and item.parentItem <> invalid then
+                itSeriesId = SafeToString(item.parentItem.seriesId, SafeToString(item.parentItem.id, ""))
+            end if
+            isMatch = false
+            if itType = cleanType then
+                if cleanType = "series" then
+                    if cleanSeriesId <> "" and (itSeriesId = cleanSeriesId or itId = cleanSeriesId) then
+                        isMatch = true
+                    else if cleanId <> "" and (itId = cleanId or itSeriesId = cleanId or itEpId = cleanId) then
+                        isMatch = true
+                    end if
+                else if itId = cleanId then
+                    isMatch = true
+                end if
+            end if
+            if not isMatch then retained.Push(item)
+        end if
+    end for
+    return retained
+end function
 
 function SeriesResumeLocation(info as object, episodeId as string) as dynamic
-    if info.episodeLocations <> invalid then return info.episodeLocations[episodeId]
-    for seasonIndex = 0 to info.seasons.Count() - 1
-        season = info.seasons[seasonIndex]
-        episodes = info.episodesBySeason[season.seasonNumber.ToStr()]
-        for index = 0 to episodes.Count() - 1
-            if SafeToString(episodes[index].id, "") = episodeId then return {seasonIndex: seasonIndex, episodeIndex: index}
+    if info = invalid or episodeId = "" then return invalid
+    targetIdStr = SafeToString(episodeId, "")
+    if info.episodeLocations <> invalid and info.episodeLocations.DoesExist(targetIdStr) then
+        return info.episodeLocations[targetIdStr]
+    end if
+    if info.seasons <> invalid and type(info.seasons) = "roArray" and info.episodesBySeason <> invalid then
+        for seasonIndex = 0 to info.seasons.Count() - 1
+            season = info.seasons[seasonIndex]
+            episodes = info.episodesBySeason[season.seasonNumber.ToStr()]
+            if episodes <> invalid and type(episodes) = "roArray" then
+                for index = 0 to episodes.Count() - 1
+                    ep = episodes[index]
+                    candId = SafeToString(ep.id, SafeToString(ep.streamId, SafeToString(ep.episode_id, "")))
+                    if candId = targetIdStr then
+                        return {seasonIndex: seasonIndex, episodeIndex: index}
+                    end if
+                end for
+            end if
         end for
-    end for
+    end if
     return invalid
 end function

@@ -1,7 +1,8 @@
 <?xml version='1.0' encoding='utf-8'?>
 <component name="HomeScreen" extends="Group">
   <interface>
-    <field id="homeModel" type="assocarray" onChange="onHomeModelChanged" />
+        <field id="homeModel" type="assocarray" onChange="onHomeModelChanged" />
+    <field id="removeContinueWatching" type="assocarray" alwaysNotify="true" />
     <function name="restoreFocus" />
     <field id="selectedAction" type="assocarray" alwaysNotify="true" />
     <field id="favoriteAction" type="assocarray" alwaysNotify="true" />
@@ -25,39 +26,57 @@
   <children>
     <Rectangle translation="[0,0]" width="1920" height="1080" color="0x030304FF" />
     <Group focusable="true" id="homeFocusCatcher" />
-    <Group clippingRect="[330,0,1590,1080]" id="viewportContainer">
+    <Group clippingRect="[356,0,1564,1080]" id="viewportContainer">
       <Group id="contentScrollGroup">
-        <Label id="homeTitle" translation="[365,28]" width="600" height="48" text="Início" font="font:MediumBoldSystemFont" color="0xF7F7FAFF" />
-        <Group translation="[365,90]" visible="false" id="cwRowGroup">
-          <Label translation="[0,0]" width="1200" height="34" text="Continuar assistindo" color="0xF7F7FAFF" font="font:SmallSystemFont" id="cwTitle" />
-          <FocusableCard translation="[0,50]" cardWidth="340" cardHeight="160" figmaStyle="landscape" titleText="" id="cwCard0" />
-          <FocusableCard translation="[370,50]" cardWidth="340" cardHeight="160" figmaStyle="landscape" titleText="" id="cwCard1" />
-          <FocusableCard translation="[740,50]" cardWidth="340" cardHeight="160" figmaStyle="landscape" titleText="" id="cwCard2" />
-          <FocusableCard translation="[1110,50]" cardWidth="340" cardHeight="160" figmaStyle="landscape" titleText="" id="cwCard3" />
-          <Label translation="[1000,0]" width="450" height="30" text="" color="0xF7F7FAFF" font="font:SmallSystemFont" id="cwCountLabel" visible="false" />
+        <Label id="homeTitle" translation="[384,28]" width="760" height="62" text="Início" font="font:LargeBoldSystemFont" color="0xF7F7FAFF" />
+        <Group translation="[384,104]" visible="false" id="cwRowGroup">
+          <Label translation="[0,0]" width="1240" height="46" text="Continuar assistindo" color="0xFAFAFFFF" font="font:MediumBoldSystemFont" id="cwTitle" />
+          <FocusableCard translation="[0,54]" cardWidth="352" cardHeight="258" figmaStyle="landscape" titleText="" id="cwCard0" />
+          <FocusableCard translation="[372,54]" cardWidth="352" cardHeight="258" figmaStyle="landscape" titleText="" id="cwCard1" />
+          <FocusableCard translation="[744,54]" cardWidth="352" cardHeight="258" figmaStyle="landscape" titleText="" id="cwCard2" />
+          <FocusableCard translation="[1116,54]" cardWidth="352" cardHeight="258" figmaStyle="landscape" titleText="" id="cwCard3" />
+          <Label translation="[1000,4]" width="450" height="38" text="" color="0xCFCFD9FF" font="font:SmallSystemFont" id="cwCountLabel" visible="false" />
         </Group>
-        <Group translation="[365,375]" visible="false" id="moviesRowGroup">
-          <Label translation="[0,0]" width="1200" height="34" text="Novos Filmes" color="0xF7F7FAFF" font="font:SmallSystemFont" id="moviesRowTitleLabel" />
-          <PosterItemCard translation="[0,50]" cardWidth="275" cardHeight="150" figmaStyle="landscape" titleText="" id="movCard0" />
-          <PosterItemCard translation="[300,50]" cardWidth="275" cardHeight="150" figmaStyle="landscape" titleText="" id="movCard1" />
-          <PosterItemCard translation="[600,50]" cardWidth="275" cardHeight="150" figmaStyle="landscape" titleText="" id="movCard2" />
-          <PosterItemCard translation="[900,50]" cardWidth="275" cardHeight="150" figmaStyle="landscape" titleText="" id="movCard3" />
-          <PosterItemCard translation="[1200,50]" cardWidth="275" cardHeight="150" figmaStyle="landscape" titleText="" id="movCard4" />
-          <PosterItemCard translation="[1500,50]" cardWidth="275" cardHeight="150" figmaStyle="landscape" titleText="" id="movCard5" />
+        <Group translation="[384,438]" visible="false" id="moviesRowGroup">
+          <Label translation="[0,0]" width="1240" height="46" text="Novos Filmes" color="0xFAFAFFFF" font="font:MediumBoldSystemFont" id="moviesRowTitleLabel" />
+          <PosterItemCard translation="[0,54]" cardWidth="276" cardHeight="448" figmaStyle="poster" titleText="" id="movCard0" />
+          <PosterItemCard translation="[298,54]" cardWidth="276" cardHeight="448" figmaStyle="poster" titleText="" id="movCard1" />
+          <PosterItemCard translation="[596,54]" cardWidth="276" cardHeight="448" figmaStyle="poster" titleText="" id="movCard2" />
+          <PosterItemCard translation="[894,54]" cardWidth="276" cardHeight="448" figmaStyle="poster" titleText="" id="movCard3" />
+          <PosterItemCard translation="[1192,54]" cardWidth="276" cardHeight="448" figmaStyle="poster" titleText="" id="movCard4" />
+          <PosterItemCard translation="[1490,54]" cardWidth="276" cardHeight="448" figmaStyle="poster" titleText="" id="movCard5" />
         </Group>
-        <Group translation="[365,875]" visible="false" id="seriesRowGroup">
-          <Label translation="[0,0]" width="1200" height="34" text="Séries em Destaque" color="0xF7F7FAFF" font="font:SmallSystemFont" id="seriesRowTitleLabel" />
-          <PosterItemCard translation="[0,50]" cardWidth="275" cardHeight="150" figmaStyle="landscape" titleText="" id="serCard0" />
-          <PosterItemCard translation="[300,50]" cardWidth="275" cardHeight="150" figmaStyle="landscape" titleText="" id="serCard1" />
-          <PosterItemCard translation="[600,50]" cardWidth="275" cardHeight="150" figmaStyle="landscape" titleText="" id="serCard2" />
-          <PosterItemCard translation="[900,50]" cardWidth="275" cardHeight="150" figmaStyle="landscape" titleText="" id="serCard3" />
-          <PosterItemCard translation="[1200,50]" cardWidth="275" cardHeight="150" figmaStyle="landscape" titleText="" id="serCard4" />
-          <PosterItemCard translation="[1500,50]" cardWidth="275" cardHeight="150" figmaStyle="landscape" titleText="" id="serCard5" />
+        <Group translation="[384,968]" visible="false" id="seriesRowGroup">
+          <Label translation="[0,0]" width="1240" height="46" text="Novas Séries" color="0xFAFAFFFF" font="font:MediumBoldSystemFont" id="seriesRowTitleLabel" />
+          <PosterItemCard translation="[0,54]" cardWidth="276" cardHeight="448" figmaStyle="poster" titleText="" id="serCard0" />
+          <PosterItemCard translation="[298,54]" cardWidth="276" cardHeight="448" figmaStyle="poster" titleText="" id="serCard1" />
+          <PosterItemCard translation="[596,54]" cardWidth="276" cardHeight="448" figmaStyle="poster" titleText="" id="serCard2" />
+          <PosterItemCard translation="[894,54]" cardWidth="276" cardHeight="448" figmaStyle="poster" titleText="" id="serCard3" />
+          <PosterItemCard translation="[1192,54]" cardWidth="276" cardHeight="448" figmaStyle="poster" titleText="" id="serCard4" />
+          <PosterItemCard translation="[1490,54]" cardWidth="276" cardHeight="448" figmaStyle="poster" titleText="" id="serCard5" />
         </Group>
-        <Group translation="[365,90]" id="stateBannerGroup">
-          <Label translation="[0,0]" width="1400" height="50" text="" color="0xF7F7FAFF" font="font:SmallSystemFont" id="stateBannerHeader" />
-          <FocusableCard translation="[0,60]" cardWidth="500" cardHeight="90" figmaStyle="pill" titleText="" id="stateCard0" />
-          <FocusableCard translation="[530,60]" cardWidth="500" cardHeight="90" figmaStyle="pill" titleText="" id="stateCard1" />
+        <Group translation="[384,112]" id="stateBannerGroup">
+          <Label translation="[0,0]" width="1420" height="52" text="" color="0xFAFAFFFF" font="font:SmallSystemFont" id="stateBannerHeader" />
+          <FocusableCard translation="[0,70]" cardWidth="500" cardHeight="92" figmaStyle="pill" titleText="" id="stateCard0" />
+          <FocusableCard translation="[530,70]" cardWidth="500" cardHeight="92" figmaStyle="pill" titleText="" id="stateCard1" />
+        </Group>
+      </Group>
+    </Group>
+    <!-- MENU CONTEXTUAL PARA CONTINUAR ASSISTINDO -->
+    <Group id="cwContextMenuGroup" visible="false">
+      <Rectangle width="1920" height="1080" color="0x000000CC" />
+      <Group translation="[610, 360]" id="cwDialogBox">
+        <Rectangle width="700" height="340" color="0x121016FF" />
+        <Rectangle width="700" height="340" color="0x00000000" blendColor="0xEB040B88" />
+        <Label translation="[40, 36]" width="620" height="40" text="Continuar assistindo" font="font:MediumBoldSystemFont" color="0xFAFAFFFF" />
+        <Label id="cwItemTitleLabel" translation="[40, 84]" width="620" height="36" text="" font="font:SmallSystemFont" color="0xA0A0B0FF" />
+        <Group translation="[40, 148]" id="cwBtnRemoveGroup">
+          <Rectangle id="cwBtnRemoveBg" width="620" height="64" color="0xEB040BFF" />
+          <Label translation="[24, 16]" width="572" height="32" text="Remover de Continuar assistindo" font="font:MediumBoldSystemFont" color="0xFFFFFFFF" horizAlign="center" />
+        </Group>
+        <Group translation="[40, 228]" id="cwBtnCancelGroup">
+          <Rectangle id="cwBtnCancelBg" width="620" height="64" color="0x222028FF" />
+          <Label translation="[24, 16]" width="572" height="32" text="Cancelar" font="font:MediumBoldSystemFont" color="0xCCCCCCFF" horizAlign="center" />
         </Group>
       </Group>
     </Group>

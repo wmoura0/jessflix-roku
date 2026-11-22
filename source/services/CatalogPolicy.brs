@@ -199,3 +199,162 @@ function CategoryIsHidden(preferences as object, kind as string, categoryId as s
     if group = invalid then return false
     return (group[categoryId] = true)
 end function
+
+
+' =============================================================================
+' RECOMENDAÇÕES PERSONALIZADAS DETERMINÍSTICAS (Módulo 5)
+' =============================================================================
+
+function BuildLocalRecommendations(continueWatching as object, recentMovies as object, recentSeries as object, favorites as object, limit = 6 as integer) as object
+    topCatMap = {}
+    topWatchedTitle = ""
+    watchedIds = {}
+
+    if continueWatching <> invalid and type(continueWatching) = "roArray" then
+        for each cw in continueWatching
+            if type(cw) = "roAssociativeArray" then
+                wId = SafeToString(cw.id, "")
+                if wId <> "" then watchedIds[wId] = true
+                sId = SafeToString(cw.seriesId, "")
+                if sId <> "" then watchedIds[sId] = true
+                catId = SafeToString(cw.categoryId, "")
+                if catId <> "" then
+                    topCatMap[catId] = SafeToInt(topCatMap[catId], 0) + 3
+                end if
+                if topWatchedTitle = "" then
+                    topWatchedTitle = SafeToString(cw.title, "")
+                end if
+            end if
+        end for
+    end if
+
+    if favorites <> invalid and type(favorites) = "roArray" then
+        for each fav in favorites
+            if type(fav) = "roAssociativeArray" then
+                catId = SafeToString(fav.categoryId, "")
+                if catId <> "" then
+                    topCatMap[catId] = SafeToInt(topCatMap[catId], 0) + 2
+                end if
+            end if
+        end for
+    end if
+
+    candidates = []
+    pools = []
+    if recentMovies <> invalid and type(recentMovies) = "roArray" then pools.Push(recentMovies)
+    if recentSeries <> invalid and type(recentSeries) = "roArray" then pools.Push(recentSeries)
+
+    for each pool in pools
+        for each item in pool
+            if type(item) = "roAssociativeArray" then
+                itemId = SafeToString(item.id, "")
+                if not watchedIds.DoesExist(itemId) then
+                    score = 1
+                    catId = SafeToString(item.categoryId, "")
+                    if catId <> "" and topCatMap.DoesExist(catId) then
+                        score = score + topCatMap[catId]
+                    end if
+                    rating = SafeToInt(item.rating_5based, SafeToInt(item.rating, 0))
+                    score = score + rating
+                    candidates.Push({ item: item, score: score })
+                end if
+            end if
+        end for
+    end for
+
+    ' Ordenação por pontuação decrescente
+    for i = 0 to candidates.Count() - 1
+        for j = i + 1 to candidates.Count() - 1
+            if candidates[j].score > candidates[i].score then
+                temp = candidates[i]
+                candidates[i] = candidates[j]
+                candidates[j] = temp
+            end if
+        end for
+    end for
+
+    resultItems = []
+    for i = 0 to candidates.Count() - 1
+        if resultItems.Count() >= limit then exit for
+        resultItems.Push(candidates[i].item)
+    end for
+
+    contextText = "Recomendados para Você"
+    if topWatchedTitle <> "" then
+        contextText = "Porque você assistiu " + topWatchedTitle
+    end if
+
+    return {
+        contextTitle: contextText,
+        items: resultItems
+    }
+end function
+
+' =============================================================================
+' FILTRAGEM E ORDENAÇÃO AVANÇADA DE FAVORITOS (Módulo 7)
+' =============================================================================
+
+function FilterFavoritesByType(favorites as object, targetType as string) as object
+    if favorites = invalid or type(favorites) <> "roArray" then return []
+    cleanType = LCase(SafeToString(targetType, "all").Trim())
+    if cleanType = "all" then return favorites
+    filtered = []
+    for each item in favorites
+        if type(item) = "roAssociativeArray" then
+            itemType = NormalizeMediaTypeKey(SafeToString(item.itemType, SafeToString(item.contentType, "movie")))
+            if itemType = cleanType then filtered.Push(item)
+        end if
+    end for
+    return filtered
+end function
+
+function SortFavorites(favorites as object, sortMode = "recent" as string) as object
+    if favorites = invalid or type(favorites) <> "roArray" then return []
+    sorted = []
+    for each item in favorites
+        sorted.Push(item)
+    end for
+    if sortMode = "alpha" then
+        for i = 0 to sorted.Count() - 1
+            for j = i + 1 to sorted.Count() - 1
+                tI = LCase(SafeToString(sorted[i].title, ""))
+                tJ = LCase(SafeToString(sorted[j].title, ""))
+                if tJ < tI then
+                    temp = sorted[i]
+                    sorted[i] = sorted[j]
+                    sorted[j] = temp
+                end if
+            end for
+        end for
+    end if
+    return sorted
+end function
+
+' =============================================================================
+' CONTROLE PARENTAL E PERFIL INFANTIL (Módulo 10)
+' =============================================================================
+
+function IsCategoryBlocked(catId as string, catName as string, blockedMap as object, isKidsProfile = false as boolean) as boolean
+    cleanId = SafeToString(catId, "")
+    cleanName = LCase(SafeToString(catName, ""))
+
+    if isKidsProfile then
+        if IsAdultCategoryText(cleanName) then return true
+        kidsBlacklist = ["18+", "+18", "adult", "adulto", "xxx", "erotico", "erótico", "sexo", "mature", "horror", "violencia", "terror"]
+        for each term in kidsBlacklist
+            if Instr(1, cleanName, term) > 0 then return true
+        end for
+    end if
+
+    if blockedMap <> invalid and type(blockedMap) = "roAssociativeArray" then
+        for each kind in ["live", "movies", "series"]
+            if blockedMap[kind] <> invalid and type(blockedMap[kind]) = "roArray" then
+                for each bId in blockedMap[kind]
+                    if SafeToString(bId, "") = cleanId then return true
+                end for
+            end if
+        end for
+    end if
+
+    return false
+end function

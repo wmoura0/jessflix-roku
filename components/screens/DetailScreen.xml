@@ -1,12 +1,4 @@
 <?xml version="1.0" encoding="utf-8" ?>
-<!-- ==========================================================================
-     DetailScreen.xml — Tela de Detalhes de Filmes (VOD) e Séries para Roku TV
-     Espelha lib/screens/vod_detail_screen.dart e lib/screens/series_detail_screen.dart:
-     - Título, ano, gênero, avaliação (★) e sinopse completa
-     - Botão Principal (Assistir do Início ou Continuar de Onde Parou / Próximo Episódio)
-     - Botão Reiniciar do Zero + Botão Adicionar/Remover dos Favoritos
-     - Seletor de Temporadas e Grade de Episódios (quando itemType = "series")
-     ========================================================================== -->
 <component name="DetailScreen" extends="Group">
     <interface>
         <field id="resumeEpisodeId" type="string" value="" />
@@ -29,158 +21,147 @@
     <script type="text/brightscript" uri="pkg:/source/utils/UrlSanitizer.brs" />
     <script type="text/brightscript" uri="pkg:/source/models/CatalogModels.brs" />
     <script type="text/brightscript" uri="pkg:/source/utils/PerfDiagnostics.brs" />
+    <script type="text/brightscript" uri="pkg:/source/utils/FigmaUI.brs" />
     <script type="text/brightscript" uri="pkg:/components/screens/DetailScreen.brs" />
 
     <children>
         <Group id="detailFocusCatcher" focusable="true" />
 
-        <!-- Fundo escuro oficial JessFlix (#070F18) -->
         <Rectangle width="1920" height="1080" color="0x030304FF" />
 
-        <!-- Barra Superior -->
         <Rectangle width="1920" height="96" color="0x030303FF" />
         <Rectangle translation="[0, 95]" width="1920" height="2" color="0x1B2838FF" />
 
         <FocusableCard
             id="btnBack"
-            translation="[72, 18]"
-            cardWidth="180"
-            cardHeight="60"
+            translation="[72, 16]"
+            cardWidth="200"
+            cardHeight="64"
             titleText="← Voltar"
             subtitleText="" />
 
         <Label
             id="headerTitleLabel"
-            translation="[280, 26]"
-            width="1500"
-            height="44"
+            translation="[296, 24]"
+            width="1550"
+            height="48"
             font="font:MediumBoldSystemFont"
-            color="0x9E9EA8FF"
+            color="0xCFCFD9FF"
             text="Detalhes do Conteúdo" />
 
-        <!-- Painel de Metadados (X=72, Y=122, W=1776, H=340) -->
-        <Group translation="[72, 122]">
-            <Rectangle width="1776" height="340" color="0x121214FF" />
-            <Rectangle translation="[2, 2]" width="1772" height="336" color="0x101E30FF" />
+        <Group translation="[72, 114]">
+            <Rectangle width="1776" height="358" color="0x121214FF" />
+            <Rectangle translation="[2, 2]" width="1772" height="354" color="0x101E30FF" />
 
-            <!-- Poster / Capa Lateral -->
-            <Rectangle translation="[28, 28]" width="210" height="284" color="0x121214FF" />
+            <Rectangle translation="[26, 26]" width="214" height="306" color="0x121214FF" />
             <Poster
                 id="coverPoster"
-                translation="[30, 30]"
-                width="206"
-                height="280"
+                translation="[28, 28]"
+                width="210"
+                height="302"
                 uri="pkg:/images/jessflix_logo.png"
                 loadDisplayMode="scaleToFit" />
 
-            <!-- Título Principal e Pílulas -->
             <Label
                 id="mainTitleLabel"
-                translation="[268, 26]"
-                width="1460"
-                height="48"
+                translation="[268, 20]"
+                width="1472"
+                height="56"
                 font="font:LargeBoldSystemFont"
                 color="0xF7F7FAFF"
                 text="Título" />
 
             <Label
                 id="badgesLabel"
-                translation="[268, 82]"
-                width="1460"
-                height="32"
+                translation="[268, 80]"
+                width="1472"
+                height="34"
                 font="font:SmallBoldSystemFont"
                 color="0xEB040BFF"
-                text="FILME • 2026 • ★ 8.9" />
+                text="FILME - 2026 - 8.9" />
 
-            <!-- Sinopse -->
             <Label
                 id="plotLabel"
-                translation="[268, 124]"
-                width="1460"
-                height="96"
+                translation="[268, 120]"
+                width="1472"
+                height="114"
                 wrap="true"
-                font="font:SmallestSystemFont"
-                color="0x9E9EA8FF"
+                maxLines="3"
+                font="font:SmallSystemFont"
+                color="0xD4D4DCFF"
                 text="Carregando informações e sinopse do título selecionado..." />
 
-            <!-- Linha de Botões de Ação Principal (Y=230) -->
-            <!-- Botão 0: Assistir / Continuar -->
             <FocusableCard
                 id="btnPlayPrimary"
-                translation="[268, 228]"
-                cardWidth="480"
-                cardHeight="86"
-                titleText="▶ Assistir Agora"
+                translation="[268, 246]"
+                cardWidth="484"
+                cardHeight="92"
+                titleText="Assistir Agora"
                 subtitleText="Iniciar reprodução"
                 badgeText="PLAY"
                 accentColor="0xEB040BFF" />
 
-            <!-- Botão 1: Reiniciar do Início -->
             <FocusableCard
                 id="btnPlayRestart"
-                translation="[772, 228]"
-                cardWidth="440"
-                cardHeight="86"
+                translation="[774, 246]"
+                cardWidth="444"
+                cardHeight="92"
                 titleText="Reiniciar do Início"
                 subtitleText="Começar a partir de 00:00"
                 badgeText="00:00" />
 
-            <!-- Botão 2: Adicionar/Remover Favorito -->
             <FocusableCard
                 id="btnToggleFav"
-                translation="[1236, 228]"
-                cardWidth="500"
-                cardHeight="86"
-                titleText="♡ Adicionar aos Favoritos"
+                translation="[1240, 246]"
+                cardWidth="504"
+                cardHeight="92"
+                titleText="Adicionar aos Favoritos"
                 subtitleText="Salvar na sua lista pessoal"
                 badgeText="FAVORITO" />
         </Group>
 
-        <!-- Painel Inferior para Séries (Temporadas e Episódios) ou Informações Técnicas do Filme (Y=486) -->
-        <Group id="seriesSeasonsGroup" translation="[72, 486]" visible="false">
+        <Group id="seriesSeasonsGroup" translation="[72, 488]" visible="false">
             <Label
                 id="seasonsHeaderLabel"
                 translation="[0, 0]"
                 width="1776"
-                height="34"
+                height="38"
                 font="font:SmallBoldSystemFont"
                 color="0xEB040BFF"
                 text="TEMPORADAS &amp; EPISÓDIOS (Selecione a temporada à esquerda e o episódio à direita)" />
 
-            <!-- Coluna de Temporadas (4 slots) -->
-            <FocusableCard id="seasonSlot0" translation="[0, 44]" cardWidth="380" cardHeight="92" />
-            <FocusableCard id="seasonSlot1" translation="[0, 148]" cardWidth="380" cardHeight="92" />
-            <FocusableCard id="seasonSlot2" translation="[0, 252]" cardWidth="380" cardHeight="92" />
-            <FocusableCard id="seasonSlot3" translation="[0, 356]" cardWidth="380" cardHeight="92" />
+            <FocusableCard id="seasonSlot0" translation="[0, 48]" cardWidth="384" cardHeight="98" />
+            <FocusableCard id="seasonSlot1" translation="[0, 158]" cardWidth="384" cardHeight="98" />
+            <FocusableCard id="seasonSlot2" translation="[0, 268]" cardWidth="384" cardHeight="98" />
+            <FocusableCard id="seasonSlot3" translation="[0, 378]" cardWidth="384" cardHeight="98" />
 
-            <!-- Grade de Episódios da Temporada Ativa (6 slots em 2 colunas) -->
-            <FocusableCard id="epSlot0" translation="[412, 44]" cardWidth="666" cardHeight="128" />
-            <FocusableCard id="epSlot1" translation="[1106, 44]" cardWidth="670" cardHeight="128" />
-            <FocusableCard id="epSlot2" translation="[412, 186]" cardWidth="666" cardHeight="128" />
-            <FocusableCard id="epSlot3" translation="[1106, 186]" cardWidth="670" cardHeight="128" />
-            <FocusableCard id="epSlot4" translation="[412, 328]" cardWidth="666" cardHeight="128" />
-            <FocusableCard id="epSlot5" translation="[1106, 328]" cardWidth="670" cardHeight="128" />
+            <FocusableCard id="epSlot0" translation="[412, 48]" cardWidth="668" cardHeight="136" />
+            <FocusableCard id="epSlot1" translation="[1106, 48]" cardWidth="670" cardHeight="136" />
+            <FocusableCard id="epSlot2" translation="[412, 200]" cardWidth="668" cardHeight="136" />
+            <FocusableCard id="epSlot3" translation="[1106, 200]" cardWidth="670" cardHeight="136" />
+            <FocusableCard id="epSlot4" translation="[412, 352]" cardWidth="668" cardHeight="136" />
+            <FocusableCard id="epSlot5" translation="[1106, 352]" cardWidth="670" cardHeight="136" />
         </Group>
 
-        <!-- Painel Inferior para Filmes (Ficha Técnica e Formato Roku) -->
-        <Group id="vodTechInfoGroup" translation="[72, 486]" visible="true">
-            <Rectangle width="1776" height="220" color="0x121214FF" />
-            <Rectangle translation="[2, 2]" width="1772" height="216" color="0x0D1826FF" />
+        <Group id="vodTechInfoGroup" translation="[72, 488]" visible="true">
+            <Rectangle width="1776" height="244" color="0x121214FF" />
+            <Rectangle translation="[2, 2]" width="1772" height="240" color="0x0D1826FF" />
             <Label
+                id="vodTechHeaderLabel"
                 translation="[32, 24]"
-                width="1700"
-                height="34"
+                width="1712"
+                height="38"
                 font="font:SmallBoldSystemFont"
                 color="0xEB040BFF"
                 text="FICHA TÉCNICA &amp; COMPATIBILIDADE DE REPRODUÇÃO ROKU" />
             <Label
                 id="vodTechDetailsLabel"
-                translation="[32, 70]"
-                width="1700"
-                height="120"
+                translation="[32, 74]"
+                width="1712"
+                height="144"
                 wrap="true"
-                font="font:SmallestSystemFont"
-                color="0x9E9EA8FF"
+                font="font:SmallSystemFont"
+                color="0xCFCFD9FF"
                 text="Contêiner: MP4 / HLS • Retomada automática ativa a partir de 10 segundos assistidos." />
         </Group>
     </children>

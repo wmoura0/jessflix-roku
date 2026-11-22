@@ -32,6 +32,8 @@
         <InputListenerTask id="inputTask" />
         <Timer id="xtreamWatchdog" duration="120" repeat="false" />
         <Timer id="catalogWatchdog" duration="120" repeat="false" />
+        <Timer id="searchIndexTimer" duration="0.05" repeat="false" />
+        <Timer id="startupWatchdog" duration="5.0" repeat="false" />
 
         <!-- Tela 1: HomeScreen (Base permanente da pilha após Splash) -->
         <HomeScreen id="homeScreen" visible="false" />
@@ -67,56 +69,58 @@
         <!-- Modal de Confirmação de Saída (Acionado ao pressionar Voltar na Home) -->
         <Group id="exitModalGroup" visible="false">
             <Group id="exitModalFocusCatcher" focusable="true" />
-            <Rectangle width="1920" height="1080" color="0x000000C4" />
-            <Group translation="[610, 340]">
-                <Rectangle width="700" height="360" color="0xEB040BFF" />
-                <Rectangle translation="[3, 3]" width="694" height="354" color="0x111E2EFF" />
+            <Rectangle width="1920" height="1080" color="0x000000D0" />
+            <Group translation="[570, 320]">
+                <Rectangle width="780" height="400" color="0xEB040BFF" />
+                <Rectangle translation="[3, 3]" width="774" height="394" color="0x111E2EFF" />
 
                 <Label
-                    translation="[40, 42]"
-                    width="620"
-                    height="44"
+                    id="exitTitleLabel"
+                    translation="[48, 42]"
+                    width="684"
+                    height="52"
                     horizAlign="center"
-                    font="font:MediumBoldSystemFont"
+                    font="font:LargeBoldSystemFont"
                     color="0xF7F7FAFF"
                     text="Sair do JessFlix" />
 
                 <Label
-                    translation="[40, 108]"
-                    width="620"
-                    height="72"
+                    id="exitBodyLabel"
+                    translation="[48, 114]"
+                    width="684"
+                    height="88"
                     horizAlign="center"
                     wrap="true"
-                    font="font:SmallSystemFont"
-                    color="0x9E9EA8FF"
+                    font="font:MediumSystemFont"
+                    color="0xC8C8D2FF"
                     text="Deseja realmente fechar o aplicativo e retornar à tela inicial da Roku TV?" />
 
                 <!-- Botão 0: Cancelar (Padrão em foco) -->
-                <Group id="btnExitCancel" translation="[90, 232]" focusable="true">
-                    <Rectangle id="exitCancelBorder" width="240" height="68" color="0xEB040BFF" />
-                    <Rectangle id="exitCancelBg" translation="[4, 4]" width="232" height="60" color="0x121214FF" />
+                <Group id="btnExitCancel" focusable="true" translation="[78, 256]">
+                    <Rectangle id="exitCancelBorder" width="296" height="78" color="0xEB040BFF" />
+                    <Rectangle id="exitCancelBg" translation="[4, 4]" width="288" height="70" color="0x121214FF" />
                     <Label
                         id="exitCancelLabel"
-                        width="240"
-                        height="68"
+                        width="296"
+                        height="78"
                         horizAlign="center"
                         vertAlign="center"
-                        font="font:SmallBoldSystemFont"
+                        font="font:MediumBoldSystemFont"
                         color="0xFFFFFFFF"
                         text="Continuar no App" />
                 </Group>
 
                 <!-- Botão 1: Confirmar Saída -->
-                <Group id="btnExitConfirm" translation="[370, 232]" focusable="true">
-                    <Rectangle id="exitConfirmBorder" width="240" height="68" color="0x121214FF" />
-                    <Rectangle id="exitConfirmBg" translation="[2, 2]" width="236" height="64" color="0x2B161EFF" />
+                <Group id="btnExitConfirm" focusable="true" translation="[406, 256]">
+                    <Rectangle id="exitConfirmBorder" width="296" height="78" color="0x121214FF" />
+                    <Rectangle id="exitConfirmBg" translation="[2, 2]" width="292" height="74" color="0x2B161EFF" />
                     <Label
                         id="exitConfirmLabel"
-                        width="240"
-                        height="68"
+                        width="296"
+                        height="78"
                         horizAlign="center"
                         vertAlign="center"
-                        font="font:SmallBoldSystemFont"
+                        font="font:MediumBoldSystemFont"
                         color="0xEF5350FF"
                         text="Sair" />
                 </Group>

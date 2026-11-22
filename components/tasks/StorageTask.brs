@@ -26,19 +26,29 @@ sub executeStorageOperation()
     print "[JESSFLIX_LOG][REGISTRY_READ] Executando StorageTask op=" + op
 
     if op = "bootstrap" then
+        bootTimer = PerfStart()
+        print "[BOOT] Bootstrap started"
+        print "[BOOT] Registry read started"
         sourceCfg = LoadActiveSourceConfig()
         scopeKey = sourceCfg.scopeKey
         favs = LoadFavoritesList(scopeKey)
         cw = LoadContinueWatchingList(scopeKey)
         devInfo = GetSafeDeviceInfoSummary()
+        MigrateRegistryToV2(scopeKey)
+        profiles = LoadProfilesList(scopeKey)
+        playbackPrefs = LoadPlaybackPreferences(scopeKey)
+        blockedCats = LoadBlockedCategories(scopeKey)
+        hasPin = HasParentalPin(scopeKey)
+        hiddenCats = LoadCategoryVisibility(scopeKey)
 
         hasCreds = (sourceCfg.credentials <> invalid and sourceCfg.credentials.hasCredentials = true)
+        print "[BOOT] Registry read finished durationMs=" + bootTimer.TotalMilliseconds().ToStr()
         print "[JESSFLIX_LOG][CREDENTIALS_FOUND] bootstrap concluido mode=" + sourceCfg.activeSourceMode + " hasCreds=" + hasCreds.ToStr()
 
         m.top.response = {
             requestToken: SafeToInt(req.requestToken, 0),
             op: "bootstrap",
-            hiddenCategories: LoadCategoryVisibility(scopeKey),
+            hiddenCategories: hiddenCats,
             isSuccess: true,
             activeSourceMode: sourceCfg.activeSourceMode,
             activeM3uUrl: sourceCfg.activeM3uUrl,
@@ -48,8 +58,14 @@ sub executeStorageOperation()
             favorites: favs,
             continueWatching: cw,
             playlists: sourceCfg.playlists,
-            deviceInfo: devInfo
+            deviceInfo: devInfo,
+            profiles: profiles,
+            playbackPreferences: playbackPrefs,
+            blockedCategories: blockedCats,
+            hasParentalPin: hasPin,
+            schemaVersion: 2
         }
+        print "[BOOT] Bootstrap response published isSuccess=true"
         return
     else if op = "load_scope" then
         favs = LoadFavoritesList(scopeKey)
@@ -177,6 +193,29 @@ sub executeStorageOperation()
             continueWatching: cw
         }
         return
+    else if op = "delete_progress" then
+        delId = SafeToString(req.itemId, "")
+        delType = SafeToString(req.itemType, "")
+        delSeriesId = SafeToString(req.seriesId, "")
+        if req.item <> invalid and type(req.item) = "roAssociativeArray" then
+            if delId = "" then delId = SafeToString(req.item.id, "")
+            if delType = "" then delType = SafeToString(req.item.itemType, SafeToString(req.item.contentType, "movie"))
+            if delSeriesId = "" then delSeriesId = SafeToString(req.item.seriesId, "")
+            if delSeriesId = "" and req.item.parentItem <> invalid then
+                delSeriesId = SafeToString(req.item.parentItem.seriesId, SafeToString(req.item.parentItem.id, ""))
+            end if
+        end if
+        if delType = "" then delType = "movie"
+        deleted = DeletePlaybackProgressItem(scopeKey, delId, delType, delSeriesId)
+        cw = LoadContinueWatchingList(scopeKey)
+        m.top.response = {
+            requestToken: SafeToInt(req.requestToken, 0),
+            op: "delete_progress",
+            isSuccess: deleted,
+            scopeKey: scopeKey,
+            continueWatching: cw
+        }
+        return
     else if op = "save_category_visibility" then
         saved = SaveCategoryVisibility(scopeKey, req.preferences)
         m.top.response = {
@@ -191,6 +230,110 @@ sub executeStorageOperation()
             op: "clear_temp_cache",
             isSuccess: true,
             removedCount: removed
+        }
+        return
+    else if op = "load_search_history" then
+        history = LoadSearchHistory(scopeKey)
+        m.top.response = {
+            requestToken: SafeToInt(req.requestToken, 0),
+            op: "load_search_history",
+            isSuccess: true,
+            scopeKey: scopeKey,
+            searchHistory: history
+        }
+        return
+    else if op = "save_search_query" then
+        q = SafeToString(req.query, "")
+        saved = SaveSearchQuery(scopeKey, q)
+        history = LoadSearchHistory(scopeKey)
+        m.top.response = {
+            requestToken: SafeToInt(req.requestToken, 0),
+            op: "save_search_query",
+            isSuccess: saved,
+            scopeKey: scopeKey,
+            searchHistory: history
+        }
+        return
+    else if op = "clear_search_history" then
+        cleared = ClearSearchHistory(scopeKey)
+        m.top.response = {
+            requestToken: SafeToInt(req.requestToken, 0),
+            op: "clear_search_history",
+            isSuccess: cleared,
+            scopeKey: scopeKey,
+            searchHistory: []
+        }
+        return
+    else if op = "load_playback_preferences" then
+        prefs = LoadPlaybackPreferences(scopeKey)
+        m.top.response = {
+            requestToken: SafeToInt(req.requestToken, 0),
+            op: "load_playback_preferences",
+            isSuccess: true,
+            scopeKey: scopeKey,
+            playbackPreferences: prefs
+        }
+        return
+    else if op = "save_playback_preferences" then
+        saved = SavePlaybackPreferences(scopeKey, req.preferences)
+        prefs = LoadPlaybackPreferences(scopeKey)
+        m.top.response = {
+            requestToken: SafeToInt(req.requestToken, 0),
+            op: "save_playback_preferences",
+            isSuccess: saved,
+            scopeKey: scopeKey,
+            playbackPreferences: prefs
+        }
+        return
+    else if op = "load_profiles" then
+        profiles = LoadProfilesList(scopeKey)
+        m.top.response = {
+            requestToken: SafeToInt(req.requestToken, 0),
+            op: "load_profiles",
+            isSuccess: true,
+            scopeKey: scopeKey,
+            profiles: profiles
+        }
+        return
+    else if op = "save_active_profile" then
+        profId = SafeToString(req.profileId, "profile_main")
+        saved = SetActiveProfile(scopeKey, profId)
+        profiles = LoadProfilesList(scopeKey)
+        m.top.response = {
+            requestToken: SafeToInt(req.requestToken, 0),
+            op: "save_active_profile",
+            isSuccess: saved,
+            scopeKey: scopeKey,
+            profiles: profiles
+        }
+        return
+    else if op = "verify_parental_pin" then
+        pin = SafeToString(req.pin, "")
+        isValid = VerifyParentalPin(pin, scopeKey)
+        m.top.response = {
+            requestToken: SafeToInt(req.requestToken, 0),
+            op: "verify_parental_pin",
+            isSuccess: isValid,
+            isValidPin: isValid
+        }
+        return
+    else if op = "save_parental_pin" then
+        pin = SafeToString(req.pin, "")
+        saved = SaveParentalPin(pin, scopeKey)
+        m.top.response = {
+            requestToken: SafeToInt(req.requestToken, 0),
+            op: "save_parental_pin",
+            isSuccess: saved,
+            hasPin: HasParentalPin(scopeKey)
+        }
+        return
+    else if op = "save_blocked_categories" then
+        saved = SaveBlockedCategories(scopeKey, req.blockedMap)
+        m.top.response = {
+            requestToken: SafeToInt(req.requestToken, 0),
+            op: "save_blocked_categories",
+            isSuccess: saved,
+            blockedCategories: LoadBlockedCategories(scopeKey)
         }
         return
     end if

@@ -102,3 +102,31 @@ end function
 function EpgHourMinute(date as object) as string
     return Right("0" + date.GetHours().ToStr(), 2) + ":" + Right("0" + date.GetMinutes().ToStr(), 2)
 end function
+
+
+function GetChannelEpgCached(channelId as string) as dynamic
+    cleanId = SafeToString(channelId, "").Trim()
+    if cleanId = "" then return invalid
+    cachePath = "tmp:/epg_" + cleanId + ".json"
+    ba = CreateObject("roByteArray")
+    if ba = invalid or not ba.ReadFile(cachePath) then return invalid
+    raw = ba.ToAsciiString()
+    if raw = invalid or Len(raw) = 0 then return invalid
+    obj = ParseJson(raw)
+    if obj = invalid or type(obj) <> "roAssociativeArray" then return invalid
+    dt = CreateObject("roDateTime")
+    if dt.AsSeconds() - SafeToInt(obj.cachedAt, 0) > 3600 then return invalid
+    return obj.listings
+end function
+
+sub SaveChannelEpgCache(channelId as string, listings as object)
+    cleanId = SafeToString(channelId, "").Trim()
+    if cleanId = "" or listings = invalid then return
+    dt = CreateObject("roDateTime")
+    cacheObj = { cachedAt: dt.AsSeconds(), listings: listings }
+    ba = CreateObject("roByteArray")
+    if ba <> invalid then
+        ba.FromAsciiString(FormatJson(cacheObj))
+        ba.WriteFile("tmp:/epg_" + cleanId + ".json")
+    end if
+end sub

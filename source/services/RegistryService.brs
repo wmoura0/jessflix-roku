@@ -69,18 +69,36 @@ function LoadXtreamCredentials() as object
 end function
 
 function LoadActiveSourceConfig() as object
-    creds = LoadXtreamCredentials()
-    playlists = LoadSavedM3uPlaylists()
-
     sec = GetRegistrySection("jessflix_auth_v1")
+    serverUrl = ""
+    username = ""
+    password = ""
     savedMode = ""
     savedM3uUrl = ""
     savedM3uName = ""
     if sec <> invalid then
+        serverUrl = SafeToString(sec.Read("server_url"), "")
+        username = SafeToString(sec.Read("username"), "")
+        password = SafeToString(sec.Read("password"), "")
         savedMode = SafeToString(sec.Read("active_source_mode"), "")
         savedM3uUrl = SafeToString(sec.Read("active_m3u_url"), "")
         savedM3uName = SafeToString(sec.Read("active_m3u_name"), "")
     end if
+
+    hasCreds = (serverUrl <> "" and username <> "" and password <> "")
+    scopeKey = "unconfigured_scope"
+    if hasCreds then
+        scopeKey = BuildAccountScopeKey(serverUrl, username)
+    end if
+    creds = {
+        serverUrl: serverUrl,
+        username: username,
+        password: password,
+        hasCredentials: hasCreds,
+        scopeKey: scopeKey
+    }
+
+    playlists = LoadSavedM3uPlaylists()
 
     ' Se active_m3u_url contiver caracteres de máscara '***' de versão antiga, anula para auto-recuperar
     if Instr(1, savedM3uUrl, "***") > 0 then
@@ -264,9 +282,7 @@ function LoadContinueWatchingList(scopeKey as string) as object
     validItems = []
     for each item in parsed
         if type(item) = "roAssociativeArray" then
-            posSecs = SafeToInt(item.positionSecs, 0)
-            durSecs = SafeToInt(item.durationSecs, 0)
-            if CanResumePlayback(posSecs, durSecs) then
+            if IsValidContinueWatchingEntry(item) then
                 validItems.Push(item)
             end if
         end if
@@ -289,6 +305,20 @@ function GetSavedPlaybackPosition(scopeKey as string, itemType as string, stream
 end function
 
 ' Salva ou atualiza o progresso de um filme ou episódio no índice Continue Watching
+function DeletePlaybackProgressItem(scopeKey as string, itemId as string, itemType as string, seriesId = "" as string) as boolean
+    currentList = LoadContinueWatchingList(scopeKey)
+    updatedList = RemoveItemFromProgressList(currentList, itemId, itemType, seriesId)
+    sec = GetRegistrySection("jessflix_progress_v1")
+    if sec = invalid then return false
+    regKey = BuildProgressMapKey(scopeKey)
+    jsonStr = FormatJson(updatedList)
+    if jsonStr <> invalid then
+        if not sec.Write(regKey, jsonStr) then return false
+        return sec.Flush()
+    end if
+    return false
+end function
+
 function SavePlaybackProgressItem(scopeKey as string, mediaItem as object, positionSecs as integer, durationSecs as integer) as boolean
     if mediaItem = invalid or durationSecs <= 0 then return false
     currentList = LoadContinueWatchingList(scopeKey)
@@ -395,14 +425,24 @@ end function
 function ClearTempSessionCacheOnly() as integer
     fs = CreateObject("roFileSystem")
     if fs = invalid then return 0
-    files = fs.Find("tmp:/", "jf_")
     deletedCount = 0
+    files = fs.Find("tmp:/", "jf_")
     if files <> invalid then
         for each fName in files
             if fs.Delete("tmp:/" + fName) then
                 deletedCount = deletedCount + 1
             end if
         end for
+    end if
+    if fs.Exists("cachefs:/") then
+        cacheFiles = fs.Find("cachefs:/", "jf_sidx_")
+        if cacheFiles <> invalid then
+            for each cName in cacheFiles
+                if fs.Delete("cachefs:/" + cName) then
+                    deletedCount = deletedCount + 1
+                end if
+            end for
+        end if
     end if
     return deletedCount
 end function
@@ -435,4 +475,194 @@ function GetSafeDeviceInfoSummary() as object
         osVersion: osVer,
         localIp: localIp
     }
+end function
+
+
+' =============================================================================
+' 6. PERFIS, CONTROLE PARENTAL, PREFERÊNCIAS E MIGRAÇÃO v2.0.0
+' =============================================================================
+
+function HashParentalPin(pin as string, salt = "jf_roku_2026" as string) as string
+    cleanPin = SafeToString(pin, "").Trim()
+    if cleanPin = "" then return ""
+    combined = salt + "_" + cleanPin + "_jessflix"
+    ba = CreateObject("roByteArray")
+    ba.FromAsciiString(combined)
+    evp = CreateObject("roEVPDigest")
+    if evp <> invalid then
+        evp.Setup("sha256")
+        evp.Update(ba)
+        return evp.Result()
+    end if
+    sum = 0
+    for i = 0 to ba.Count() - 1
+        sum = (sum * 31 + ba[i]) mod 2147483647
+    end for
+    return "chk_" + sum.ToStr()
+end function
+
+function VerifyParentalPin(arg1 as string, arg2 = "" as string) as boolean
+    pin = arg1
+    if arg2 <> "" then pin = arg2
+    sec = GetRegistrySection("jessflix_parental_v2")
+    if sec = invalid then return false
+    storedHash = SafeToString(sec.Read("pin_hash"), "")
+    if storedHash = "" then return true
+    inputHash = HashParentalPin(pin)
+    return (inputHash = storedHash)
+end function
+
+function SaveParentalPin(arg1 as string, arg2 = "" as string) as boolean
+    newPin = arg1
+    if arg2 <> "" then newPin = arg2
+    sec = GetRegistrySection("jessflix_parental_v2")
+    if sec = invalid then return false
+    cleanPin = SafeToString(newPin, "").Trim()
+    if cleanPin = "" then
+        sec.Delete("pin_hash")
+    else
+        sec.Write("pin_hash", HashParentalPin(cleanPin))
+    end if
+    return sec.Flush()
+end function
+
+function HasParentalPin(scopeKey = "" as string) as boolean
+    sec = GetRegistrySection("jessflix_parental_v2")
+    if sec = invalid then return false
+    storedHash = SafeToString(sec.Read("pin_hash"), "")
+    return (storedHash <> "")
+end function
+
+function LoadBlockedCategories(scopeKey = "" as string) as object
+    defaults = { live: [], movies: [], series: [] }
+    sec = GetRegistrySection("jessflix_parental_v2")
+    if sec = invalid then return defaults
+    raw = sec.Read("blocked_cats")
+    if raw = "" or raw = invalid then return defaults
+    parsed = ParseJson(raw)
+    if type(parsed) = "roAssociativeArray" then
+        for each kind in ["live", "movies", "series"]
+            if type(parsed[kind]) = "roArray" then defaults[kind] = parsed[kind]
+        end for
+    end if
+    return defaults
+end function
+
+function SaveBlockedCategories(scopeKey as string, blockedMap as object) as boolean
+    sec = GetRegistrySection("jessflix_parental_v2")
+    if sec = invalid then return false
+    if blockedMap = invalid or type(blockedMap) <> "roAssociativeArray" then return false
+    sec.Write("blocked_cats", FormatJson(blockedMap))
+    return sec.Flush()
+end function
+
+function LoadProfilesList(scopeKey = "" as string) as object
+    defaults = [
+        { id: "profile_main", name: "Principal", isKids: false, avatar: "red" },
+        { id: "profile_kids", name: "Infantil", isKids: true, avatar: "yellow" }
+    ]
+    sec = GetRegistrySection("jessflix_profiles_v2")
+    if sec = invalid then return { activeProfileId: "profile_main", profiles: defaults }
+    activeId = SafeToString(sec.Read("active_profile_id"), "profile_main")
+    rawProfiles = sec.Read("profiles")
+    profiles = defaults
+    if rawProfiles <> invalid and rawProfiles <> "" then
+        parsed = ParseJson(rawProfiles)
+        if type(parsed) = "roArray" and parsed.Count() > 0 then
+            profiles = parsed
+        end if
+    end if
+    return { activeProfileId: activeId, profiles: profiles }
+end function
+
+function SetActiveProfile(scopeKey as string, profileId as string) as boolean
+    sec = GetRegistrySection("jessflix_profiles_v2")
+    if sec = invalid then return false
+    cleanId = SafeToString(profileId, "profile_main")
+    sec.Write("active_profile_id", cleanId)
+    return sec.Flush()
+end function
+
+function LoadSearchHistory(scopeKey as string) as object
+    sec = GetRegistrySection("jessflix_search_history_v2")
+    if sec = invalid then return []
+    raw = sec.Read("recent_queries")
+    if raw = invalid or raw = "" then return []
+    parsed = ParseJson(raw)
+    if type(parsed) = "roArray" then return parsed
+    return []
+end function
+
+function SaveSearchQuery(scopeKey as string, query as string) as boolean
+    cleanQ = SafeToString(query, "").Trim()
+    if cleanQ = "" or Len(cleanQ) < 2 then return false
+    sec = GetRegistrySection("jessflix_search_history_v2")
+    if sec = invalid then return false
+    current = LoadSearchHistory(scopeKey)
+    updated = [cleanQ]
+    lCaseNew = LCase(cleanQ)
+    for each q in current
+        if LCase(SafeToString(q, "")) <> lCaseNew and updated.Count() < 8 then
+            updated.Push(q)
+        end if
+    end for
+    sec.Write("recent_queries", FormatJson(updated))
+    return sec.Flush()
+end function
+
+function ClearSearchHistory(scopeKey as string) as boolean
+    sec = GetRegistrySection("jessflix_search_history_v2")
+    if sec = invalid then return false
+    sec.Delete("recent_queries")
+    return sec.Flush()
+end function
+
+function LoadPlaybackPreferences(scopeKey = "" as string) as object
+    defaults = {
+        autoPlayNextEpisode: true,
+        autoPlayCountdownSecs: 10,
+        zappingOverlaySecs: 4,
+        resumeTolerancePercent: 92
+    }
+    sec = GetRegistrySection("jessflix_preferences_v2")
+    if sec = invalid then return defaults
+    raw = sec.Read("playback_prefs")
+    if raw = invalid or raw = "" then return defaults
+    parsed = ParseJson(raw)
+    if type(parsed) = "roAssociativeArray" then
+        if parsed.autoPlayNextEpisode <> invalid then defaults.autoPlayNextEpisode = (parsed.autoPlayNextEpisode = true)
+        if parsed.autoPlayCountdownSecs <> invalid then defaults.autoPlayCountdownSecs = SafeToInt(parsed.autoPlayCountdownSecs, 10)
+        if parsed.zappingOverlaySecs <> invalid then defaults.zappingOverlaySecs = SafeToInt(parsed.zappingOverlaySecs, 4)
+    end if
+    return defaults
+end function
+
+function SavePlaybackPreferences(scopeKey as string, prefs as object) as boolean
+    if prefs = invalid or type(prefs) <> "roAssociativeArray" then return false
+    sec = GetRegistrySection("jessflix_preferences_v2")
+    if sec = invalid then return false
+    sec.Write("playback_prefs", FormatJson(prefs))
+    return sec.Flush()
+end function
+
+function MigrateRegistryToV2(scopeKey = "" as string) as object
+    metaSec = GetRegistrySection("jessflix_meta_v2")
+    if metaSec = invalid then return { migrated: false, error: "no_registry" }
+    currentVer = SafeToInt(metaSec.Read("schema_version"), 0)
+    if currentVer >= 2 then
+        return { migrated: true, alreadyV2: true, schemaVersion: currentVer }
+    end if
+
+    prof = LoadProfilesList(scopeKey)
+    prefs = LoadPlaybackPreferences(scopeKey)
+    SavePlaybackPreferences(scopeKey, prefs)
+
+    metaSec.Write("schema_version", "2")
+    dt = CreateObject("roDateTime")
+    metaSec.Write("migrated_at", dt.AsSeconds().ToStr())
+    metaSec.Write("previous_version", "1.7.9")
+    metaSec.Flush()
+
+    print "[JESSFLIX_LOG][MIGRATION_V2] Migracao para esquema v2.0.0 concluida com sucesso. Dados v1.7.9 preservados."
+    return { migrated: true, alreadyV2: false, schemaVersion: 2 }
 end function

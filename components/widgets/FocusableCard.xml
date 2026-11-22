@@ -17,6 +17,7 @@
     <field id="isPrimary" type="boolean" value="false" onChange="onFocusVisualChanged" />
     <field id="itemNumber" type="string" value="" onChange="onContentChanged" />
   </interface>
+  <script type="text/brightscript" uri="pkg:/source/utils/AppTheme.brs" />
   <script type="text/brightscript" uri="pkg:/components/widgets/FocusableCard.brs" />
   <children>
     <RoundedPanel id="figmaOutline" visible="false" fillColor="0xEB040BFF" />
@@ -31,19 +32,19 @@
     </Rectangle>
     <Rectangle id="iconFrame" translation="[20, 28]" width="84" height="84" color="0x0C1726FF" visible="false" />
     <Poster id="iconPoster" translation="[24, 32]" width="76" height="76" loadDisplayMode="scaleToFit" visible="false" />
-    <Rectangle id="badgeBg" translation="[226, 16]" width="124" height="28" color="0x0C1A2BFF" visible="false">
-      <Rectangle id="liveDot" translation="[10, 9]" width="10" height="10" color="0x00E676FF" visible="false" />
-      <Label id="badgeLabel" width="124" height="28" horizAlign="center" vertAlign="center" font="font:SmallestBoldSystemFont" color="0xEB040BFF" text="" />
+    <Rectangle id="badgeBg" translation="[226, 16]" width="128" height="32" color="0x0C1A2BFF" visible="false">
+      <Rectangle id="liveDot" translation="[10, 11]" width="10" height="10" color="0x00E676FF" visible="false" />
+      <Label id="badgeLabel" width="128" height="32" horizAlign="center" vertAlign="center" font="font:SmallBoldSystemFont" color="0xEB040BFF" text="" />
     </Rectangle>
-    <Label id="titleLabel" translation="[24, 24]" width="310" height="40" vertAlign="center" font="font:MediumBoldSystemFont" color="0xF7F7FAFF" text="" />
-    <Label id="subtitleLabel" translation="[24, 68]" width="310" height="32" vertAlign="center" font="font:SmallestSystemFont" color="0x9E9EA8FF" text="" />
+    <Label id="titleLabel" translation="[24, 20]" width="310" height="38" vertAlign="center" font="font:MediumBoldSystemFont" color="0xF7F7FAFF" text="" />
+    <Label id="subtitleLabel" translation="[24, 62]" width="310" height="34" vertAlign="center" font="font:SmallSystemFont" color="0x9E9EA8FF" text="" />
     <Rectangle id="progressTrack" translation="[24, 116]" width="312" height="6" color="0x0B1522FF" visible="false">
       <Rectangle id="progressFill" width="0" height="6" color="0xEB040BFF" />
     </Rectangle>
     <Rectangle id="figmaProgressTrack" width="0" height="6" visible="false" color="0x29292EFF" />
     <Rectangle id="figmaProgressFill" width="0" height="6" visible="false" color="0xEB040BFF" />
-    <Label id="figmaChevron" visible="false" width="35" height="41" text="›" font="font:MediumSystemFont" color="0xF7F7FAFF" />
-    <Label id="figmaChannelNumber" visible="false" translation="[10,15]" width="45" height="21" font="font:SmallestSystemFont" color="0x9E9EA8FF" />
+    <Label id="figmaChevron" visible="false" width="38" height="44" text="&gt;" font="font:MediumSystemFont" color="0xF7F7FAFF" />
+    <Label id="figmaChannelNumber" visible="false" translation="[14,19]" width="58" height="28" font="font:SmallBoldSystemFont" color="0x9E9EA8FF" />
   </children>
   <script type="text/brightscript" uri="pkg:/source/utils/FigmaUI.brs" />
 </component>

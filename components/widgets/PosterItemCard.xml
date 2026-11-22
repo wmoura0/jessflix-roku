@@ -12,6 +12,7 @@
     <field id="figmaStyle" type="string" value="" onChange="onCardChanged" />
     <field id="progressRatio" type="float" value="-1" onChange="onCardChanged" />
   </interface>
+  <script type="text/brightscript" uri="pkg:/source/utils/AppTheme.brs" />
   <script type="text/brightscript" uri="pkg:/components/widgets/PosterItemCard.brs" />
   <children>
     <RoundedPanel id="figmaOutline" visible="false" fillColor="0xEB040BFF" />
@@ -21,15 +22,15 @@
     <Label id="placeholderGlyph" translation="[0, 50]" width="276" height="220" horizAlign="center" vertAlign="center" font="font:LargeBoldSystemFont" color="0x253B55FF" text="JF" />
     <Poster id="coverPoster" translation="[0, 0]" width="276" height="390" loadDisplayMode="scaleToZoom" visible="false" />
     <Poster id="scrimPoster" uri="pkg:/images/poster_scrim.png" translation="[0, 240]" width="276" height="150" loadDisplayMode="scaleToFit" />
-    <Rectangle id="badgeRect" translation="[12, 12]" width="84" height="24" color="0x030304CC">
-      <Label id="badgeLabel" width="84" height="24" horizAlign="center" vertAlign="center" font="font:SmallestBoldSystemFont" color="0xEB040BFF" text="FILME" />
+    <Rectangle id="badgeRect" translation="[12, 12]" width="96" height="30" color="0x030304CC">
+      <Label id="badgeLabel" width="96" height="30" horizAlign="center" vertAlign="center" font="font:SmallBoldSystemFont" color="0xEB040BFF" text="FILME" />
     </Rectangle>
-    <RoundedPanel id="figmaHeartCircle" visible="false" panelWidth="38" panelHeight="38" radius="19" fillColor="0xEB040BFF" />
-    <Rectangle id="ratingBg" translation="[180, 12]" width="84" height="24" color="0x030304CC" visible="false">
-      <Label id="ratingLabel" width="84" height="24" horizAlign="center" vertAlign="center" font="font:SmallestBoldSystemFont" color="0xFFB300FF" text="" />
+    <RoundedPanel id="figmaHeartCircle" visible="false" panelWidth="44" panelHeight="44" radius="22" fillColor="0xEB040BFF" />
+    <Rectangle id="ratingBg" translation="[168, 12]" width="96" height="30" color="0x030304CC" visible="false">
+      <Label id="ratingLabel" width="96" height="30" horizAlign="center" vertAlign="center" font="font:SmallBoldSystemFont" color="0xFFB300FF" text="" />
     </Rectangle>
-    <Label id="titleLabel" translation="[14, 326]" width="248" height="32" vertAlign="center" font="font:SmallBoldSystemFont" color="0xF7F7FAFF" text="" />
-    <Label id="metaLabel" translation="[14, 356]" width="248" height="24" vertAlign="center" font="font:SmallestSystemFont" color="0x9E9EA8FF" text="" />
+    <Label id="titleLabel" translation="[12, 314]" width="252" height="60" wrap="true" maxLines="2" vertAlign="top" font="font:SmallBoldSystemFont" color="0xF7F7FAFF" text="" />
+    <Label id="metaLabel" translation="[12, 360]" width="252" height="28" vertAlign="center" font="font:SmallSystemFont" color="0x9E9EA8FF" text="" />
     <Poster id="focusFrame" uri="pkg:/images/card_focus_ring.png" translation="[-6, -6]" width="288" height="402" loadDisplayMode="scaleToFit" visible="false" />
     <Rectangle id="figmaProgressTrack" width="0" height="6" visible="false" color="0x29292EFF" />
     <Rectangle id="figmaProgressFill" width="0" height="6" visible="false" color="0xEB040BFF" />

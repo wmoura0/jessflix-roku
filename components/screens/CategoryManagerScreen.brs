@@ -10,6 +10,10 @@ sub init()
     m.zone = "tabs"
     m.categories = []
     m.hidden = {}
+    typo = GetTypography()
+    UiFont(m.top.findNode("categoryHeaderTitle"), typo.titleCompact, true)
+    UiFont(m.top.findNode("categoryCount"), typo.metadata, false)
+    UiFont(m.top.findNode("categoryStatus"), typo.metadata, false)
 end sub
 
 sub restoreFocus()
