@@ -8,7 +8,7 @@
 sub init()
     m.bootTimer = PerfStart()
     print "[BOOT] MainScene initialized"
-    print "[HOME][BOOT_START] Iniciando boot do JessFlix Roku v1.8.0"
+    print "[HOME][BOOT_START] Iniciando boot do JessFlix Roku v2.1.0"
     m.figmaSidebar=m.top.findNode("globalSidebar")
     m.globalHeader=m.top.findNode("globalHeader")
     m.figmaSidebar.observeField("selectedIndex","onGlobalSidebarSelected")
