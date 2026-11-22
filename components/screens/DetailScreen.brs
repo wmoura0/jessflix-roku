@@ -10,6 +10,7 @@ sub init()
     m.mainTitleLabel = m.top.findNode("mainTitleLabel")
     m.badgesLabel = m.top.findNode("badgesLabel")
     m.plotLabel = m.top.findNode("plotLabel")
+    m.syncStatusLabel = m.top.findNode("syncStatusLabel")
 
     m.btnPlayPrimary = m.top.findNode("btnPlayPrimary")
     m.btnPlayRestart = m.top.findNode("btnPlayRestart")
@@ -57,6 +58,7 @@ sub init()
     UiFont(m.mainTitleLabel, typo.titleCompact, true)
     UiFont(m.badgesLabel, typo.metadata, true)
     UiFont(m.plotLabel, typo.body, false)
+    if m.syncStatusLabel <> invalid then UiFont(m.syncStatusLabel, typo.small, true)
     UiFont(m.seasonsHeaderLabel, typo.body, true)
     UiFont(m.top.findNode("vodTechHeaderLabel"), typo.body, true)
     UiFont(m.vodTechDetailsLabel, typo.card, false)
@@ -140,6 +142,9 @@ sub onItemDataChanged()
             m.episodesMap = item.episodesBySeason
             if m.top.resumeEpisodeId <> "" then
                 loc = SeriesResumeLocation(item, m.top.resumeEpisodeId)
+                if loc = invalid then
+                    loc = SeriesResumeLocation(item, "", SafeToInt(item.resumeSeasonNumber, 0), SafeToInt(item.resumeEpisodeNum, 0))
+                end if
                 if loc <> invalid then
                     m.seasonIndex = loc.seasonIndex
                     m.seasonOffset = Int(m.seasonIndex / 4) * 4
@@ -214,6 +219,9 @@ sub onDetailedInfoChanged()
         loc = info.resumeLocation
         if loc = invalid and m.top.resumeEpisodeId <> "" then
             loc = SeriesResumeLocation(info, m.top.resumeEpisodeId)
+            if loc = invalid then
+                loc = SeriesResumeLocation(info, "", SafeToInt(item.resumeSeasonNumber, 0), SafeToInt(item.resumeEpisodeNum, 0))
+            end if
         end if
         if loc <> invalid then
             m.seasonIndex = loc.seasonIndex
@@ -296,6 +304,18 @@ sub renderEpisodesPage()
         m.seasonsHeaderLabel.text = "TEMPORADAS & EPISÓDIOS"
     end if
 
+    seriesCover = ""
+    if m.playbackMetadata <> invalid then seriesCover = SafeToString(m.playbackMetadata.cover, "")
+    if seriesCover = "" and m.top.itemData <> invalid then seriesCover = SafeToString(m.top.itemData.iconUrl, SafeToString(m.top.itemData.cover, ""))
+    seasonCover = ""
+    if m.seasonIndex >= 0 and m.seasonIndex < m.seasonsData.Count() then
+        seasonCover = SafeToString(m.seasonsData[m.seasonIndex].cover, "")
+    end if
+    curSeriesId = ""
+    if m.top.itemData <> invalid then
+        curSeriesId = SafeToString(m.top.itemData.seriesId, SafeToString(m.top.itemData.id, ""))
+    end if
+
     m.visibleEpisodes = []
     startIdx = m.epPage * 6
     for i = 0 to 5
@@ -305,21 +325,64 @@ sub renderEpisodesPage()
             ep = m.currentEpisodes[idx]
             m.visibleEpisodes.Push(ep)
             slot.visible = true
-            slot.iconUri = ""
+            thumbChain = ResolveEpisodeThumbnailChain(ep, seasonCover, seriesCover)
+            slot.fallbackIconUri = thumbChain.fallback
+            slot.iconUri = thumbChain.primary
+            slot.itemNumber = "E" + SafeToInt(ep.episodeNum, 1).ToStr()
             slot.titleText = SafeToString(ep.title, "Episódio")
-            savedEpSecs = GetPositionFromProgressList(m.top.continueWatchingItems, "series", SafeToString(ep.id, ""))
-            baseSub = "Temporada " + SafeToInt(ep.seasonNumber, 1).ToStr() + " • Episódio " + SafeToInt(ep.episodeNum, 1).ToStr()
-            if savedEpSecs >= 10 then
-                baseSub = baseSub + " • Retomar em " + FormatDurationSeconds(savedEpSecs)
-                epDur = SafeToInt(ep.durationSecs, 0)
+            epId = SafeToString(ep.id, "")
+            epProg = GetEpisodeProgressFromList(m.top.continueWatchingItems, curSeriesId, epId)
+            savedEpSecs = epProg.positionSecs
+            if savedEpSecs <= 0 then savedEpSecs = GetPositionFromProgressList(m.top.continueWatchingItems, "series", epId)
+            epDur = SafeToInt(ep.durationSecs, 0)
+            if epDur <= 0 then epDur = SafeToInt(epProg.durationSecs, 0)
+            epDurLabel = ""
+            if epDur > 0 then
+                epDurLabel = FormatDurationSeconds(epDur)
+            else if SafeToString(ep.duration, "") <> "" then
+                epDurLabel = SafeToString(ep.duration, "")
+            end if
+            baseSub = "T" + SafeToInt(ep.seasonNumber, 1).ToStr() + " • Ep " + SafeToInt(ep.episodeNum, 1).ToStr()
+            if epDurLabel <> "" then baseSub = baseSub + " • " + epDurLabel
+            if epProg.completed = true then
+                baseSub = baseSub + " • Assistido"
+                slot.progressRatio = 1.0
+                slot.isCompleted = true
+                slot.isSelected = epProg.isCurrent
+                slot.badgeText = "ASSISTIDO"
+            else if savedEpSecs >= 10 then
+                baseSub = baseSub + " • Em " + FormatDurationSeconds(savedEpSecs)
                 if epDur > 0 then
                     slot.progressRatio = (savedEpSecs / epDur)
+                else
+                    slot.progressRatio = 0.05
                 end if
+                slot.isCompleted = false
+                slot.isSelected = epProg.isCurrent
+                if epProg.isCurrent then
+                    slot.badgeText = "ATUAL"
+                else
+                    slot.badgeText = SafeToString(ep.badge, "EP")
+                end if
+            else if epProg.isCurrent then
+                slot.progressRatio = -1.0
+                slot.isCompleted = false
+                slot.isSelected = true
+                slot.badgeText = "ATUAL"
+            else
+                slot.progressRatio = -1.0
+                slot.isCompleted = false
+                slot.isSelected = false
+                slot.badgeText = SafeToString(ep.badge, "EP")
             end if
             slot.subtitleText = baseSub
-            slot.badgeText = SafeToString(ep.badge, "EP")
         else
             slot.visible = false
+            slot.iconUri = ""
+            slot.fallbackIconUri = ""
+            slot.progressRatio = -1.0
+            slot.isCompleted = false
+            slot.isSelected = false
         end if
     end for
 end sub
@@ -329,9 +392,42 @@ sub onPersistenceDataChanged()
     item = m.top.itemData
     if item = invalid then return
     itemType = NormalizeMediaTypeKey(SafeToString(item.itemType, SafeToString(item.contentType, "movie")))
-    itemId = SafeToString(item.id, "0")
+    itemId = ResolveStableMediaId(item, itemType)
+    if itemId = "" then itemId = SafeToString(item.id, "0")
     posFromList = GetPositionFromProgressList(m.top.continueWatchingItems, itemType, itemId)
     m.savedPositionSecs = posFromList
+    if m.syncStatusLabel <> invalid then
+        syncNotice = ""
+        if type(m.top.continueWatchingItems) = "roArray" then
+            canonTarget = itemId
+            for each cwItem in m.top.continueWatchingItems
+                if type(cwItem) = "roAssociativeArray" then
+                    cwType = NormalizeMediaTypeKey(SafeToString(cwItem.itemType, SafeToString(cwItem.contentType, "movie")))
+                    if cwType = itemType then
+                        cwMatchId = SafeToString(cwItem.id, "")
+                        if cwType = "series" then cwMatchId = SafeToString(cwItem.seriesId, cwMatchId)
+                        if cwMatchId = canonTarget and SafeToString(cwItem.syncSource, "") = "cloud" then
+                            if SafeToInt(cwItem.positionSecs, 0) >= 10 then
+                                syncNotice = "Sincronizado • Em " + FormatDurationSeconds(SafeToInt(cwItem.positionSecs, 0))
+                            else if cwItem.completed = true then
+                                syncNotice = "Sincronizado • Concluído"
+                            else if SafeToString(cwItem.resumeEpisodeId, "") <> "" then
+                                syncNotice = "Sincronizado • " + SafeToString(cwItem.badge, "Série")
+                            end if
+                            exit for
+                        end if
+                    end if
+                end if
+            end for
+        end if
+        if syncNotice <> "" then
+            m.syncStatusLabel.text = syncNotice
+            m.syncStatusLabel.visible = true
+        else
+            m.syncStatusLabel.text = ""
+            m.syncStatusLabel.visible = false
+        end if
+    end if
     refreshPlayButtonState()
     refreshFavoriteButtonState()
     if m.isSeries and m.currentEpisodes.Count() > 0 then
@@ -465,13 +561,23 @@ sub triggerPlayback(startFromZero as boolean, customEpisode = invalid as dynamic
         m.plotLabel.text = "Aguarde os metadados dos episódios antes de reproduzir."
         return
     end if
+    epAltStreamId = 0
+    epDurSecs = SafeToInt(item.durationSecs, 0)
+    epSeasonNum = 1
+    epEpNum = 1
+    epTitleStr = ""
     if selectedEpisode <> invalid then
         directSource = SafeToString(selectedEpisode.directSource, "")
         epBadge = SafeToString(selectedEpisode.badge, "EP")
         playTitle = SafeToString(item.title, "Série") + " — " + epBadge
         playSubtitle = SafeToString(selectedEpisode.title, "")
+        epTitleStr = playSubtitle
         targetIdStr = SafeToString(selectedEpisode.id, targetIdStr)
         targetStreamInt = SafeToInt(selectedEpisode.streamId, SafeToInt(selectedEpisode.id, 0))
+        epAltStreamId = SafeToInt(selectedEpisode.altStreamId, 0)
+        epDurSecs = SafeToInt(selectedEpisode.durationSecs, epDurSecs)
+        epSeasonNum = SafeToInt(selectedEpisode.seasonNumber, 1)
+        epEpNum = SafeToInt(selectedEpisode.episodeNum, 1)
         epUrl = SafeToString(selectedEpisode.streamUrl, "")
         if epUrl <> "" then targetStreamUrl = epUrl
         epFmt = SafeToString(selectedEpisode.streamFormat, "")
@@ -480,9 +586,17 @@ sub triggerPlayback(startFromZero as boolean, customEpisode = invalid as dynamic
             ext = SafeToString(selectedEpisode.containerExtension, ext)
         end if
 
-        resumeSecs = GetPositionFromProgressList(m.top.continueWatchingItems, "series", targetIdStr)
+        epSeriesKey = SafeToString(item.seriesId, SafeToString(item.id, ""))
+        epProg = GetEpisodeProgressFromList(m.top.continueWatchingItems, epSeriesKey, targetIdStr)
+        if epProg.completed = true then
+            resumeSecs = 0
+        else if epProg.positionSecs >= 10 then
+            resumeSecs = epProg.positionSecs
+        else
+            resumeSecs = GetPositionFromProgressList(m.top.continueWatchingItems, "series", targetIdStr)
+        end if
         if startFromZero then resumeSecs = 0
-        nextEpisodeObj = FindNextSeriesEpisode({ seasons: m.seasonsData, episodesBySeason: m.episodesMap }, SafeToInt(selectedEpisode.seasonNumber, 1), targetIdStr)
+        nextEpisodeObj = FindNextSeriesEpisode({ seasons: m.seasonsData, episodesBySeason: m.episodesMap }, epSeasonNum, targetIdStr)
     end if
 
     itemType = NormalizeMediaTypeKey(SafeToString(item.itemType, SafeToString(item.contentType, "movie")))
@@ -492,7 +606,9 @@ sub triggerPlayback(startFromZero as boolean, customEpisode = invalid as dynamic
     m.top.playAction = {
         id: targetIdStr,
         streamId: targetStreamInt,
+        altStreamId: epAltStreamId,
         seriesId: SafeToString(item.seriesId, SafeToString(item.id, "")),
+        seriesTitle: SafeToString(item.title, ""),
         itemType: itemType,
         contentType: itemType,
         title: playTitle,
@@ -504,6 +620,11 @@ sub triggerPlayback(startFromZero as boolean, customEpisode = invalid as dynamic
         streamFormat: targetStreamFormat,
         streamUrl: targetStreamUrl,
         initialPositionSecs: resumeSecs,
+        durationSecs: epDurSecs,
+        seasonNumber: epSeasonNum,
+        episodeNum: epEpNum,
+        episodeTitle: epTitleStr,
+        isManualReset: (startFromZero = true),
         isDemo: isDemoFlag,
         episode: selectedEpisode,
         nextEpisode: nextEpisodeObj
@@ -701,7 +822,15 @@ sub restoreFocus()
 end sub
 
 sub suspendDetails()
-    ' No network callbacks may mutate hidden details; MainScene also validates target/epoch.
+    ' Libera texturas de episodios fora de visao ao abrir o player e evita mutacoes concorrentes
+    if m.epSlots <> invalid then
+        for each slot in m.epSlots
+            if slot <> invalid then
+                slot.iconUri = ""
+                slot.fallbackIconUri = ""
+            end if
+        end for
+    end if
 end sub
 
 sub onDetailStatusChanged()
@@ -709,6 +838,7 @@ sub onDetailStatusChanged()
 end sub
 
 sub releaseDetails()
+    suspendDetails()
     m.playbackMetadata = invalid
     m.seasonsData = []
     m.episodesMap = {}
@@ -717,4 +847,8 @@ sub releaseDetails()
     m.top.detailedInfo = invalid
     m.top.itemData = invalid
     m.coverPoster.uri = ""
+    if m.syncStatusLabel <> invalid then
+        m.syncStatusLabel.text = ""
+        m.syncStatusLabel.visible = false
+    end if
 end sub

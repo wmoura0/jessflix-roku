@@ -3,6 +3,7 @@
   <interface>
     <function name="restoreFocus" />
     <field id="accountSummary" type="assocarray" onChange="onAccountSummaryChanged" />
+    <field id="cloudSyncState" type="assocarray" onChange="onCloudSyncStateChanged" />
     <field id="statusMessage" type="string" value="" onChange="onStatusMessageChanged" />
     <field id="settingsAction" type="assocarray" alwaysNotify="true" />
     <field id="navigateBack" type="boolean" alwaysNotify="true" />
@@ -30,14 +31,20 @@
     <FocusableCard translation="[340,30]" cardWidth="36" cardHeight="48" figmaStyle="button" titleText="&lt;" id="btnBack" focusable="true" visible="false" />
     <FocusableCard translation="[384,156]" cardWidth="1080" cardHeight="140" figmaStyle="settings" titleText="Conta" id="optManageConnection" subtitleText="Dados da conta e status da conexão" focusable="true" />
     <FocusableCard translation="[384,300]" cardWidth="1080" cardHeight="140" figmaStyle="settings" titleText="Categorias ocultas" id="optManageCategories" subtitleText="Escolha categorias para ocultar em TV, Filmes e Séries" focusable="true" />
+    <FocusableCard translation="[384,404]" cardWidth="1080" cardHeight="116" figmaStyle="settings" visible="false" titleText="Sincronização" id="optCloudSyncGroup" subtitleText="Sincronizar Continuar Assistindo entre Celular, Fire TV e Roku" focusable="true" />
     <FocusableCard translation="[384,444]" cardWidth="1080" cardHeight="140" figmaStyle="settings" visible="false" titleText="Atualizar catálogo" id="optSyncCatalog" subtitleText="" focusable="true" />
     <FocusableCard translation="[384,588]" cardWidth="1080" cardHeight="140" figmaStyle="settings" visible="false" titleText="Transferência na rede" id="optLanTransfer" subtitleText="" focusable="true" />
     <FocusableCard translation="[384,444]" cardWidth="1080" cardHeight="140" figmaStyle="settings" titleText="Diagnóstico" id="optClearTempCache" subtitleText="Status do catálogo e informações técnicas" focusable="true" />
+    <FocusableCard translation="[408,232]" cardWidth="448" cardHeight="122" figmaStyle="settings" visible="false" titleText="Gerar código de pareamento" id="optCloudSyncCreate" subtitleText="Criar código seguro para Celular/Fire TV" focusable="true" />
+    <FocusableCard translation="[408,368]" cardWidth="448" cardHeight="122" figmaStyle="settings" visible="false" titleText="Inserir código de pareamento" id="optCloudSyncJoin" subtitleText="Conectar usando código de outro dispositivo" focusable="true" />
+    <FocusableCard translation="[408,504]" cardWidth="448" cardHeight="122" figmaStyle="settings" visible="false" titleText="Sincronizar agora" id="optCloudSyncNow" subtitleText="Enviar e baixar progresso imediatamente" focusable="true" />
+    <FocusableCard translation="[408,640]" cardWidth="448" cardHeight="122" figmaStyle="settings" visible="false" titleText="Desconectar sincronização" id="optCloudSyncUnpair" subtitleText="Mantém progresso local salvo neste Roku" focusable="true" />
     <FocusableCard translation="[1490,820]" cardWidth="360" cardHeight="76" figmaStyle="button" titleText="Sair do aplicativo" id="optExitApp" focusable="true" isPrimary="true" />
     <FocusableCard translation="[1490,910]" cardWidth="360" cardHeight="68" figmaStyle="button" titleText="Desconectar" id="optLogout" focusable="true" />
     <Label translation="[384,938]" width="1470" height="76" text="" color="0xF7F7FAFF" font="font:SmallSystemFont" id="feedbackBannerLabel" wrap="true" />
     <Rectangle translation="[408,298]" width="1024" height="2" color="0x29292EFF" id="settingsDivider0" />
     <Rectangle translation="[408,442]" width="1024" height="2" color="0x29292EFF" id="settingsDivider1" />
+    <Rectangle translation="[408,524]" width="1024" height="2" color="0x29292EFF" id="settingsDivider2" visible="false" />
   </children>
   <script type="text/brightscript" uri="pkg:/source/utils/FigmaUI.brs" />
 </component>

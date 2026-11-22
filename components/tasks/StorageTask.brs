@@ -63,6 +63,7 @@ sub executeStorageOperation()
             playbackPreferences: playbackPrefs,
             blockedCategories: blockedCats,
             hasParentalPin: hasPin,
+            cloudSyncState: CloudSyncBuildSafeStatusSummary(LoadCloudSyncConfig(), LoadCloudSyncPendingQueue(scopeKey).Count()),
             schemaVersion: 2
         }
         print "[BOOT] Bootstrap response published isSuccess=true"
@@ -79,7 +80,8 @@ sub executeStorageOperation()
             scopeKey: scopeKey,
             favorites: favs,
             continueWatching: cw,
-            playlists: playlists
+            playlists: playlists,
+            cloudSyncState: CloudSyncBuildSafeStatusSummary(LoadCloudSyncConfig(), LoadCloudSyncPendingQueue(scopeKey).Count())
         }
         return
     else if op = "activate_m3u_scope" then
@@ -180,9 +182,18 @@ sub executeStorageOperation()
     else if op = "save_progress" then
         posSecs = SafeToInt(req.positionSecs, 0)
         durSecs = SafeToInt(req.durationSecs, 0)
+        extraOpts = req.extraOpts
+        allowZero = (extraOpts <> invalid and type(extraOpts) = "roAssociativeArray" and (extraOpts.allowZero = true or extraOpts.isManualReset = true))
         saved = false
-        if req.item <> invalid and durSecs > 0 and posSecs >= 10 then
-            saved = SavePlaybackProgressItem(scopeKey, req.item, posSecs, durSecs)
+        if req.item <> invalid and ((durSecs > 0 and posSecs >= 10) or allowZero) then
+            saved = SavePlaybackProgressItem(scopeKey, req.item, posSecs, durSecs, extraOpts)
+            if saved then
+                syncCfg = LoadCloudSyncConfig()
+                if syncCfg.enabled = true then
+                    dtNow = CreateObject("roDateTime")
+                    EnqueueCloudSyncPending(scopeKey, BuildCanonicalProgressKey(req.item), "upsert", cdbl(dtNow.AsSeconds()) * 1000.0#)
+                end if
+            end if
         end if
         cw = LoadContinueWatchingList(scopeKey)
         m.top.response = {
@@ -191,6 +202,38 @@ sub executeStorageOperation()
             isSuccess: saved,
             scopeKey: scopeKey,
             continueWatching: cw
+        }
+        return
+    else if op = "manual_reset_progress" then
+        resetAtMs = SafeToLongMs(req.resetAtMs, 0.0#)
+        cw = RecordManualResetProgress(scopeKey, req.item, resetAtMs)
+        m.top.response = {
+            requestToken: SafeToInt(req.requestToken, 0),
+            op: "manual_reset_progress",
+            isSuccess: true,
+            scopeKey: scopeKey,
+            continueWatching: cw,
+            cloudSyncState: CloudSyncBuildSafeStatusSummary(LoadCloudSyncConfig(), LoadCloudSyncPendingQueue(scopeKey).Count())
+        }
+        return
+    else if op = "apply_cloud_sync" then
+        mergedInput = req.mergedList
+        applied = false
+        if type(mergedInput) = "roArray" then
+            applied = ApplyMergedProgressList(scopeKey, mergedInput)
+        end if
+        if type(req.effectiveManualResets) = "roAssociativeArray" then
+            SaveManualResetsMap(scopeKey, req.effectiveManualResets)
+        end if
+        if req.clearPending = true then SaveCloudSyncPendingQueue(scopeKey, [])
+        cw = LoadContinueWatchingList(scopeKey)
+        m.top.response = {
+            requestToken: SafeToInt(req.requestToken, 0),
+            op: "apply_cloud_sync",
+            isSuccess: applied,
+            scopeKey: scopeKey,
+            continueWatching: cw,
+            cloudSyncState: CloudSyncBuildSafeStatusSummary(LoadCloudSyncConfig(), LoadCloudSyncPendingQueue(scopeKey).Count())
         }
         return
     else if op = "delete_progress" then

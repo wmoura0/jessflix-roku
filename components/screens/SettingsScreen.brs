@@ -12,8 +12,13 @@ sub init()
         m.top.findNode("optClearTempCache"),
         m.top.findNode("optLogout"),
         m.top.findNode("optExitApp"),
-        m.top.findNode("optManageCategories")
+        m.top.findNode("optManageCategories"),
+        m.top.findNode("optCloudSyncCreate"),
+        m.top.findNode("optCloudSyncJoin"),
+        m.top.findNode("optCloudSyncNow"),
+        m.top.findNode("optCloudSyncUnpair")
     ]
+    m.optCloudSyncGroup = m.top.findNode("optCloudSyncGroup")
 
     m.panelTitleLabel = m.top.findNode("panelTitleLabel")
     m.panelBodyLabel = m.top.findNode("panelBodyLabel")
@@ -22,6 +27,8 @@ sub init()
     m.focusIndex = 0
     m.showingLanGuide = false
     m.confirmClearPending = false
+    m.confirmUnpairPending = false
+    m.generatedCodeBanner = ""
 
     m.top.observeField("focusedChild", "onTopFocusChanged")
 
@@ -58,6 +65,23 @@ end sub
 
 sub onAccountSummaryChanged()
     m.confirmClearPending = false
+    m.confirmUnpairPending = false
+    if not m.showingLanGuide then
+        refreshDiagnosticPanel()
+    end if
+end sub
+
+sub onCloudSyncStateChanged()
+    m.confirmUnpairPending = false
+    syncState = m.top.cloudSyncState
+    if syncState <> invalid and type(syncState) = "roAssociativeArray" then
+        dispCode = SafeToString(syncState.pairingCodeDisplay, "")
+        if dispCode <> "" then
+            m.generatedCodeBanner = dispCode
+        else if syncState.isPaired <> true then
+            m.generatedCodeBanner = ""
+        end if
+    end if
     if not m.showingLanGuide then
         refreshDiagnosticPanel()
     end if
@@ -97,9 +121,79 @@ sub showLanTransferGuide()
     m.feedbackBannerLabel.text = "Aguardando recebimento na porta 8060 (" + tvIp + ") ou pressione a opção 1 para digitar na TV."
 end sub
 
+function formatCloudSyncLastTime(syncAtMs as double) as string
+    if syncAtMs <= 0.0# then return "Nunca sincronizado"
+    dt = CreateObject("roDateTime")
+    nowMs = cdbl(dt.AsSeconds()) * 1000.0#
+    diffSecs = Int((nowMs - syncAtMs) / 1000.0#)
+    if diffSecs < 0 then diffSecs = 0
+    if diffSecs < 60 then return "Agora mesmo"
+    diffMins = Int(diffSecs / 60)
+    if diffMins < 60 then return "Há " + diffMins.ToStr() + " min"
+    dtSync = CreateObject("roDateTime")
+    dtSync.FromSeconds(Int(syncAtMs / 1000.0#))
+    dtSync.ToLocalTime()
+    hh = Right("0" + dtSync.GetHours().ToStr(), 2)
+    mm = Right("0" + dtSync.GetMinutes().ToStr(), 2)
+    dd = Right("0" + dtSync.GetDayOfMonth().ToStr(), 2)
+    mo = Right("0" + dtSync.GetMonth().ToStr(), 2)
+    return dd + "/" + mo + " às " + hh + ":" + mm
+end function
+
 sub refreshDiagnosticPanel()
     if m.panelBodyLabel = invalid then return
     m.showingLanGuide = false
+    syncState = m.top.cloudSyncState
+    isPaired = false
+    maskedCode = "Nenhum código pareado"
+    lastSyncTxt = "Nunca sincronizado"
+    syncStatusLabel = "Desconectado"
+    pendingCnt = 0
+    syncErr = ""
+    if syncState <> invalid and type(syncState) = "roAssociativeArray" then
+        isPaired = (syncState.isPaired = true)
+        if SafeToString(syncState.maskedCode, "") <> "" then maskedCode = SafeToString(syncState.maskedCode, maskedCode)
+        lastSyncTxt = formatCloudSyncLastTime(SafeToLongMs(syncState.lastSyncAtMs, 0.0#))
+        pendingCnt = SafeToInt(syncState.pendingCount, 0)
+        rawSt = SafeToString(syncState.lastSyncStatus, "idle")
+        syncErr = SafeToString(syncState.lastErrorMessage, "")
+        if syncState.isSyncing = true then
+            syncStatusLabel = "Sincronizando..."
+        else if isPaired and rawSt = "network_offline" then
+            syncStatusLabel = "Pareado (Aguardando internet — fila offline ativa)"
+        else if isPaired and (rawSt = "ok" or rawSt = "idle") then
+            syncStatusLabel = "Conectado e ativo"
+        else if isPaired then
+            syncStatusLabel = "Pareado (Atenção: " + rawSt + ")"
+        end if
+    end if
+
+    if m.inFigmaDetails = true and m.figmaGroup = 2 then
+        m.panelTitleLabel.text = "Sincronização em Nuvem v2 (Celular • Fire TV • Roku)"
+        syncLines = [
+            "• Estado: " + syncStatusLabel,
+            "• Código Pareado: " + maskedCode,
+            "• Última Sincronização: " + lastSyncTxt,
+            "• Pendências na Fila Offline: " + pendingCnt.ToStr() + " alteração(ões)",
+            ""
+        ]
+        if m.generatedCodeBanner <> "" then
+            syncLines.Push("NOVO CÓDIGO GERADO (digite nos outros aparelhos):")
+            syncLines.Push("  " + m.generatedCodeBanner)
+            syncLines.Push("")
+        end if
+        if syncErr <> "" then
+            syncLines.Push("Aviso recente: " + SanitizeErrorMessage(syncErr))
+            syncLines.Push("")
+        end if
+        syncLines.Push("Como parear seus 3 aparelhos com segurança:")
+        syncLines.Push("1. Em um aparelho, toque em 'Gerar código de pareamento'.")
+        syncLines.Push("2. No Celular Android e no Fire TV, escolha 'Inserir código' e informe o mesmo código.")
+        syncLines.Push("3. Apenas o progresso (Continuar Assistindo) é sincronizado; servidor e senha IPTV NUNCA saem do dispositivo.")
+        m.panelBodyLabel.text = syncLines.Join(Chr(10))
+        return
+    end if
+
     m.panelTitleLabel.text = "Fonte Ativa & Diagnóstico do Sistema"
 
     summary = m.top.accountSummary
@@ -143,11 +237,12 @@ sub refreshDiagnosticPanel()
     end if
 
     lines = [
-        "• Aplicativo: JessFlix Roku TV v2.0.2 (SceneGraph FHD 1920x1080 • Esquema v2)",
+        "• Aplicativo: JessFlix Roku TV v1.8.0 (SceneGraph FHD 1920x1080 • Esquema v2)",
         "• Dispositivo Roku: " + modelName + " (Roku OS " + osVer + ")  •  Rede LAN: " + localIp,
         "• Fonte Ativa: " + sourceLabel,
         "• Endereço Sanitizado: " + srvSanitized,
         "• Lista / Conta: " + usrStr + " (Credenciais protegidas e ocultas)",
+        "• Sincronização em Nuvem: " + syncStatusLabel + " • " + lastSyncTxt,
         "• Catálogo Carregado: " + liveCount.ToStr() + " canais • " + vodCount.ToStr() + " filmes • " + seriesCount.ToStr() + " séries",
         "• Favoritos Salvos: " + favCount.ToStr() + " item(ns)  •  Continuar Assistindo: " + cwCount.ToStr() + " item(ns)",
         "• Listas M3U Salvas no Aparelho: " + m3uCount.ToStr() + " lista(s)  •  Escopo: " + scope,
@@ -177,6 +272,9 @@ sub executeSelectedOption()
     if m.focusIndex <> 4 then
         m.confirmClearPending = false
     end if
+    if m.focusIndex <> 10 then
+        m.confirmUnpairPending = false
+    end if
 
     if m.focusIndex = 0 then
         m.top.settingsAction = { action: "open_login" }
@@ -204,6 +302,25 @@ sub executeSelectedOption()
         m.top.settingsAction = { action: "exit_app" }
     else if m.focusIndex = 6 then
         m.top.settingsAction = { action: "manage_categories" }
+    else if m.focusIndex = 7 then
+        m.feedbackBannerLabel.text = "Gerando código de pareamento seguro..."
+        m.top.settingsAction = { action: "cloud_sync_create" }
+    else if m.focusIndex = 8 then
+        m.feedbackBannerLabel.text = "Abrindo teclado para inserir código de pareamento..."
+        m.top.settingsAction = { action: "cloud_sync_join" }
+    else if m.focusIndex = 9 then
+        m.feedbackBannerLabel.text = "Sincronizando progresso com a nuvem..."
+        m.top.settingsAction = { action: "cloud_sync_now" }
+    else if m.focusIndex = 10 then
+        if not m.confirmUnpairPending then
+            m.confirmUnpairPending = true
+            m.feedbackBannerLabel.text = "Confirmação: Pressione [OK] novamente para desconectar a sincronização neste aparelho."
+        else
+            m.confirmUnpairPending = false
+            m.generatedCodeBanner = ""
+            m.feedbackBannerLabel.text = "Desconectando sincronização em nuvem..."
+            m.top.settingsAction = { action: "cloud_sync_unpair" }
+        end if
     end if
 end sub
 
@@ -218,6 +335,7 @@ function onKeyEvent(key as string, press as boolean) as boolean
         return true
     else if key = "up" then
         m.confirmClearPending = false
+        m.confirmUnpairPending = false
         if m.focusIndex > -1 then
             m.focusIndex = m.focusIndex - 1
             if m.focusIndex = 2 then
@@ -230,6 +348,7 @@ function onKeyEvent(key as string, press as boolean) as boolean
         return true
     else if key = "down" then
         m.confirmClearPending = false
+        m.confirmUnpairPending = false
         if m.focusIndex < m.options.Count() - 1 then
             m.focusIndex = m.focusIndex + 1
             if m.focusIndex = 2 then

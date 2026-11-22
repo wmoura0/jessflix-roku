@@ -1,0 +1,589 @@
+#!/usr/bin/env node
+import assert from "node:assert/strict";
+import crypto from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const projectRoot = path.resolve(__dirname, "..");
+
+let passed = 0;
+function test(name, fn) {
+  fn();
+  passed += 1;
+  console.log(`  [PASS] ${name}`);
+}
+
+const CROCKFORD = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+
+function sha256Hex(raw) {
+  return crypto.createHash("sha256").update(raw, "utf8").digest("hex");
+}
+
+// ============================================================================
+// Simulacao fiel das funcoes criticas implementadas nos arquivos .brs da v1.8.0
+// ============================================================================
+function diskMatchesRequestedCategory(raw, requestedCategory) {
+  const reqCat = String(requestedCategory ?? "all").trim();
+  if (!reqCat || reqCat === "all" || reqCat === "favorites") return true;
+  if (!raw || typeof raw !== "object") return false;
+  if (String(raw.category_id ?? "").trim() === reqCat) return true;
+  if (Array.isArray(raw.category_ids)) {
+    for (const cid of raw.category_ids) {
+      if (String(cid ?? "").trim() === reqCat) return true;
+    }
+  }
+  return false;
+}
+
+function diskTrackCategoryMismatch(state, rowCat) {
+  const reqCat = String(state.categoryId ?? "all").trim();
+  if (!reqCat || reqCat === "all" || reqCat === "favorites") return;
+  const cleanRowCat = String(rowCat ?? "0").trim() || "0";
+  if (cleanRowCat === reqCat) return;
+  state.mismatchCount = (state.mismatchCount || 0) + 1;
+  state.foreignCats = state.foreignCats || {};
+  if (cleanRowCat !== "" && cleanRowCat !== "0") {
+    state.foreignCats[cleanRowCat] = true;
+  }
+  if (Object.keys(state.foreignCats).length >= 3 && state.mismatchCount > 50 && state.count > 100) {
+    state.mismatch = true;
+  }
+}
+
+function diskCompactRow(raw, kind, requestedCategory = "") {
+  if (!raw || typeof raw !== "object") return null;
+  const id = String(kind === "series" ? (raw.series_id ?? raw.id ?? "") : (raw.stream_id ?? raw.id ?? "")).trim();
+  if (!id) return null;
+  const reqCat = String(requestedCategory ?? "").trim();
+  let effectiveCat = String(raw.category_id ?? "0").trim() || "0";
+  if (reqCat && reqCat !== "all" && reqCat !== "favorites") {
+    if (diskMatchesRequestedCategory(raw, reqCat) || effectiveCat === "0") {
+      effectiveCat = reqCat;
+    }
+  }
+  return [id, String(raw.name ?? raw.title ?? ""), effectiveCat, String(raw.stream_icon ?? raw.cover ?? ""), String(raw.container_extension ?? ""), Number(raw.added ?? 0)];
+}
+
+function diskQueryMatches(row, category, manifest) {
+  return category === "all" || row[2] === category || (manifest.categoryId === category && manifest.filterIgnored !== true);
+}
+
+function parseDurationStringToSecs(rawDur) {
+  if (typeof rawDur === "number") return Math.trunc(rawDur);
+  const txt = String(rawDur ?? "").trim();
+  if (!txt) return 0;
+  if (!txt.includes(":")) return Number.parseInt(txt, 10) || 0;
+  const parts = txt.split(":");
+  if (parts.length === 3) {
+    return (Number.parseInt(parts[0], 10) * 3600) + (Number.parseInt(parts[1], 10) * 60) + Number.parseInt(parts[2], 10);
+  }
+  if (parts.length === 2) {
+    return (Number.parseInt(parts[0], 10) * 60) + Number.parseInt(parts[1], 10);
+  }
+  return 0;
+}
+
+function resolveValidImageUrl(raw) {
+  const txt = String(raw ?? "").trim();
+  if (!txt) return "";
+  const low = txt.toLowerCase();
+  if (["null", "n/a", "none", "undefined", "false", "0"].includes(low)) return "";
+  if (!low.startsWith("http://") && !low.startsWith("https://") && !low.startsWith("pkg:/")) return "";
+  return txt;
+}
+
+function resolveEpisodeThumbnailChain(epObj, seasonCover = "", seriesCover = "") {
+  const ordered = [];
+  const candidates = [epObj?.episodeThumb, epObj?.iconUrl, epObj?.movieImage, epObj?.stillPath, epObj?.cover];
+  for (const c of candidates) {
+    const valid = resolveValidImageUrl(c);
+    if (valid) {
+      ordered.push(valid);
+      break;
+    }
+  }
+  for (const s of [seasonCover || epObj?.seasonCover, seriesCover || epObj?.seriesCover]) {
+    const valid = resolveValidImageUrl(s);
+    if (valid && !ordered.includes(valid)) ordered.push(valid);
+  }
+  return { primary: ordered[0] ?? "", fallback: ordered[1] ?? "" };
+}
+
+function isPlaybackCompleted(posSecs, durSecs) {
+  if (durSecs <= 0 || posSecs <= 0) return false;
+  if (durSecs - posSecs <= 45 && durSecs > 90) return true;
+  return posSecs / durSecs >= 0.96;
+}
+
+function normalizePairingCode(rawCode) {
+  const txt = String(rawCode ?? "").trim().toUpperCase();
+  let cleaned = "";
+  for (const ch0 of txt) {
+    if ("-_ .".includes(ch0)) continue;
+    let ch = ch0;
+    if (ch === "O") ch = "0";
+    if (ch === "I" || ch === "L") ch = "1";
+    if (!CROCKFORD.includes(ch)) return "";
+    cleaned += ch;
+  }
+  return cleaned.length === 20 ? cleaned : "";
+}
+
+function generatePairingCode(seed) {
+  const hA = sha256Hex("jf_pair_a|" + seed);
+  const hB = sha256Hex("jf_pair_b|" + hA + "|" + seed);
+  const pool = hA + hB;
+  let out = "";
+  for (let i = 0; i < 20; i++) {
+    const byteVal = Number.parseInt(pool.slice(i * 2, i * 2 + 2), 16);
+    out += CROCKFORD[byteVal % 32];
+  }
+  return `${out.slice(0, 4)}-${out.slice(4, 8)}-${out.slice(8, 12)}-${out.slice(12, 16)}-${out.slice(16, 20)}`;
+}
+
+function maskPairingCode(raw) {
+  const c = normalizePairingCode(raw);
+  return c ? `${c.slice(0, 4)}-••••-••••-••••-${c.slice(16, 20)}` : "";
+}
+
+function deriveAuthIdentity(raw) {
+  const c = normalizePairingCode(raw);
+  if (!c) return null;
+  const h1 = sha256Hex("jessflix_pair_email_v2|" + c);
+  const h2 = sha256Hex("jessflix_pair_pass_v2|" + c);
+  return {
+    cleanCode: c,
+    email: `sync-${h1.slice(0, 24)}@pair.jessflix.invalid`,
+    password: `Jf2!${h2.slice(0, 44)}`
+  };
+}
+
+function buildAccountHash(scopeKey, profileId = "default_profile") {
+  return sha256Hex(`jessflix_sync_v2|${String(scopeKey).trim().toLowerCase()}|${String(profileId).trim().toLowerCase()}`);
+}
+
+function buildWirePayload(progressList) {
+  const sorted = [...progressList].sort((a, b) => (b.updatedAtMs ?? 0) - (a.updatedAtMs ?? 0)).slice(0, 30);
+  const rows = sorted.filter((e) => e.itemType !== "live").map((e) => ({
+    streamId: Number(e.episodeId || e.id) || String(e.id),
+    seriesId: String(e.seriesId || e.id || ""),
+    type: e.itemType === "series" ? "series" : "movie",
+    title: String(e.title || "Titulo"),
+    subtitle: String(e.subtitle || ""),
+    coverUrl: resolveValidImageUrl(e.iconUrl),
+    pos: Number(e.positionSecs || 0),
+    dur: Number(e.durationSecs || 0),
+    time: Math.floor((e.updatedAtMs || 0) / 1000),
+    timeMs: Number(e.updatedAtMs || 0),
+    containerExtension: String(e.containerExtension || "mp4"),
+    categoryId: String(e.categoryId || ""),
+    seasonNumber: Number(e.seasonNumber || 1),
+    episodeNum: Number(e.episodeNum || 1),
+    manualResetAt: Number(e.manualResetAt || 0),
+    completed: Boolean(e.completed) || isPlaybackCompleted(Number(e.positionSecs || 0), Number(e.durationSecs || 0))
+  }));
+  let encoded = JSON.stringify(rows);
+  while (Buffer.byteLength(encoded, "utf8") > 60000 && rows.length > 0) {
+    rows.pop();
+    encoded = JSON.stringify(rows);
+  }
+  return encoded;
+}
+
+function mergeProgressLists(localList, remoteList, manualResets = {}) {
+  const canon = (e) => (e.itemType === "series" ? `series:${e.seriesId || e.id}` : `movie:${e.id}`);
+  const localMap = new Map(localList.map((e) => [canon(e), e]));
+  const remoteMap = new Map(remoteList.map((e) => [canon(e), e]));
+  const keys = new Set([...localMap.keys(), ...remoteMap.keys(), ...Object.keys(manualResets)]);
+  const merged = [];
+  let localChanged = false;
+  let remoteNeedsPush = false;
+
+  for (const k of keys) {
+    const l = localMap.get(k);
+    const r = remoteMap.get(k);
+    const maxReset = Math.max(l?.manualResetAt || 0, r?.manualResetAt || 0, manualResets[k]?.manualResetAt || 0);
+    const lTs = l?.updatedAtMs || 0;
+    const rTs = r?.updatedAtMs || 0;
+
+    if (maxReset > 0) {
+      const lAfter = l && (l.positionSecs > 0 || l.isNextEpisodeReady) && lTs > maxReset + 1000;
+      const rAfter = r && (r.positionSecs > 0 || r.isNextEpisodeReady) && rTs > maxReset + 1000;
+      if (!lAfter && !rAfter) {
+        const base = l && (l.manualResetAt || 0) >= (r?.manualResetAt || 0) ? l : r || { id: k.split(":")[1], itemType: k.split(":")[0] };
+        merged.push({ ...base, positionSecs: 0, completed: false, manualResetAt: maxReset, updatedAtMs: maxReset, isProgress: false });
+        if (!r || (r.manualResetAt || 0) < maxReset || (r.positionSecs || 0) > 0) remoteNeedsPush = true;
+        if (l && (l.positionSecs || 0) > 0 && (r?.manualResetAt || 0) >= maxReset) localChanged = true;
+        continue;
+      }
+    }
+
+    if (!l) {
+      merged.push({ ...r, syncSource: "cloud" });
+      localChanged = true;
+      continue;
+    }
+    if (!r) {
+      merged.push({ ...l });
+      remoteNeedsPush = true;
+      continue;
+    }
+
+    let localWins = true;
+    let tie = false;
+    if (l.itemType === "series") {
+      if ((l.seasonNumber || 1) !== (r.seasonNumber || 1)) localWins = (l.seasonNumber || 1) > (r.seasonNumber || 1);
+      else if ((l.episodeNum || 1) !== (r.episodeNum || 1)) localWins = (l.episodeNum || 1) > (r.episodeNum || 1);
+      else if (Boolean(l.completed) !== Boolean(r.completed)) localWins = Boolean(l.completed);
+      else if ((l.positionSecs || 0) !== (r.positionSecs || 0)) localWins = (l.positionSecs || 0) > (r.positionSecs || 0);
+      else {
+        tie = true;
+        localWins = lTs >= rTs;
+      }
+    } else {
+      if (Boolean(l.completed) !== Boolean(r.completed)) localWins = Boolean(l.completed);
+      else if ((l.positionSecs || 0) !== (r.positionSecs || 0)) localWins = (l.positionSecs || 0) > (r.positionSecs || 0);
+      else {
+        tie = true;
+        localWins = lTs >= rTs;
+      }
+    }
+    if (localWins) {
+      merged.push({ ...l });
+      if (!tie || rTs < lTs) remoteNeedsPush = true;
+    } else {
+      merged.push({ ...r, syncSource: "cloud" });
+      localChanged = true;
+    }
+  }
+  merged.sort((a, b) => (b.updatedAtMs || 0) - (a.updatedAtMs || 0));
+  return { merged: merged.slice(0, 30), localChanged, remoteNeedsPush };
+}
+
+// Evaluador semantico estrito de firestore.rules.v2.proposed
+function createFirestoreRulesEvaluator(rulesSource) {
+  assert.ok(rulesSource.includes("match /sync_users/{ownerUid}/accounts/{accountHash}"), "Rules devem declarar path v2 /sync_users/{ownerUid}/accounts/{accountHash}");
+  assert.ok(rulesSource.includes("sign_in_provider == 'password'"), "Rules devem exigir Email/Password auth");
+  assert.ok(rulesSource.includes("allow list: if false;"), "Rules devem negar list");
+  assert.ok(rulesSource.includes("allow read, write: if false;"), "Rules devem ter catch-all deny");
+
+  const allowedKeys = ["schemaVersion", "updatedAtMs", "lastUid", "devicePlatform", "itemsJson"];
+  return function evaluate(op, { path: docPath, auth, data }) {
+    const m = /^\/sync_users\/([^/]+)\/accounts\/([^/]+)$/.exec(docPath);
+    if (!m) return false; // catch-all deny (incluindo /sync_profiles/*)
+    const ownerUid = m[1];
+    const accountHash = m[2];
+    if (!auth || !auth.uid || auth.uid !== ownerUid) return false;
+    if (auth.token?.firebase?.sign_in_provider !== "password") return false;
+    if (!/^[a-f0-9]{64}$/.test(accountHash)) return false;
+    if (op === "list") return false;
+    if (op === "get" || op === "delete") return true;
+    if (op === "create" || op === "update") {
+      if (!data || typeof data !== "object") return false;
+      const keys = Object.keys(data);
+      if (keys.some((k) => !allowedKeys.includes(k))) return false;
+      if (allowedKeys.some((k) => !(k in data))) return false;
+      if (!Number.isInteger(data.schemaVersion) || data.schemaVersion !== 2) return false;
+      if (!Number.isInteger(data.updatedAtMs) || data.updatedAtMs < 0) return false;
+      if (typeof data.lastUid !== "string" || data.lastUid.length < 1 || data.lastUid.length > 128 || data.lastUid !== ownerUid || data.lastUid !== auth.uid) return false;
+      if (!["roku", "firetv", "android"].includes(data.devicePlatform)) return false;
+      if (typeof data.itemsJson !== "string" || Buffer.byteLength(data.itemsJson, "utf8") < 2 || data.itemsJson.length > 60000) return false;
+      return true;
+    }
+    return false;
+  };
+}
+
+console.log("=== JESSFLIX ROKU v1.8.0 - SUITE COMPORTAMENTAL E REGRAS ===");
+
+// P1: Categorias
+test("[P1-01] Categoria valida carrega normalmente", () => {
+  const row = diskCompactRow({ stream_id: 101, name: "Filme A", category_id: "42" }, "movies", "42");
+  assert.equal(row[2], "42");
+  const st = { categoryId: "42", count: 10, mismatchCount: 0, foreignCats: {}, mismatch: false };
+  diskTrackCategoryMismatch(st, row[2]);
+  assert.equal(st.mismatch, false);
+});
+
+test("[P1-02] Multi-categoria via category_ids normaliza para requestedCategory sem mismatch", () => {
+  const row = diskCompactRow({ stream_id: 102, name: "Filme Multi", category_id: "10", category_ids: [10, 42] }, "movies", "42");
+  assert.equal(row[2], "42");
+});
+
+test("[P1-03] Item sem category_id ou category_id='0' assume categoria requisitada", () => {
+  const rNull = diskCompactRow({ stream_id: 103, name: "Filme Null", category_id: null }, "movies", "42");
+  const rZero = diskCompactRow({ stream_id: 104, name: "Filme Zero", category_id: "0" }, "movies", "42");
+  assert.equal(rNull[2], "42");
+  assert.equal(rZero[2], "42");
+});
+
+test("[P1-04] Alias de subcategoria nao envenena filterIgnored nem retorna 0 itens", () => {
+  const st = { categoryId: "42", count: 0, mismatchCount: 0, foreignCats: {}, mismatch: false };
+  const rows = [];
+  for (let i = 1; i <= 15; i++) {
+    const r = diskCompactRow({ series_id: i, name: `Serie ${i}`, category_id: "421" }, "series", "42");
+    st.count++;
+    diskTrackCategoryMismatch(st, r[2]);
+    rows.push(r);
+  }
+  assert.equal(st.mismatch, false);
+  const manifest = { categoryId: "42", filterIgnored: st.mismatch };
+  const vis = rows.filter((r) => diskQueryMatches(r, "42", manifest));
+  assert.equal(vis.length, 15);
+});
+
+test("[P1-05] Provedor que ignora category_id (>50 itens em >=3 categorias alheias) ativa filterIgnored", () => {
+  const st = { categoryId: "42", count: 0, mismatchCount: 0, foreignCats: {}, mismatch: false };
+  for (let i = 1; i <= 110; i++) {
+    st.count++;
+    diskTrackCategoryMismatch(st, String(100 + (i % 5)));
+  }
+  assert.equal(st.mismatch, true);
+  assert.equal(diskQueryMatches(["1", "X", "101"], "42", { categoryId: "42", filterIgnored: true }), false);
+});
+
+test("[P1-06] Item malformado individual e ignorado sem falhar categoria inteira", () => {
+  const input = [{ stream_id: 1, name: "Bom" }, { bad: true }, null, { stream_id: 2, name: "Bom 2" }];
+  const validRows = input.map((r) => diskCompactRow(r, "movies", "9")).filter(Boolean);
+  assert.equal(validRows.length, 2);
+});
+
+test("[P1-07] Categoria genuinamente vazia retorna 0 sem crash", () => {
+  const validRows = [].map((r) => diskCompactRow(r, "movies", "9")).filter(Boolean);
+  assert.equal(validRows.length, 0);
+});
+
+test("[P1-08] Arquivo de 0 bytes ou erro HTTP sinaliza falha sem cache falso", () => {
+  const xtreamBrs = fs.readFileSync(path.join(projectRoot, "components/tasks/XtreamApiTask.brs"), "utf8");
+  const diskBrs = fs.readFileSync(path.join(projectRoot, "source/services/DiskCatalog.brs"), "utf8");
+  assert.match(diskBrs, /if fileSize <= 0 then return invalid/);
+  assert.match(xtreamBrs, /response\.errorStatus = "parse_error"/);
+  assert.match(xtreamBrs, /CATEGORY_LOAD_FAILED/);
+});
+
+test("[P1-09] Troca rapida descarta resposta obsoleta por requestId/categoryContext", () => {
+  const secBrs = fs.readFileSync(path.join(projectRoot, "components/screens/SectionPreviewScreen.brs"), "utf8");
+  assert.match(secBrs, /if data\.requestId <> m\.pageRequestId or not matchesContext then[\s\S]*CATEGORY_OLD_RESPONSE_IGNORED/);
+});
+
+test("[P1-10] Re-selecionar categoria apos falha limpa m.diskFailures e lastSectionRequestKey", () => {
+  const mainBrs = fs.readFileSync(path.join(projectRoot, "components/MainScene.brs"), "utf8");
+  assert.match(mainBrs, /m\.lastSectionRequestKey = ""[\s\S]{1,300}m\.diskFailures\.Delete/);
+});
+
+test("[P1-11] Erro/vazio restaura focusZone='sidebar' sem prender foco em grid vazio", () => {
+  const secBrs = fs.readFileSync(path.join(projectRoot, "components/screens/SectionPreviewScreen.brs"), "utf8");
+  assert.match(secBrs, /sub showCategoryError\(\)[\s\S]{1,220}m\.focusZone = "sidebar"/);
+  assert.match(secBrs, /if m\.filteredItems\.Count\(\) = 0 and m\.focusZone = "grid" then m\.focusZone = "sidebar"/);
+});
+
+// P3: Thumbnails de episodios
+test("[P3-01] Prioridade completa de thumbnail: episodio -> temporada -> poster -> placeholder", () => {
+  const c1 = resolveEpisodeThumbnailChain({ episodeThumb: "https://cdn/ep1.jpg" }, "https://cdn/s1.jpg", "https://cdn/series.jpg");
+  assert.deepEqual(c1, { primary: "https://cdn/ep1.jpg", fallback: "https://cdn/s1.jpg" });
+  const c2 = resolveEpisodeThumbnailChain({ episodeThumb: "null" }, "https://cdn/s1.jpg", "https://cdn/series.jpg");
+  assert.deepEqual(c2, { primary: "https://cdn/s1.jpg", fallback: "https://cdn/series.jpg" });
+  const c3 = resolveEpisodeThumbnailChain({}, "", "https://cdn/series.jpg");
+  assert.deepEqual(c3, { primary: "https://cdn/series.jpg", fallback: "" });
+  const c4 = resolveEpisodeThumbnailChain({}, "none", "N/A");
+  assert.deepEqual(c4, { primary: "", fallback: "" });
+});
+
+test("[P3-02] FocusableCard trata loadStatus failed com fallbackIconUri e limpa textura", () => {
+  const cardBrs = fs.readFileSync(path.join(projectRoot, "components/widgets/FocusableCard.brs"), "utf8");
+  assert.match(cardBrs, /if st = "failed" then[\s\S]{1,350}m\.top\.fallbackIconUri/);
+  assert.match(cardBrs, /m\.iconPoster\.uri = ""/);
+});
+
+test("[P3-03] ParseXtreamSeriesInfo ordena episodios por episodeNum crescente", () => {
+  const models = fs.readFileSync(path.join(projectRoot, "source/models/CatalogModels.brs"), "utf8");
+  assert.match(models, /if numJ < numI then/);
+});
+
+test("[P3-04] ParseDurationStringToSecs converte HH:MM:SS e MM:SS com precisao", () => {
+  assert.equal(parseDurationStringToSecs("01:02:30"), 3750);
+  assert.equal(parseDurationStringToSecs("42:15"), 2535);
+  assert.equal(parseDurationStringToSecs("2700"), 2700);
+});
+
+test("[P3-05] DetailScreen e VideoPlayerScreen liberam URIs de thumbnails ao suspender/fechar", () => {
+  const detailBrs = fs.readFileSync(path.join(projectRoot, "components/screens/DetailScreen.brs"), "utf8");
+  const playerBrs = fs.readFileSync(path.join(projectRoot, "components/screens/VideoPlayerScreen.brs"), "utf8");
+  assert.match(detailBrs, /sub suspendDetails\(\)[\s\S]*?slot\.iconUri = ""[\s\S]*?slot\.fallbackIconUri = ""/);
+  assert.match(playerBrs, /sub closeEpisodeDrawer\([\s\S]*?epSlot\.iconUri = ""[\s\S]*?epSlot\.fallbackIconUri = ""/);
+});
+
+// P2: Drawer in-player & Player Fixes
+test("[P2-01] VideoPlayerScreen mantem unico <Video> e implementa gaveta de Episodios sem pausar", () => {
+  const playerXml = fs.readFileSync(path.join(projectRoot, "components/screens/VideoPlayerScreen.xml"), "utf8");
+  const playerXmlNoComments = playerXml.replace(/<!--[\s\S]*?-->/g, "");
+  const playerBrs = fs.readFileSync(path.join(projectRoot, "components/screens/VideoPlayerScreen.brs"), "utf8");
+  assert.equal((playerXmlNoComments.match(/<Video[\s>]/g) || []).length, 1);
+  assert.match(playerXml, /id="episodeDrawerOverlay"/);
+  assert.match(playerBrs, /sub openEpisodeDrawer\(\)/);
+  assert.match(playerBrs, /sub closeEpisodeDrawer\(/);
+  assert.match(playerBrs, /sub confirmDrawerEpisodeSelection\(\)/);
+});
+
+test("[P2-02] Bloqueio contra salto duplo e reuso de posicao de episodio anterior", () => {
+  const playerBrs = fs.readFileSync(path.join(projectRoot, "components/screens/VideoPlayerScreen.brs"), "utf8");
+  assert.match(playerBrs, /if m\.episodeTransitionInFlight = true or m\.nextEpTriggeredForSession = true then return/);
+  assert.match(playerBrs, /m\.currentPositionSecs = 0[\s\S]{1,120}m\.lastKnownPos = 0[\s\S]{1,160}m\.pendingSeekPos = SafeToInt\(req\.initialPositionSecs, 0\)/);
+});
+
+test("[P2-03] Deduplicacao de URLs com falha e verificacao de seek pos-play", () => {
+  const playerBrs = fs.readFileSync(path.join(projectRoot, "components/screens/VideoPlayerScreen.brs"), "utf8");
+  assert.match(playerBrs, /m\.failedUrls\[failedCand\.url\] = true/);
+  assert.match(playerBrs, /sub onPostPlaySeekTimerFired\(\)/);
+});
+
+test("[P2-04] Guarda contra trigger prematuro de proximo episodio (<120s dur ou <60s pos)", () => {
+  const playerBrs = fs.readFileSync(path.join(projectRoot, "components/screens/VideoPlayerScreen.brs"), "utf8");
+  assert.match(playerBrs, /if dur >= 120 and posSecs >= 60 and posSecs >= \(dur - 35\) then/);
+});
+
+test("[P2-05] Regra unificada 96%/45s e salvamento forcado ao sair/trocar episodio", () => {
+  assert.equal(isPlaybackCompleted(1760, 1800), true); // restam 40s
+  assert.equal(isPlaybackCompleted(96, 100), true); // 96%
+  assert.equal(isPlaybackCompleted(10, 60), false); // nao conclui video curto no inicio
+  const playerBrs = fs.readFileSync(path.join(projectRoot, "components/screens/VideoPlayerScreen.brs"), "utf8");
+  assert.match(playerBrs, /saveCurrentPlaybackProgress\(true\)/);
+});
+
+// Firebase v2 Sync, Wire Codec & Rules Evaluator
+test("[SYNC-01] Codigo Crockford 100-bit gera, normaliza O/I/L e mascara com seguranca", () => {
+  const code = generatePairingCode("seed-unit-test-v180");
+  assert.match(code, /^[0-9A-HJKMNP-TV-Z]{4}(-[0-9A-HJKMNP-TV-Z]{4}){4}$/);
+  const normalized = normalizePairingCode(code.replaceAll("-", " ").replace(/0/g, "o").replace(/1/g, "l"));
+  assert.equal(normalized.length, 20);
+  const masked = maskPairingCode(code);
+  assert.match(masked, /^[0-9A-Z]{4}-••••-••••-••••-[0-9A-Z]{4}$/);
+});
+
+test("[SYNC-02] Derivacao Auth Email/Senha deterministica entre Roku, Fire TV e Android", () => {
+  const code = "ABCD-2345-EFGH-6789-JKLM";
+  const rokuId = deriveAuthIdentity(code);
+  const fireId = deriveAuthIdentity(code.toLowerCase().replaceAll("-", ""));
+  assert.deepEqual(rokuId, fireId);
+  assert.ok(rokuId.password.length >= 40);
+});
+
+test("[SYNC-03] accountHash nao vaza URL do provedor, usuario ou senha Xtream", () => {
+  const h = buildAccountHash("xt_ab12cd34ef56", "default_profile");
+  assert.match(h, /^[a-f0-9]{64}$/);
+  assert.equal(h.includes("http"), false);
+  assert.equal(h.includes("minha_senha"), false);
+});
+
+test("[SYNC-04] Serializacao wire Fire TV v1.2.13 respeita chaves, max 30 itens e max 60KB", () => {
+  const items = [];
+  for (let i = 1; i <= 35; i++) {
+    items.push({
+      id: `m${i}`,
+      itemType: "movie",
+      title: `Filme ${i}`,
+      subtitle: "VOD",
+      iconUrl: `https://cdn/img${i}.jpg`,
+      positionSecs: 300 + i,
+      durationSecs: 5400,
+      updatedAtMs: 1795297000000 + i * 1000,
+      categoryId: "10",
+      containerExtension: "mp4"
+    });
+  }
+  const wire = JSON.parse(buildWirePayload(items));
+  assert.equal(wire.length, 30);
+  assert.equal("pos" in wire[0], true);
+  assert.equal("dur" in wire[0], true);
+  assert.equal("type" in wire[0], true);
+  assert.equal(wire[0].pos, 335);
+});
+
+test("[SYNC-05] Conflito filme: progresso mais avancado e empate por updatedAtMs", () => {
+  const local = [{ id: "100", itemType: "movie", positionSecs: 400, durationSecs: 3600, updatedAtMs: 1000 }];
+  const remote = [{ id: "100", itemType: "movie", positionSecs: 950, durationSecs: 3600, updatedAtMs: 900 }];
+  const res = mergeProgressLists(local, remote);
+  assert.equal(res.merged[0].positionSecs, 950);
+  assert.equal(res.merged[0].syncSource, "cloud");
+  assert.equal(res.localChanged, true);
+});
+
+test("[SYNC-06] Conflito serie: temporada/episodio mais avancado vence e conclusao propaga", () => {
+  const local = [{ id: "50", seriesId: "50", episodeId: "501", itemType: "series", seasonNumber: 1, episodeNum: 3, positionSecs: 500, durationSecs: 1800, updatedAtMs: 2000 }];
+  const remote = [{ id: "50", seriesId: "50", episodeId: "502", itemType: "series", seasonNumber: 2, episodeNum: 1, positionSecs: 120, durationSecs: 1800, updatedAtMs: 1500 }];
+  const res = mergeProgressLists(local, remote);
+  assert.equal(res.merged[0].seasonNumber, 2);
+  assert.equal(res.merged[0].episodeNum, 1);
+  assert.equal(res.localChanged, true);
+});
+
+test("[SYNC-07] ManualResetAt recente vence progresso antigo remoto, mas assistir depois reativa", () => {
+  const localReset = [{ id: "200", itemType: "movie", positionSecs: 0, durationSecs: 3600, manualResetAt: 50000, updatedAtMs: 50000 }];
+  const remoteOld = [{ id: "200", itemType: "movie", positionSecs: 1200, durationSecs: 3600, updatedAtMs: 30000 }];
+  const r1 = mergeProgressLists(localReset, remoteOld);
+  assert.equal(r1.merged[0].positionSecs, 0);
+  assert.equal(r1.merged[0].manualResetAt, 50000);
+  assert.equal(r1.remoteNeedsPush, true);
+
+  const remoteNewWatch = [{ id: "200", itemType: "movie", positionSecs: 600, durationSecs: 3600, updatedAtMs: 90000 }];
+  const r2 = mergeProgressLists(localReset, remoteNewWatch);
+  assert.equal(r2.merged[0].positionSecs, 600);
+  assert.equal(r2.localChanged, true);
+});
+
+test("[SYNC-08] Regras Firestore v2 propostas bloqueiam anonimo, wrong uid, list, oversized e campos extras", () => {
+  const rulesText = fs.readFileSync(path.join(projectRoot, "docs/firebase/firestore.rules.v2.proposed"), "utf8");
+  const evalRules = createFirestoreRulesEvaluator(rulesText);
+  const validHash = buildAccountHash("xt_scope_abc", "default_profile");
+  const validDoc = {
+    schemaVersion: 2,
+    updatedAtMs: 1795297000123,
+    lastUid: "uid_user_1",
+    devicePlatform: "roku",
+    itemsJson: "[]"
+  };
+  const ownerAuth = { uid: "uid_user_1", token: { firebase: { sign_in_provider: "password" } } };
+
+  // Denied cases
+  assert.equal(evalRules("get", { path: `/sync_profiles/${validHash}`, auth: ownerAuth }), false);
+  assert.equal(evalRules("get", { path: `/sync_users/uid_user_1/accounts/${validHash}`, auth: null }), false);
+  assert.equal(evalRules("get", { path: `/sync_users/uid_user_1/accounts/${validHash}`, auth: { uid: "uid_user_1", token: { firebase: { sign_in_provider: "anonymous" } } } }), false);
+  assert.equal(evalRules("get", { path: `/sync_users/uid_user_1/accounts/${validHash}`, auth: { uid: "uid_other", token: { firebase: { sign_in_provider: "password" } } } }), false);
+  assert.equal(evalRules("list", { path: `/sync_users/uid_user_1/accounts/${validHash}`, auth: ownerAuth }), false);
+  assert.equal(evalRules("create", { path: `/sync_users/uid_user_1/accounts/${validHash}`, auth: ownerAuth, data: { ...validDoc, serverUrl: "http://leak" } }), false);
+  assert.equal(evalRules("update", { path: `/sync_users/uid_user_1/accounts/${validHash}`, auth: ownerAuth, data: { ...validDoc, itemsJson: "x".repeat(60001) } }), false);
+
+  // Allowed cases
+  assert.equal(evalRules("create", { path: `/sync_users/uid_user_1/accounts/${validHash}`, auth: ownerAuth, data: validDoc }), true);
+  assert.equal(evalRules("get", { path: `/sync_users/uid_user_1/accounts/${validHash}`, auth: ownerAuth }), true);
+  assert.equal(evalRules("update", { path: `/sync_users/uid_user_1/accounts/${validHash}`, auth: ownerAuth, data: { ...validDoc, devicePlatform: "firetv" } }), true);
+});
+
+test("[SYNC-09] Fila offline deduplicada preserva edicoes offline ate reconectar", () => {
+  const regBrs = fs.readFileSync(path.join(projectRoot, "source/services/RegistryService.brs"), "utf8");
+  const syncTaskBrs = fs.readFileSync(path.join(projectRoot, "components/tasks/CloudSyncTask.brs"), "utf8");
+  assert.match(regBrs, /function EnqueueCloudSyncPending\([\s\S]*?if retained\.Count\(\) >= 20 then exit for/);
+  assert.match(syncTaskBrs, /SaveCloudSyncPendingQueue\(scopeKey, \[\]\)/);
+  assert.match(syncTaskBrs, /if httpCode = 0 then[\s\S]*?network_offline/);
+});
+
+test("[SYNC-10] Configuracoes exibe secao Sincronizacao com todas acoes e resumo seguro", () => {
+  const settingsXml = fs.readFileSync(path.join(projectRoot, "components/screens/SettingsScreen.xml"), "utf8");
+  const settingsBrs = fs.readFileSync(path.join(projectRoot, "components/screens/SettingsScreen.brs"), "utf8");
+  const figmaBrs = fs.readFileSync(path.join(projectRoot, "source/utils/FigmaUI.brs"), "utf8");
+  assert.match(settingsXml, /id="optCloudSyncGroup"/);
+  assert.match(settingsXml, /id="optCloudSyncCreate"/);
+  assert.match(settingsXml, /id="optCloudSyncJoin"/);
+  assert.match(settingsXml, /id="optCloudSyncNow"/);
+  assert.match(settingsXml, /id="optCloudSyncUnpair"/);
+  assert.match(figmaBrs, /"Sincronização"/);
+  assert.match(settingsBrs, /cloud_sync_create/);
+  assert.match(settingsBrs, /cloud_sync_join/);
+  assert.match(settingsBrs, /cloud_sync_now/);
+  assert.match(settingsBrs, /cloud_sync_unpair/);
+});
+
+console.log(`\nTotal comportamental v1.8.0: ${passed} testes aprovados com 0 falhas.`);

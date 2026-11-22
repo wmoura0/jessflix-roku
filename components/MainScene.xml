@@ -17,6 +17,7 @@
     <script type="text/brightscript" uri="pkg:/source/models/CatalogModels.brs" />
     <script type="text/brightscript" uri="pkg:/source/utils/PerfDiagnostics.brs" />
     <script type="text/brightscript" uri="pkg:/source/services/CatalogPolicy.brs" />
+    <script type="text/brightscript" uri="pkg:/source/services/CloudSyncService.brs" />
     <script type="text/brightscript" uri="pkg:/components/MainScene.brs" />
 
     <children>
@@ -30,10 +31,12 @@
         <XtreamApiTask id="xtreamTask" />
         <M3uLoaderTask id="m3uTask" />
         <InputListenerTask id="inputTask" />
+        <CloudSyncTask id="cloudSyncTask" />
         <Timer id="xtreamWatchdog" duration="120" repeat="false" />
         <Timer id="catalogWatchdog" duration="120" repeat="false" />
         <Timer id="searchIndexTimer" duration="0.05" repeat="false" />
         <Timer id="startupWatchdog" duration="5.0" repeat="false" />
+        <Timer id="cloudSyncRetryTimer" duration="30" repeat="false" />
 
         <!-- Tela 1: HomeScreen (Base permanente da pilha após Splash) -->
         <HomeScreen id="homeScreen" visible="false" />

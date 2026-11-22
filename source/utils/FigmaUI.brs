@@ -327,8 +327,16 @@ sub UiFocusableLayout()
     if style = "channel" and focused then color = "0x610306FF"
     if m.top.isPrimary = true then color = "0xEB040BFF"
     if style = "landscape" then color = "0x0E0A0DFF"
+    if style = "episode" then color = "0x0E131EFF"
+    if style = "episode" and focused then color = "0x182235FF"
     if style = "settings" then color = "0x0B0B0EFF"
-    if selected then color = "0xEB040BFF"
+    if selected then
+        if style = "episode" then
+            color = "0x18293CFF"
+        else
+            color = "0xEB040BFF"
+        end if
+    end if
     if focused and (style = "pill" or style = "category" or style = "button") then color = "0xEB040BFF"
     UiCardSurface(w, h, color, focused)
     m.top.findNode("figmaOutline").fillColor = "0xEB040BFF"
@@ -503,19 +511,110 @@ sub UiFocusableLayout()
             m.glyphLabel.color = "0xCFCFD9FF"
             UiFont(m.glyphLabel, typo.sectionCompact, true)
         end if
+    else if style = "episode" then
+        thumbW = 196
+        thumbH = h - 26
+        if thumbH < 64 then thumbH = 64
+        thumbX = 14
+        thumbY = Int((h - thumbH) / 2)
+        m.iconFrame.visible = true
+        m.iconFrame.translation = [thumbX, thumbY]
+        m.iconFrame.width = thumbW
+        m.iconFrame.height = thumbH
+        m.iconFrame.color = "0x161E2DFF"
+
+        posterUri = m.iconPoster.uri
+        hasEpPoster = (posterUri <> invalid and posterUri <> "" and m.posterFailed <> true)
+        m.iconPoster.translation = [thumbX, thumbY]
+        m.iconPoster.width = thumbW
+        m.iconPoster.height = thumbH
+        m.iconPoster.loadWidth = 240
+        m.iconPoster.loadHeight = 135
+        m.iconPoster.loadDisplayMode = "scaleToFill"
+        m.iconPoster.visible = hasEpPoster
+
+        if not hasEpPoster then
+            m.glyphBox.visible = true
+            m.glyphBox.translation = [thumbX, thumbY]
+            m.glyphBox.width = thumbW
+            m.glyphBox.height = thumbH
+            m.glyphBox.color = "0x182234FF"
+            m.glyphLabel.width = thumbW
+            m.glyphLabel.height = thumbH
+            epNumLabel = m.top.itemNumber
+            if epNumLabel = invalid or epNumLabel = "" then epNumLabel = "EP"
+            m.glyphLabel.text = epNumLabel
+            m.glyphLabel.color = "0x9EB0CFFF"
+            UiFont(m.glyphLabel, typo.cardLarge, true)
+        end if
+
+        epBadge = m.top.badgeText
+        if epBadge <> invalid and epBadge <> "" then
+            epBadgeW = 116
+            m.badgeBg.visible = true
+            m.badgeBg.width = epBadgeW
+            m.badgeBg.height = 28
+            m.badgeBg.translation = [w - epBadgeW - 14, 12]
+            m.badgeLabel.width = epBadgeW
+            m.badgeLabel.height = 28
+            m.badgeLabel.text = epBadge
+            if m.top.isCompleted = true then
+                m.badgeBg.color = "0x0F3329FF"
+                m.badgeLabel.color = "0x38D9A9FF"
+            else if selected then
+                m.badgeBg.color = "0x3B0A10FF"
+                m.badgeLabel.color = "0xFF6B73FF"
+            else
+                m.badgeBg.color = "0x182336FF"
+                m.badgeLabel.color = "0xD5DCE8FF"
+            end if
+            UiFont(m.badgeLabel, typo.small, true)
+        end if
+
+        textX = thumbX + thumbW + 16
+        titleRightPad = 14
+        if m.badgeBg.visible then titleRightPad = 138
+        m.titleLabel.translation = [textX, 12]
+        m.titleLabel.width = w - textX - titleRightPad
+        m.titleLabel.height = 54
+        m.titleLabel.vertAlign = "top"
+        m.titleLabel.wrap = true
+        m.titleLabel.maxLines = 2
+        UiFont(m.titleLabel, typo.card, true)
+
+        if m.top.subtitleText <> "" then
+            m.subtitleLabel.visible = true
+            m.subtitleLabel.translation = [textX, 72]
+            m.subtitleLabel.width = w - textX - 16
+            m.subtitleLabel.height = 38
+            m.subtitleLabel.color = "0xAEB8CCFF"
+            UiFont(m.subtitleLabel, typo.small, false)
+        end if
     end if
 
     track = m.top.findNode("figmaProgressTrack")
     fill = m.top.findNode("figmaProgressFill")
-    track.visible = (style = "landscape" and m.top.progressRatio >= 0)
-    fill.visible = track.visible
-    track.translation = [0, artH - 6]
-    track.width = w
+    showBar = ((style = "landscape" or style = "episode") and m.top.progressRatio >= 0)
+    track.visible = showBar
+    fill.visible = showBar
+    trackW = w
+    if style = "episode" then
+        textStart = 226
+        track.translation = [textStart, h - 16]
+        trackW = w - textStart - 16
+        track.width = trackW
+        fill.color = "0xEB040BFF"
+        if m.top.isCompleted = true then fill.color = "0x38D9A9FF"
+    else
+        track.translation = [0, artH - 6]
+        track.width = w
+        fill.color = "0xEB040BFF"
+    end if
     fill.translation = track.translation
     ratio = m.top.progressRatio
     if ratio < 0 then ratio = 0
     if ratio > 1 then ratio = 1
-    fill.width = w * ratio
+    fill.width = trackW * ratio
 end sub
 
 sub UiPosterLayout()
@@ -614,34 +713,41 @@ sub UiSettingsMain()
     typo = GetTypography()
     m.top.findNode("settingsDivider0").visible = true
     m.top.findNode("settingsDivider1").visible = true
+    div2 = m.top.findNode("settingsDivider2")
+    if div2 <> invalid then div2.visible = true
+    m.top.findNode("settingsDivider0").translation = [408, 276]
+    m.top.findNode("settingsDivider1").translation = [408, 400]
     m.inFigmaDetails = false
     m.top.findNode("settingsDetailPanel").visible = false
-    m.top.findNode("optLogout").visible = false
-    ids = ["optManageConnection", "optManageCategories", "optClearTempCache"]
-    m.top.findNode("optSyncCatalog").visible = false
-    m.top.findNode("optLanTransfer").visible = false
-    titles = ["Conta", "Categorias ocultas", "Diagnóstico"]
+    for each card in m.options
+        if card <> invalid then card.visible = false
+    end for
+    ids = ["optManageConnection", "optManageCategories", "optCloudSyncGroup", "optClearTempCache"]
+    titles = ["Conta", "Categorias ocultas", "Sincronização", "Diagnóstico"]
     descriptions = [
         "Dados da conta e status da conexão",
         "Escolha categorias para ocultar em TV, Filmes e Séries",
-        "Status do catálogo e informações técnicas"
+        "Sincronizar Continuar Assistindo entre Celular, Fire TV e Roku",
+        "Status do catálogo, versão e informações técnicas"
     ]
-    for i = 0 to 2
+    for i = 0 to 3
         card = m.top.findNode(ids[i])
-        card.translation = [384, 156 + i * 144]
-        card.cardWidth = 1080
-        card.cardHeight = 140
-        card.titleText = titles[i]
-        card.subtitleText = descriptions[i]
-        card.visible = true
-        card.isFocused = (m.figmaGroup = i and m.top.sidebarFocused <> true)
+        if card <> invalid then
+            card.translation = [384, 156 + i * 124]
+            card.cardWidth = 1080
+            card.cardHeight = 116
+            card.titleText = titles[i]
+            card.subtitleText = descriptions[i]
+            card.visible = true
+            card.isFocused = (m.figmaGroup = i and m.top.sidebarFocused <> true)
+        end if
     end for
     m.top.findNode("optExitApp").visible = true
     m.top.findNode("optExitApp").translation = [1490, 820]
     m.top.findNode("optExitApp").cardWidth = 360
     m.top.findNode("optExitApp").cardHeight = 78
     m.top.findNode("optExitApp").titleText = "Sair do aplicativo"
-    m.top.findNode("optExitApp").isFocused = (m.figmaGroup = 3 and m.top.sidebarFocused <> true)
+    m.top.findNode("optExitApp").isFocused = (m.figmaGroup = 4 and m.top.sidebarFocused <> true)
     UiFont(m.top.findNode("settingsTitle"), typo.title, true)
     UiFont(m.top.findNode("settingsSubtitle"), typo.metadata, false)
     UiFont(m.feedbackBannerLabel, typo.metadata, false)
@@ -650,16 +756,21 @@ end sub
 sub UiSettingsDetails()
     typo = GetTypography()
     m.confirmClearPending = false
+    m.confirmUnpairPending = false
     m.top.findNode("settingsDivider0").visible = false
     m.top.findNode("settingsDivider1").visible = false
+    div2 = m.top.findNode("settingsDivider2")
+    if div2 <> invalid then div2.visible = false
+    if m.optCloudSyncGroup <> invalid then m.optCloudSyncGroup.visible = false
     m.inFigmaDetails = true
     m.top.findNode("settingsDetailPanel").visible = true
     for each card in m.options
-        card.visible = false
+        if card <> invalid then card.visible = false
     end for
     m.detailOptions = []
     if m.figmaGroup = 0 then m.detailOptions = [0, 2, 4, 5]
-    if m.figmaGroup = 2 then m.detailOptions = [1, 3]
+    if m.figmaGroup = 2 then m.detailOptions = [7, 8, 9, 10]
+    if m.figmaGroup = 3 then m.detailOptions = [1, 3]
     titles = [
         "Configurar conta / fonte",
         "Atualizar catálogo",
@@ -667,7 +778,11 @@ sub UiSettingsDetails()
         "Limpar cache temporário",
         "Desconectar",
         "Sair do aplicativo",
-        "Categorias ocultas"
+        "Categorias ocultas",
+        "Gerar código de pareamento",
+        "Inserir código de pareamento",
+        "Sincronizar agora",
+        "Desconectar sincronização"
     ]
     for i = 0 to m.detailOptions.Count() - 1
         index = m.detailOptions[i]
@@ -703,6 +818,7 @@ function UiSettingsKey(key as string) as boolean
             return true
         else if key = "up" or key = "down" then
             m.confirmClearPending = false
+            m.confirmUnpairPending = false
             if key = "up" and m.detailCursor > 0 then m.detailCursor = m.detailCursor - 1
             if key = "down" and m.detailCursor + 1 < m.detailOptions.Count() then m.detailCursor = m.detailCursor + 1
             if m.detailOptions.Count() > 0 then
@@ -720,13 +836,13 @@ function UiSettingsKey(key as string) as boolean
             return true
         else if key = "up" or key = "down" then
             if key = "up" and m.figmaGroup > 0 then m.figmaGroup = m.figmaGroup - 1
-            if key = "down" and m.figmaGroup < 3 then m.figmaGroup = m.figmaGroup + 1
+            if key = "down" and m.figmaGroup < 4 then m.figmaGroup = m.figmaGroup + 1
             UiSettingsMain()
             return true
         else if key = "OK" then
             if m.figmaGroup = 1 then
                 m.top.settingsAction = {action: "manage_categories"}
-            else if m.figmaGroup = 3 then
+            else if m.figmaGroup = 4 then
                 m.top.settingsAction = {action: "exit_app"}
             else
                 UiSettingsDetails()

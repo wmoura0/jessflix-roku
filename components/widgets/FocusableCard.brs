@@ -19,7 +19,9 @@ sub init()
     m.progressFill = m.top.findNode("progressFill")
 
     m.posterFailed = false
+    m.fallbackAttempted = false
     m.lastUri = ""
+    m.lastFallbackUri = ""
     m.iconPoster.observeField("loadStatus", "onPosterLoadStatusChanged")
 
     onLayoutChanged()
@@ -30,7 +32,19 @@ end sub
 sub onPosterLoadStatusChanged()
     st = m.iconPoster.loadStatus
     if st = "failed" then
+        fb = m.top.fallbackIconUri
+        if fb <> invalid then fb = fb.Trim() else fb = ""
+        if not m.fallbackAttempted and fb <> "" and fb <> m.iconPoster.uri then
+            fbLow = LCase(fb)
+            if Left(fbLow, 7) = "http://" or Left(fbLow, 8) = "https://" or Left(fbLow, 5) = "pkg:/" then
+                m.fallbackAttempted = true
+                m.posterFailed = false
+                m.iconPoster.uri = fb
+                return
+            end if
+        end if
         m.posterFailed = true
+        m.iconPoster.uri = ""
         onLayoutChanged()
     else if st = "ready" then
         m.posterFailed = false
@@ -40,10 +54,11 @@ end sub
 
 function hasDisplayableIcon() as boolean
     if m.top.cardHeight < 76 or m.top.cardWidth < 380 then return false
-    u = m.top.iconUri
+    u = m.iconPoster.uri
+    if u = invalid or u = "" then u = m.top.iconUri
     if u = invalid or u = "" then return false
     lu = LCase(u.Trim())
-    if Left(lu, 7) <> "http://" and Left(lu, 8) <> "https://" then return false
+    if Left(lu, 7) <> "http://" and Left(lu, 8) <> "https://" and Left(lu, 5) <> "pkg:/" then return false
     if m.posterFailed then return false
     return true
 end function
@@ -173,13 +188,28 @@ sub onContentChanged()
     m.subtitleLabel.text = m.top.subtitleText
 
     u = m.top.iconUri
-    if u <> m.lastUri then
+    fb = m.top.fallbackIconUri
+    if u = invalid then u = ""
+    if fb = invalid then fb = ""
+    if u <> m.lastUri or fb <> m.lastFallbackUri then
         m.lastUri = u
+        m.lastFallbackUri = fb
         m.posterFailed = false
-        if u <> invalid and (Left(LCase(u.Trim()), 7) = "http://" or Left(LCase(u.Trim()), 8) = "https://") then
-            m.iconPoster.uri = u.Trim()
+        m.fallbackAttempted = false
+        uTrim = u.Trim()
+        lu = LCase(uTrim)
+        if uTrim <> "" and (Left(lu, 7) = "http://" or Left(lu, 8) = "https://" or Left(lu, 5) = "pkg:/") then
+            m.iconPoster.uri = uTrim
         else
-            m.iconPoster.uri = ""
+            fbTrim = fb.Trim()
+            lfb = LCase(fbTrim)
+            if fbTrim <> "" and (Left(lfb, 7) = "http://" or Left(lfb, 8) = "https://" or Left(lfb, 5) = "pkg:/") then
+                m.fallbackAttempted = true
+                m.iconPoster.uri = fbTrim
+            else
+                m.iconPoster.uri = ""
+                m.iconPoster.visible = false
+            end if
         end if
     end if
 

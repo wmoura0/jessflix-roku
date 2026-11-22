@@ -16,6 +16,10 @@
         <field id="diagnosticRequest" type="assocarray" alwaysNotify="true" />
         <field id="probeResult" type="assocarray" onChange="onProbeResultChanged" />
         <field id="nextEpisodeRequest" type="assocarray" alwaysNotify="true" />
+        <field id="seriesEpisodesData" type="assocarray" onChange="onSeriesEpisodesDataChanged" />
+        <field id="seriesProgressMap" type="assocarray" onChange="onSeriesProgressMapChanged" />
+        <field id="episodeSwitchRequest" type="assocarray" alwaysNotify="true" />
+        <field id="episodeListNeeded" type="assocarray" alwaysNotify="true" />
         <function name="stopPlayback" />
         <function name="restorePlayerFocus" />
         <function name="demoteToPreview" />
@@ -76,6 +80,16 @@
                 font="font:SmallBoldSystemFont"
                 color="0xEB040BFF"
                 text="Preparando buffer de vídeo..." />
+
+            <Label
+                id="osdEpisodesHint"
+                translation="[140, 106]"
+                width="1240"
+                height="26"
+                font="font:SmallSystemFont"
+                color="0x38D9A9FF"
+                visible="false"
+                text="[Baixo / *] Trocar Temporada ou Episódio" />
 
             <Label
                 id="osdTimeLabel"
@@ -144,6 +158,72 @@
         <Timer id="reconnectTimer" repeat="false" duration="1" />
         <Timer id="nextEpisodeTimer" repeat="true" duration="1" />
         <Timer id="zappingHideTimer" repeat="false" duration="4" />
+        <Timer id="postPlaySeekTimer" repeat="false" duration="0.8" />
+
+        <!-- Gaveta Lateral In-Player de Temporadas e Episodios (sem segundo <Video>) -->
+        <Group id="episodeDrawerOverlay" translation="[952, 48]" visible="false">
+            <Group id="episodeDrawerFocusCatcher" focusable="true" />
+            <Rectangle width="920" height="984" color="0x1D283BFF" />
+            <Rectangle translation="[2, 2]" width="916" height="980" color="0x090D16ED" />
+            <Rectangle translation="[0, 0]" width="920" height="4" color="0xEB040BFF" />
+
+            <Label
+                id="epDrawerTitle"
+                translation="[28, 22]"
+                width="864"
+                height="44"
+                font="font:MediumBoldSystemFont"
+                color="0xF7F7FAFF"
+                text="Episódios da Série" />
+
+            <Label
+                id="epDrawerSubtitle"
+                translation="[28, 70]"
+                width="864"
+                height="32"
+                font="font:SmallSystemFont"
+                color="0xAEB8CCFF"
+                text="[Esq/Dir] Temporada/Episódio • [OK] Reproduzir • [Voltar] Fechar" />
+
+            <Label
+                id="epDrawerSeasonHeader"
+                translation="[28, 114]"
+                width="236"
+                height="30"
+                font="font:SmallBoldSystemFont"
+                color="0xEB040BFF"
+                text="TEMPORADAS" />
+
+            <Label
+                id="epDrawerEpHeader"
+                translation="[284, 114]"
+                width="608"
+                height="30"
+                font="font:SmallBoldSystemFont"
+                color="0xEB040BFF"
+                text="EPISÓDIOS" />
+
+            <FocusableCard id="drawerSeason0" translation="[28, 152]" cardWidth="236" cardHeight="84" figmaStyle="category" />
+            <FocusableCard id="drawerSeason1" translation="[28, 248]" cardWidth="236" cardHeight="84" figmaStyle="category" />
+            <FocusableCard id="drawerSeason2" translation="[28, 344]" cardWidth="236" cardHeight="84" figmaStyle="category" />
+            <FocusableCard id="drawerSeason3" translation="[28, 440]" cardWidth="236" cardHeight="84" figmaStyle="category" />
+            <FocusableCard id="drawerSeason4" translation="[28, 536]" cardWidth="236" cardHeight="84" figmaStyle="category" />
+
+            <FocusableCard id="drawerEp0" translation="[284, 152]" cardWidth="608" cardHeight="136" figmaStyle="episode" />
+            <FocusableCard id="drawerEp1" translation="[284, 300]" cardWidth="608" cardHeight="136" figmaStyle="episode" />
+            <FocusableCard id="drawerEp2" translation="[284, 448]" cardWidth="608" cardHeight="136" figmaStyle="episode" />
+            <FocusableCard id="drawerEp3" translation="[284, 596]" cardWidth="608" cardHeight="136" figmaStyle="episode" />
+            <FocusableCard id="drawerEp4" translation="[284, 744]" cardWidth="608" cardHeight="136" figmaStyle="episode" />
+
+            <Label
+                id="epDrawerFooterLabel"
+                translation="[284, 902]"
+                width="608"
+                height="48"
+                font="font:SmallSystemFont"
+                color="0x9E9EA8FF"
+                text="Carregando episódios..." />
+        </Group>
 
         <!-- Overlay de Proximo Episodio (Contagem Regressiva Interativa) -->
         <Group id="nextEpisodeOverlay" translation="[1120, 720]" visible="false">

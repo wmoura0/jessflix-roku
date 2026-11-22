@@ -562,6 +562,7 @@ sub executeDiskCatalog(url as string, scope as string, reqType as string, catego
                     elapsedHit = clockLookup.TotalMilliseconds()
                     print "[CATEGORY][CACHE_HIT] kind=" + kind + " category=" + category + " elapsedMs=" + elapsedHit.ToStr()
                     print "[JESSFLIX_LOG][CATEGORY_CACHE_HIT] kind=" + kind
+                    CategoryTrace("CATEGORY_RESPONSE_RECEIVED", kind, category, SafeToInt(entry.totalAvailable, 0), token)
                     response.isSuccess = true
                     response.cacheHit = true
                     response.diskManifest = entry
@@ -581,6 +582,7 @@ sub executeDiskCatalog(url as string, scope as string, reqType as string, catego
                     elapsedDiskHit = clockLookup.TotalMilliseconds()
                     print "[CATEGORY][CACHE_HIT] kind=" + kind + " category=" + category + " elapsedMs=" + elapsedDiskHit.ToStr() + " source=disk"
                     print "[JESSFLIX_LOG][CATEGORY_CACHE_HIT] kind=" + kind
+                    CategoryTrace("CATEGORY_RESPONSE_RECEIVED", kind, category, SafeToInt(cachedManifest.totalAvailable, 0), token)
                     response.isSuccess = true
                     response.cacheHit = true
                     response.diskManifest = cachedManifest
@@ -612,6 +614,7 @@ sub executeDiskCatalog(url as string, scope as string, reqType as string, catego
 
     m.pendingDiskPrefix = prefix
     CategoryTrace("CATEGORY_REQUEST_START", kind, category, -1, token)
+    CategoryTrace("CATEGORY_REQUEST_STARTED", kind, category, -1, token)
     CategoryTrace("CATEGORY_DOWNLOAD", kind, category, -1, token)
     print "[JESSFLIX_LOG][CATEGORY_LOAD_START] kind=" + kind
     rawPrefix = prefix
@@ -624,6 +627,7 @@ sub executeDiskCatalog(url as string, scope as string, reqType as string, catego
     print "[CATEGORY][NETWORK_END] kind=" + kind + " category=" + category + " elapsedMs=" + elapsedNetwork.ToStr() + " status=" + downloaded.httpCode.ToStr()
     response.httpCode = downloaded.httpCode
     response.cancelled = m.top.cancelRequested=true
+    CategoryTrace("CATEGORY_RESPONSE_RECEIVED", kind, category, SafeToInt(downloaded.httpCode, 0), token)
     CategoryTrace("CATEGORY_REQUEST_COMPLETE", kind, category, -1, token)
 
     wantNavManifest = (m.top.searchIndex <> true or m.top.promoteInteractive = true)
@@ -642,6 +646,7 @@ sub executeDiskCatalog(url as string, scope as string, reqType as string, catego
                 manifest = invalid
             end if
             if manifest <> invalid then
+                CategoryTrace("CATEGORY_PARSE_COMPLETED", kind, category, itemCount, token)
                 m.diskCache = DiskCachePut(m.diskCache, manifest)
                 response.isSuccess = true
                 response.diskManifest = manifest
@@ -660,9 +665,16 @@ sub executeDiskCatalog(url as string, scope as string, reqType as string, catego
                     print "[SEARCH][INDEX_CATEGORY_END] kind=" + kind + " category=" + category + " count=" + manifest.totalAvailable.ToStr() + " promoted=true status=ok"
                 end if
                 print "[JESSFLIX_LOG][CATEGORY_LOAD_COMPLETE] kind=" + kind + " count=" + manifest.totalAvailable.ToStr() + " residentCount=0"
-            else if m.top.searchIndex = true then
-                if m.top.cancelRequested = true then print "[SEARCH][PREEMPTED] kind=" + kind + " category=" + category + " stage=parse"
-                print "[SEARCH][INDEX_CATEGORY_END] kind=" + kind + " category=" + category + " status=failed"
+            else
+                if m.top.cancelRequested <> true then
+                    CategoryTrace("CATEGORY_LOAD_FAILED", kind, category, 0, token)
+                    response.errorStatus = "parse_error"
+                    response.message = "Resposta da categoria em formato incompatível ou incompleto."
+                end if
+                if m.top.searchIndex = true then
+                    if m.top.cancelRequested = true then print "[SEARCH][PREEMPTED] kind=" + kind + " category=" + category + " stage=parse"
+                    print "[SEARCH][INDEX_CATEGORY_END] kind=" + kind + " category=" + category + " status=failed"
+                end if
             end if
         else
             ' Pure background SearchIndex build: writes ONLY jf_sidx_*, never touching DiskCachePut or 10-category LRU
@@ -672,6 +684,7 @@ sub executeDiskCatalog(url as string, scope as string, reqType as string, catego
             if sidxSeg <> invalid then itemCount = SafeToInt(sidxSeg.count, 0)
             print "[CATEGORY][PARSE_END] kind=" + kind + " category=" + category + " elapsedMs=" + elapsedParse.ToStr() + " count=" + itemCount.ToStr()
             if sidxSeg <> invalid and m.top.cancelRequested <> true then
+                CategoryTrace("CATEGORY_PARSE_COMPLETED", kind, category, itemCount, token)
                 response.isSuccess = true
                 response.sidxSegment = sidxSeg
                 response.sidxIndexed = true
@@ -694,13 +707,24 @@ sub executeDiskCatalog(url as string, scope as string, reqType as string, catego
                 print "[SEARCH][INDEX_CATEGORY_END] kind=" + kind + " category=" + category + " status=failed"
             end if
         end if
-    else if m.top.searchIndex = true then
-        endStatus = "failed"
-        if m.top.cancelRequested = true then
-            endStatus = "preempted"
-            print "[SEARCH][PREEMPTED] kind=" + kind + " category=" + category + " stage=network"
+    else
+        if m.top.cancelRequested <> true then
+            CategoryTrace("CATEGORY_LOAD_FAILED", kind, category, SafeToInt(downloaded.httpCode, 0), token)
+            response.errorStatus = "network_error"
+            if SafeToInt(downloaded.httpCode, 0) > 0 then
+                response.message = "Servidor retornou HTTP " + SafeToInt(downloaded.httpCode, 0).ToStr() + " ao carregar a categoria."
+            else
+                response.message = "Falha de rede ou tempo limite ao carregar a categoria."
+            end if
         end if
-        print "[SEARCH][INDEX_CATEGORY_END] kind=" + kind + " category=" + category + " status=" + endStatus
+        if m.top.searchIndex = true then
+            endStatus = "failed"
+            if m.top.cancelRequested = true then
+                endStatus = "preempted"
+                print "[SEARCH][PREEMPTED] kind=" + kind + " category=" + category + " stage=network"
+            end if
+            print "[SEARCH][INDEX_CATEGORY_END] kind=" + kind + " category=" + category + " status=" + endStatus
+        end if
     end if
     CreateObject("roFileSystem").Delete(rawPath)
     m.pendingDiskPrefix = ""

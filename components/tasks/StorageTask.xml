@@ -17,5 +17,6 @@
     <script type="text/brightscript" uri="pkg:/source/utils/PerfDiagnostics.brs" />
     <script type="text/brightscript" uri="pkg:/source/services/CatalogPolicy.brs" />
     <script type="text/brightscript" uri="pkg:/source/services/RegistryService.brs" />
+    <script type="text/brightscript" uri="pkg:/source/services/CloudSyncService.brs" />
     <script type="text/brightscript" uri="pkg:/components/tasks/StorageTask.brs" />
 </component>

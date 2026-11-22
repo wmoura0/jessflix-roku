@@ -319,10 +319,15 @@ function DeletePlaybackProgressItem(scopeKey as string, itemId as string, itemTy
     return false
 end function
 
-function SavePlaybackProgressItem(scopeKey as string, mediaItem as object, positionSecs as integer, durationSecs as integer) as boolean
-    if mediaItem = invalid or durationSecs <= 0 then return false
+function SavePlaybackProgressItem(scopeKey as string, mediaItem as object, positionSecs as integer, durationSecs as integer, extraOpts = invalid as dynamic) as boolean
+    if mediaItem = invalid then return false
+    allowZero = false
+    if extraOpts <> invalid and type(extraOpts) = "roAssociativeArray" then
+        allowZero = (extraOpts.allowZero = true or extraOpts.isManualReset = true)
+    end if
+    if durationSecs <= 0 and not allowZero then return false
     currentList = LoadContinueWatchingList(scopeKey)
-    updatedList = UpsertItemInProgressList(currentList, mediaItem, positionSecs, durationSecs)
+    updatedList = UpsertItemInProgressList(currentList, mediaItem, positionSecs, durationSecs, extraOpts)
 
     sec = GetRegistrySection("jessflix_progress_v1")
     if sec = invalid then return false
@@ -665,4 +670,179 @@ function MigrateRegistryToV2(scopeKey = "" as string) as object
 
     print "[JESSFLIX_LOG][MIGRATION_V2] Migracao para esquema v2.0.0 concluida com sucesso. Dados v1.7.9 preservados."
     return { migrated: true, alreadyV2: false, schemaVersion: 2 }
+end function
+
+' =============================================================================
+' 6. SINCRONIZACAO EM NUVEM v2 & FILA OFFLINE NO REGISTRY (Task Thread Only)
+' =============================================================================
+
+function CloudSyncScopeRegKey(prefix as string, scopeKey as string) as string
+    sKey = SafeToString(scopeKey, "unconfigured_scope")
+    regexClean = CreateObject("roRegex", "[^a-zA-Z0-9_\-]", "")
+    cleanScope = regexClean.ReplaceAll(LCase(sKey), "_")
+    if cleanScope = "" then cleanScope = "unconfigured_scope"
+    return prefix + cleanScope
+end function
+
+function LoadCloudSyncConfig() as object
+    defaults = {
+        enabled: false,
+        pairingCode: "",
+        maskedCode: "",
+        uid: "",
+        idToken: "",
+        refreshToken: "",
+        tokenExpiresAtMs: 0.0#,
+        lastSyncAtMs: 0.0#,
+        lastPushAtMs: 0.0#,
+        lastSyncStatus: "unconfigured",
+        lastErrorMessage: ""
+    }
+    sec = GetRegistrySection("jessflix_cloud_sync_v2")
+    if sec = invalid then return defaults
+    raw = sec.Read("config_json")
+    if raw = invalid or raw = "" then return defaults
+    parsed = ParseJson(raw)
+    if type(parsed) <> "roAssociativeArray" then return defaults
+    for each k in defaults
+        if parsed.DoesExist(k) and parsed[k] <> invalid then defaults[k] = parsed[k]
+    end for
+    defaults.enabled = (defaults.enabled = true)
+    defaults.tokenExpiresAtMs = SafeToLongMs(defaults.tokenExpiresAtMs, 0.0#)
+    defaults.lastSyncAtMs = SafeToLongMs(defaults.lastSyncAtMs, 0.0#)
+    defaults.lastPushAtMs = SafeToLongMs(defaults.lastPushAtMs, 0.0#)
+    return defaults
+end function
+
+function SaveCloudSyncConfig(cfg as object) as boolean
+    if cfg = invalid or type(cfg) <> "roAssociativeArray" then return false
+    sec = GetRegistrySection("jessflix_cloud_sync_v2")
+    if sec = invalid then return false
+    jsonText = FormatJson(cfg)
+    if jsonText = invalid then return false
+    if not sec.Write("config_json", jsonText) then return false
+    return sec.Flush()
+end function
+
+function ClearCloudSyncConfig() as boolean
+    sec = GetRegistrySection("jessflix_cloud_sync_v2")
+    if sec = invalid then return false
+    sec.Delete("config_json")
+    return sec.Flush()
+end function
+
+function LoadCloudSyncPendingQueue(scopeKey as string) as object
+    sec = GetRegistrySection("jessflix_cloud_sync_v2")
+    if sec = invalid then return []
+    raw = sec.Read(CloudSyncScopeRegKey("queue_", scopeKey))
+    if raw = invalid or raw = "" then return []
+    parsed = ParseJson(raw)
+    if type(parsed) <> "roArray" then return []
+    return parsed
+end function
+
+function SaveCloudSyncPendingQueue(scopeKey as string, queueList as object) as boolean
+    sec = GetRegistrySection("jessflix_cloud_sync_v2")
+    if sec = invalid then return false
+    trimmed = []
+    if type(queueList) = "roArray" then
+        for each it in queueList
+            if trimmed.Count() >= 20 then exit for
+            if type(it) = "roAssociativeArray" then trimmed.Push(it)
+        end for
+    end if
+    jsonText = FormatJson(trimmed)
+    if jsonText = invalid then return false
+    if not sec.Write(CloudSyncScopeRegKey("queue_", scopeKey), jsonText) then return false
+    return sec.Flush()
+end function
+
+function EnqueueCloudSyncPending(scopeKey as string, canonKey as string, actionType as string, updatedAtMs as double) as integer
+    if canonKey = "" then return LoadCloudSyncPendingQueue(scopeKey).Count()
+    q = LoadCloudSyncPendingQueue(scopeKey)
+    retained = [{canonKey: canonKey, action: SafeToString(actionType, "upsert"), updatedAtMs: updatedAtMs}]
+    for each entry in q
+        if retained.Count() >= 20 then exit for
+        if type(entry) = "roAssociativeArray" and SafeToString(entry.canonKey, "") <> canonKey then
+            retained.Push(entry)
+        end if
+    end for
+    SaveCloudSyncPendingQueue(scopeKey, retained)
+    return retained.Count()
+end function
+
+function LoadManualResetsMap(scopeKey as string) as object
+    sec = GetRegistrySection("jessflix_cloud_sync_v2")
+    if sec = invalid then return {}
+    raw = sec.Read(CloudSyncScopeRegKey("resets_", scopeKey))
+    if raw = invalid or raw = "" then return {}
+    parsed = ParseJson(raw)
+    if type(parsed) <> "roAssociativeArray" then return {}
+    return parsed
+end function
+
+function SaveManualResetsMap(scopeKey as string, resetsMap as object) as boolean
+    sec = GetRegistrySection("jessflix_cloud_sync_v2")
+    if sec = invalid then return false
+    if resetsMap = invalid or type(resetsMap) <> "roAssociativeArray" then resetsMap = {}
+    jsonText = FormatJson(resetsMap)
+    if jsonText = invalid then return false
+    if not sec.Write(CloudSyncScopeRegKey("resets_", scopeKey), jsonText) then return false
+    return sec.Flush()
+end function
+
+function ApplyMergedProgressList(scopeKey as string, mergedList as object) as boolean
+    sec = GetRegistrySection("jessflix_progress_v1")
+    if sec = invalid then return false
+    regKey = BuildProgressMapKey(scopeKey)
+    cleanVisible = []
+    if type(mergedList) = "roArray" then
+        for each entry in mergedList
+            if IsValidContinueWatchingEntry(entry) then
+                cleanVisible.Push(entry)
+            end if
+        end for
+    end if
+    jsonText = FormatJson(cleanVisible)
+    if jsonText = invalid then return false
+    if not sec.Write(regKey, jsonText) then return false
+    return sec.Flush()
+end function
+
+function RecordManualResetProgress(scopeKey as string, mediaItem as object, resetAtMs = 0.0# as double) as object
+    if mediaItem = invalid then return LoadContinueWatchingList(scopeKey)
+    dt = CreateObject("roDateTime")
+    tsMs = resetAtMs
+    if tsMs <= 0.0# then tsMs = cdbl(dt.AsSeconds()) * 1000.0#
+    canonKey = BuildCanonicalProgressKey(mediaItem)
+    resets = LoadManualResetsMap(scopeKey)
+    if canonKey <> "" then
+        resets[canonKey] = {
+            canonKey: canonKey,
+            id: SafeToString(mediaItem.id, ""),
+            seriesId: SafeToString(mediaItem.seriesId, ""),
+            episodeId: SafeToString(mediaItem.episodeId, SafeToString(mediaItem.id, "")),
+            itemType: NormalizeMediaTypeKey(SafeToString(mediaItem.itemType, SafeToString(mediaItem.contentType, "movie"))),
+            title: SafeToString(mediaItem.title, ""),
+            subtitle: SafeToString(mediaItem.subtitle, ""),
+            categoryId: SafeToString(mediaItem.categoryId, ""),
+            seasonNumber: SafeToInt(mediaItem.seasonNumber, 1),
+            episodeNum: SafeToInt(mediaItem.episodeNum, 1),
+            durationSecs: SafeToInt(mediaItem.durationSecs, 0),
+            manualResetAt: tsMs
+        }
+        SaveManualResetsMap(scopeKey, resets)
+    end if
+    currentList = LoadContinueWatchingList(scopeKey)
+    updatedList = UpsertItemInProgressList(currentList, mediaItem, 0, SafeToInt(mediaItem.durationSecs, 0), {
+        isManualReset: true,
+        updatedAtMs: tsMs,
+        manualResetAt: tsMs
+    })
+    ApplyMergedProgressList(scopeKey, updatedList)
+    cfg = LoadCloudSyncConfig()
+    if cfg.enabled = true and canonKey <> "" then
+        EnqueueCloudSyncPending(scopeKey, canonKey, "reset", tsMs)
+    end if
+    return LoadContinueWatchingList(scopeKey)
 end function

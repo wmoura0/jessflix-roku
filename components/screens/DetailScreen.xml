@@ -12,6 +12,7 @@
         <field id="scopeKey" type="string" value="demo_scope" />
         <field id="favoriteItems" type="array" onChange="onPersistenceDataChanged" />
         <field id="continueWatchingItems" type="array" onChange="onPersistenceDataChanged" />
+        <field id="cloudSyncState" type="assocarray" onChange="onPersistenceDataChanged" />
         <field id="playAction" type="assocarray" alwaysNotify="true" />
         <field id="favoriteChanged" type="boolean" alwaysNotify="true" />
         <field id="navigateBack" type="boolean" alwaysNotify="true" />
@@ -43,11 +44,22 @@
         <Label
             id="headerTitleLabel"
             translation="[296, 24]"
-            width="1550"
+            width="920"
             height="48"
             font="font:MediumBoldSystemFont"
             color="0xCFCFD9FF"
             text="Detalhes do Conteúdo" />
+
+        <Label
+            id="syncStatusLabel"
+            translation="[1232, 28]"
+            width="616"
+            height="40"
+            horizAlign="right"
+            font="font:SmallSystemFont"
+            color="0x38D9A9FF"
+            visible="false"
+            text="" />
 
         <Group translation="[72, 114]">
             <Rectangle width="1776" height="358" color="0x121214FF" />
@@ -135,12 +147,12 @@
             <FocusableCard id="seasonSlot2" translation="[0, 268]" cardWidth="384" cardHeight="98" />
             <FocusableCard id="seasonSlot3" translation="[0, 378]" cardWidth="384" cardHeight="98" />
 
-            <FocusableCard id="epSlot0" translation="[412, 48]" cardWidth="668" cardHeight="136" />
-            <FocusableCard id="epSlot1" translation="[1106, 48]" cardWidth="670" cardHeight="136" />
-            <FocusableCard id="epSlot2" translation="[412, 200]" cardWidth="668" cardHeight="136" />
-            <FocusableCard id="epSlot3" translation="[1106, 200]" cardWidth="670" cardHeight="136" />
-            <FocusableCard id="epSlot4" translation="[412, 352]" cardWidth="668" cardHeight="136" />
-            <FocusableCard id="epSlot5" translation="[1106, 352]" cardWidth="670" cardHeight="136" />
+            <FocusableCard id="epSlot0" figmaStyle="episode" translation="[412, 48]" cardWidth="668" cardHeight="136" />
+            <FocusableCard id="epSlot1" figmaStyle="episode" translation="[1106, 48]" cardWidth="670" cardHeight="136" />
+            <FocusableCard id="epSlot2" figmaStyle="episode" translation="[412, 200]" cardWidth="668" cardHeight="136" />
+            <FocusableCard id="epSlot3" figmaStyle="episode" translation="[1106, 200]" cardWidth="670" cardHeight="136" />
+            <FocusableCard id="epSlot4" figmaStyle="episode" translation="[412, 352]" cardWidth="668" cardHeight="136" />
+            <FocusableCard id="epSlot5" figmaStyle="episode" translation="[1106, 352]" cardWidth="670" cardHeight="136" />
         </Group>
 
         <Group id="vodTechInfoGroup" translation="[72, 488]" visible="true">

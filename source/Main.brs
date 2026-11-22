@@ -3,7 +3,7 @@
 ' =============================================================================
 sub Main(args as dynamic)
     print "[BOOT] Main started"
-    print "[JESSFLIX_LOG][APP_START] Inicializando aplicativo JessFlix Roku TV v2.0.2..."
+    print "[JESSFLIX_LOG][APP_START] Inicializando aplicativo JessFlix Roku TV v1.8.0..."
 
     screen = CreateObject("roSGScreen")
     if screen = invalid then
@@ -18,7 +18,7 @@ sub Main(args as dynamic)
     m.global = screen.getGlobalNode()
     if m.global <> invalid then
         m.global.addFields({
-            appVersion: "2.0.2",
+            appVersion: "1.8.0",
             themePrimary: "0x3EA6FFFF",
             themeSurface: "0x1E2C42FF",
             themeFocusCyan: "0x00E5FFFF",

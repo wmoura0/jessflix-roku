@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- ==========================================================================
+     CloudSyncTask.xml — Task Node Assíncrono de Sincronização Firebase v2
+     Executa autenticação Firebase Email/Password por código de pareamento e
+     leitura/escrita REST no Firestore fora da Render Thread.
+     ZERO credenciais Xtream são enviadas ao Firebase.
+     ========================================================================== -->
+<component name="CloudSyncTask" extends="Task">
+    <interface>
+        <field id="request" type="assocarray" />
+        <field id="cancelRequested" type="boolean" value="false" />
+        <field id="response" type="assocarray" alwaysNotify="true" />
+    </interface>
+
+    <script type="text/brightscript" uri="pkg:/source/utils/AppTheme.brs" />
+    <script type="text/brightscript" uri="pkg:/source/utils/UrlSanitizer.brs" />
+    <script type="text/brightscript" uri="pkg:/source/models/CatalogModels.brs" />
+    <script type="text/brightscript" uri="pkg:/source/utils/PerfDiagnostics.brs" />
+    <script type="text/brightscript" uri="pkg:/source/services/CatalogPolicy.brs" />
+    <script type="text/brightscript" uri="pkg:/source/services/RegistryService.brs" />
+    <script type="text/brightscript" uri="pkg:/source/services/CloudSyncService.brs" />
+    <script type="text/brightscript" uri="pkg:/components/tasks/CloudSyncTask.brs" />
+</component>

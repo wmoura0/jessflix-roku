@@ -8,6 +8,8 @@
     <field id="badgeText" type="string" value="" onChange="onContentChanged" />
     <field id="glyphText" type="string" value="" onChange="onContentChanged" />
     <field id="iconUri" type="string" value="" onChange="onContentChanged" />
+    <field id="fallbackIconUri" type="string" value="" onChange="onContentChanged" />
+    <field id="isCompleted" type="boolean" value="false" onChange="onContentChanged" />
     <field id="accentColor" type="color" value="0xEB040BFF" onChange="onContentChanged" />
     <field id="isFocused" type="boolean" value="false" onChange="onFocusVisualChanged" />
     <field id="progressRatio" type="float" value="-1.0" onChange="onContentChanged" />

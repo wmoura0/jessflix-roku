@@ -56,13 +56,44 @@ function DiskCatalogDownload(url as string, path as string, timeoutMs as integer
 end function
 
 function DiskParserState(prefix as string, kind as string, category as string) as object
-    return {prefix: prefix, kind: kind, categoryId: category, depth: 0, quoted: false, escaped: false, started: false, ended: false, expect: "value", failed: false, record: DiskNewBytes(), batch: [], batchBytes: 0, pages: 0, count: 0, mismatch: false, bytes: 0, recent: []}
+    return {prefix: prefix, kind: kind, categoryId: category, depth: 0, quoted: false, escaped: false, started: false, ended: false, expect: "value", failed: false, record: DiskNewBytes(), batch: [], batchBytes: 0, pages: 0, count: 0, mismatch: false, mismatchCount: 0, foreignCats: {}, skippedInvalid: 0, bytes: 0, recent: []}
 end function
 
+function DiskMatchesRequestedCategory(raw as object, requestedCategory as string) as boolean
+    reqCat = SafeToString(requestedCategory, "all").Trim()
+    if reqCat = "" or reqCat = "all" or reqCat = "favorites" then return true
+    if raw = invalid or type(raw) <> "roAssociativeArray" then return false
+    primCat = SafeToString(raw.category_id, "").Trim()
+    if primCat = reqCat then return true
+    if raw.category_ids <> invalid and type(raw.category_ids) = "roArray" then
+        for each cid in raw.category_ids
+            if SafeToString(cid, "").Trim() = reqCat then return true
+        end for
+    end if
+    return false
+end function
+
+sub DiskTrackCategoryMismatch(state as object, rowCat as string)
+    if state = invalid then return
+    reqCat = SafeToString(state.categoryId, "all").Trim()
+    if reqCat = "" or reqCat = "all" or reqCat = "favorites" then return
+    cleanRowCat = SafeToString(rowCat, "0").Trim()
+    if cleanRowCat = reqCat then return
+    state.mismatchCount = SafeToInt(state.mismatchCount, 0) + 1
+    if state.foreignCats = invalid then state.foreignCats = {}
+    if cleanRowCat <> "" and cleanRowCat <> "0" then state.foreignCats[cleanRowCat] = true
+    ' Marca filterIgnored apenas quando o provedor claramente ignorou category_id e retornou multiplas categorias alheias
+    if state.foreignCats.Count() >= 3 and state.mismatchCount > 50 and state.count > 100 then
+        state.mismatch = true
+    end if
+end sub
+
 ' A compact row contains no direct_source, playback URL, synopsis or API credentials.
-function DiskCompactRow(raw as object, kind as string, secrets = invalid as dynamic) as object
+function DiskCompactRow(raw as object, kind as string, secrets = invalid as dynamic, requestedCategory = "" as string) as object
+    if raw = invalid or type(raw) <> "roAssociativeArray" then return invalid
     id = SafeToString(raw.stream_id, "")
     if kind = "series" then id = SafeToString(raw.series_id, "")
+    if id = "" then id = SafeToString(raw.id, "")
     if id = "" then return invalid
     poster = SafeToString(raw.stream_icon, SafeToString(raw.cover, ""))
     if SanitizeUrl(poster) <> poster then poster = ""
@@ -73,7 +104,15 @@ function DiskCompactRow(raw as object, kind as string, secrets = invalid as dyna
             end if
         end for
     end if
-    return [id, SafeToString(raw.name, SafeToString(raw.title,"")), SafeToString(raw.category_id, "0"), poster, SafeToString(raw.container_extension, ""), SafeToInt(raw.added, 0)]
+    reqCat = SafeToString(requestedCategory, "").Trim()
+    effectiveCat = SafeToString(raw.category_id, "0").Trim()
+    if effectiveCat = "" then effectiveCat = "0"
+    if reqCat <> "" and reqCat <> "all" and reqCat <> "favorites" then
+        if DiskMatchesRequestedCategory(raw, reqCat) or effectiveCat = "0" then
+            effectiveCat = reqCat
+        end if
+    end if
+    return [id, SafeToString(raw.name, SafeToString(raw.title,"")), effectiveCat, poster, SafeToString(raw.container_extension, ""), SafeToInt(raw.added, 0)]
 end function
 
 function DiskHydrate(row as object, kind as string) as object
@@ -112,7 +151,7 @@ sub DiskFlush(state as object)
                 if range=invalid then range={first:state.pages,last:state.pages,count:0}
                 range.last=state.pages:range.count=range.count+1
                 state.categoryRanges[row[2]]=range
-                if state.categoryId="all" or row[2]=state.categoryId then count=count+1
+                if state.categoryId="all" or row[2]=state.categoryId or state.mismatch<>true then count=count+1
             end if
         end for
         state.policyStats.pages.Push(count)
@@ -169,24 +208,24 @@ sub DiskFeed(state as object, bytes as object)
             if state.depth = 0 then
                 raw = ParseJson(state.record.ToAsciiString())
                 state.record = DiskNewBytes()
-                if type(raw) <> "roAssociativeArray" then
-                    state.failed = true
-                    return
+                if type(raw) = "roAssociativeArray" then
+                    row = DiskCompactRow(raw, state.kind, state.secrets, state.categoryId)
+                    raw = invalid
+                    if row <> invalid then
+                        DiskTrackCategoryMismatch(state, row[2])
+                        rowBytes = DiskUtf8Size(FormatJson(row))
+                        if state.batch.Count() > 0 and state.batchBytes + rowBytes > 65536 then DiskFlush(state)
+                        state.batch.Push(row)
+                        state.batchBytes = state.batchBytes + rowBytes
+                        state.count = state.count + 1
+                        if state.batch.Count() = 64 or state.batchBytes >= 65536 then DiskFlush(state)
+                    else
+                        state.skippedInvalid = SafeToInt(state.skippedInvalid, 0) + 1
+                    end if
+                else
+                    state.skippedInvalid = SafeToInt(state.skippedInvalid, 0) + 1
                 end if
-                row = DiskCompactRow(raw, state.kind, state.secrets)
-                raw = invalid
-                if row = invalid then
-                    state.failed = true
-                    return
-                end if
-                if state.categoryId <> "all" and row[2] <> state.categoryId then state.mismatch = true
-                rowBytes = DiskUtf8Size(FormatJson(row))
-                if state.batch.Count() > 0 and state.batchBytes + rowBytes > 65536 then DiskFlush(state)
-                state.batch.Push(row)
-                state.batchBytes = state.batchBytes + rowBytes
-                state.count = state.count + 1
                 state.expect = "separator"
-                if state.batch.Count() = 64 or state.batchBytes >= 65536 then DiskFlush(state)
             end if
         end if
     end for
@@ -210,9 +249,9 @@ function DiskBuildFile(path as string, prefix as string, kind as string, categor
     end if
     offset = 0
     fileSize = DiskFileSize(path)
-    if fileSize < 0 then return invalid
+    if fileSize <= 0 then return invalid
     usedFastParse = false
-    if category <> "all" and fileSize > 0 and (fileSize <= 786432 or fileSize <= 2621440) then
+    if category <> "all" and (fileSize <= 786432 or fileSize <= 2621440) then
         rawJsonText = ReadAsciiFile(path)
         if rawJsonText <> invalid and Len(rawJsonText) > 0 then
             parsedArr = ParseJson(rawJsonText)
@@ -232,24 +271,24 @@ function DiskBuildFile(path as string, prefix as string, kind as string, categor
                     end if
                     raw = parsedArr[idx]
                     parsedArr[idx] = invalid
-                    if type(raw) <> "roAssociativeArray" then
-                        state.failed = true
-                        exit for
+                    if type(raw) = "roAssociativeArray" then
+                        row = DiskCompactRow(raw, state.kind, state.secrets, state.categoryId)
+                        raw = invalid
+                        if row <> invalid then
+                            DiskTrackCategoryMismatch(state, row[2])
+                            rowBytes = Len(row[0]) + Len(row[1]) + Len(row[2]) + Len(row[3]) + Len(row[4]) + 28
+                            if state.batch.Count() > 0 and state.batchBytes + rowBytes > 65536 then DiskFlush(state)
+                            state.batch.Push(row)
+                            state.batchBytes = state.batchBytes + rowBytes
+                            state.count = state.count + 1
+                            if state.batch.Count() = 64 or state.batchBytes >= 65536 then DiskFlush(state)
+                            if state.failed then exit for
+                        else
+                            state.skippedInvalid = SafeToInt(state.skippedInvalid, 0) + 1
+                        end if
+                    else
+                        state.skippedInvalid = SafeToInt(state.skippedInvalid, 0) + 1
                     end if
-                    row = DiskCompactRow(raw, state.kind, state.secrets)
-                    raw = invalid
-                    if row = invalid then
-                        state.failed = true
-                        exit for
-                    end if
-                    if state.categoryId <> "all" and row[2] <> state.categoryId then state.mismatch = true
-                    rowBytes = Len(row[0]) + Len(row[1]) + Len(row[2]) + Len(row[3]) + Len(row[4]) + 28
-                    if state.batch.Count() > 0 and state.batchBytes + rowBytes > 65536 then DiskFlush(state)
-                    state.batch.Push(row)
-                    state.batchBytes = state.batchBytes + rowBytes
-                    state.count = state.count + 1
-                    if state.batch.Count() = 64 or state.batchBytes >= 65536 then DiskFlush(state)
-                    if state.failed then exit for
                 end for
                 parsedArr = invalid
             end if
@@ -426,7 +465,7 @@ function DiskQuery(store as object, request as object) as object
                 end if
                 countInPage = 0
                 for each row in rows
-                    matches = (category = "all" or category = row[2] or personal or searching or category = "favorites")
+                    matches = (category = "all" or category = row[2] or (manifest.categoryId = category and manifest.filterIgnored <> true) or personal or searching or category = "favorites")
                     media = "movie"
                     if currentKind = "series" then media = "series"
                     key = media + ":" + row[0]
@@ -723,7 +762,7 @@ function DiskQuickPage(store as object, request as object) as dynamic
                     return result
                 end if
                 for each row in rows
-                    if (category = "all" or row[2] = category) and DiskRowAllowed(store, row, kind, false) then
+                    if (category = "all" or row[2] = category or (manifest.categoryId = category and manifest.filterIgnored <> true)) and DiskRowAllowed(store, row, kind, false) then
                         if skip > 0 then
                             skip = skip - 1
                         else
@@ -1644,6 +1683,9 @@ function SearchIndexBuildFromRawFile(path as string, scopeKey as string, kind as
                     end if
                     titleText = SafeToString(rawObj.name, SafeToString(rawObj.title, ""))
                     rowCatId = SafeToString(rawObj.category_id, category)
+                    if category <> "" and category <> "all" and category <> "favorites" then
+                        if DiskMatchesRequestedCategory(rawObj, category) or rowCatId = "" or rowCatId = "0" then rowCatId = category
+                    end if
                     rawPoster = SafeToString(rawObj.stream_icon, SafeToString(rawObj.cover, ""))
                     extText = SafeToString(rawObj.container_extension, "")
                     addedTs = SafeToInt(rawObj.added, 0)
@@ -1807,7 +1849,7 @@ function SearchIndexMaterializeNavManifest(scopeKey as string, kind as string, c
             addedTs = 0
             if sRow.Count() >= 7 then addedTs = SafeToInt(sRow[6], 0)
             compactRow = [SafeToString(sRow[0], ""), SafeToString(sRow[1], ""), SafeToString(sRow[3], category), hydratedPoster, SafeToString(sRow[5], ""), addedTs]
-            if category <> "all" and compactRow[2] <> category then navState.mismatch = true
+            DiskTrackCategoryMismatch(navState, compactRow[2])
             rowBytes = Len(compactRow[0]) + Len(compactRow[1]) + Len(compactRow[2]) + Len(compactRow[3]) + Len(compactRow[4]) + 28
             if navState.batch.Count() > 0 and navState.batchBytes + rowBytes > 65536 then DiskFlush(navState)
             navState.batch.Push(compactRow)

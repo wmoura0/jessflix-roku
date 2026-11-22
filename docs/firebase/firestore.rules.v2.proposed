@@ -1,0 +1,169 @@
+rules_version = '2';
+
+// =============================================================================
+// WARNING: PROPOSED v2 MIGRATION ARTIFACT — DO NOT DEPLOY DIRECTLY
+// =============================================================================
+// Target Firebase Project : jessflix-sync-60d42 (Spark Free plan)
+// Intended Clients        : Roku TV, Amazon Fire TV, Android Mobile (REST API)
+//
+// DO NOT run `firebase deploy --only firestore:rules` with this file as-is
+// while v1 clients are still active in production.
+//
+// Why this file MUST NOT be deployed directly yet:
+//   1. Production Android Mobile and Amazon Fire TV clients currently use v1
+//      Anonymous Auth and read/write `/sync_profiles/{syncId}`.
+//   2. These v2 rules deny `/sync_profiles/{syncId}` completely and require
+//      Firebase Email/Password Auth (`sign_in_provider == 'password'`) under
+//      `/sync_users/{ownerUid}/accounts/{accountHash}` with `schemaVersion: 2`
+//      and `devicePlatform`.
+//   3. Deploying these rules before migrating Android Mobile, Amazon Fire TV,
+//      and Roku TV clients cleanly (and enabling Email/Password Auth in the
+//      Firebase Console) will break cloud sync (HTTP 403 PERMISSION_DENIED)
+//      for existing unmigrated clients.
+//
+// Treat this file as a hardened v2 prototype requiring review, Emulator Suite
+// rules unit testing, and coordinated client rollout before production deploy.
+// =============================================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // =========================================================================
+    // Assumed Data Model
+    // =========================================================================
+    //
+    // Path: /sync_users/{ownerUid}/accounts/{accountHash}
+    //   - Parent document `/sync_users/{ownerUid}` is a virtual namespace only
+    //     (never created or readable/writable) to store zero PII and preserve
+    //     Spark Free plan read/write quotas.
+    //   - `{ownerUid}` must match the authenticated user's Firebase Auth UID
+    //     from an Email/Password sign-in (`sign_in_provider == 'password'`).
+    //   - `{accountHash}` is a 64-character lowercase hex SHA-256 hash
+    //     (`^[a-f0-9]{64}$`) derived client-side from the user's scoped IPTV
+    //     account + profile key.
+    //   - Access pattern: single-document REST GET, PATCH (upsert), and DELETE.
+    //     Collection listing/querying (`list`) is strictly denied.
+    //
+    // Fields (strict allowlist — NO PII, NO serverUrl, username, or password):
+    //   - schemaVersion  : int    (required, exact value 2)
+    //   - updatedAtMs    : int    (required, >= 0, client epoch ms; permits minor
+    //                              cross-device clock skew across Roku/FireTV/Android)
+    //   - lastUid        : string (required, 1..128 chars, must equal ownerUid
+    //                              and request.auth.uid on both create and update)
+    //   - devicePlatform : string (required, enum: 'roku' | 'firetv' | 'android')
+    //   - itemsJson      : string (required, 2..60000 chars, compact JSON object
+    //                              representing the bounded playback progress ledger)
+    //
+    // =========================================================================
+
+    // =========================================================================
+    // Helper Functions
+    // =========================================================================
+
+    // Check if the request carries a valid Firebase Auth token.
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // Check if the authenticated caller matches the path's ownerUid.
+    function isOwner(ownerUid) {
+      return isAuthenticated() &&
+        ownerUid is string &&
+        request.auth.uid == ownerUid;
+    }
+
+    // Enforce strict per-user ownership using Firebase Email/Password Auth only
+    // (rejects anonymous auth, unauthenticated callers, and cross-UID access).
+    function isVerifiedOwner(ownerUid) {
+      return isOwner(ownerUid) &&
+        'firebase' in request.auth.token &&
+        request.auth.token.firebase is map &&
+        'sign_in_provider' in request.auth.token.firebase &&
+        request.auth.token.firebase.sign_in_provider == 'password';
+    }
+
+    // Validate 64-character lowercase hexadecimal SHA-256 account hash ID.
+    function isValidAccountHash(accountHash) {
+      return accountHash is string &&
+        accountHash.size() == 64 &&
+        accountHash.matches('^[a-f0-9]{64}$');
+    }
+
+    // Validate that all required fields exist on the resulting document.
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    // Validate that the resulting document contains ONLY allowlisted fields.
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    // Validate that a field is a string with length within [minLen, maxLen].
+    function validStringLength(field, minLen, maxLen) {
+      return request.resource.data[field] is string &&
+        request.resource.data[field].size() >= minLen &&
+        request.resource.data[field].size() <= maxLen;
+    }
+
+    // =========================================================================
+    // Domain Validators
+    // =========================================================================
+
+    // Strict schema, type, ownership, enum, and DoS size validation for sync
+    // documents. Invoked on BOTH create and update to eliminate Update Bypasses
+    // and block stale/malicious fields (e.g. serverUrl, username, password).
+    function isValidSyncDoc(ownerUid) {
+      let data = request.resource.data;
+      let allowedFields = [
+        'schemaVersion',
+        'updatedAtMs',
+        'lastUid',
+        'devicePlatform',
+        'itemsJson'
+      ];
+      return hasOnlyAllowedFields(allowedFields) &&
+        hasRequiredFields(allowedFields) &&
+        data.schemaVersion is int &&
+        data.schemaVersion == 2 &&
+        data.updatedAtMs is int &&
+        data.updatedAtMs >= 0 &&
+        validStringLength('lastUid', 1, 128) &&
+        data.lastUid == ownerUid &&
+        data.lastUid == request.auth.uid &&
+        data.devicePlatform is string &&
+        data.devicePlatform in ['roku', 'firetv', 'android'] &&
+        validStringLength('itemsJson', 2, 60000);
+    }
+
+    // =========================================================================
+    // Collection Rules: Per-User Multi-Device Sync Accounts
+    // =========================================================================
+
+    match /sync_users/{ownerUid}/accounts/{accountHash} {
+      // Explicitly deny collection queries and enumeration.
+      allow list: if false;
+
+      // Allow single-document lookup and deletion only for the verified owner
+      // presenting a valid 64-char lowercase hex SHA-256 account hash.
+      allow get, delete: if isVerifiedOwner(ownerUid) &&
+        isValidAccountHash(accountHash);
+
+      // Allow creating or updating a sync document only for the verified owner
+      // with a valid account hash and strictly validated v2 sync payload.
+      allow create, update: if isVerifiedOwner(ownerUid) &&
+        isValidAccountHash(accountHash) &&
+        isValidSyncDoc(ownerUid);
+    }
+
+    // =========================================================================
+    // Explicit Deny-All Fallback Rule
+    // =========================================================================
+
+    // Deny all reads and writes by default across every other collection,
+    // subcollection, and legacy path (including /sync_profiles/{syncId}).
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

@@ -95,6 +95,8 @@ sub init()
     m.sectionScope = ""
     m.currentSectionKey = "live"
     m.isLoadingCatalog = false
+    m.isCategoryLoading = false
+    m.categoryLoadFailed = false
     m.catalogError = ""
 
     m.top.observeField("focusedChild", "onTopFocusChanged")
@@ -529,7 +531,13 @@ sub renderGrid()
     end for
 
     if totalItems = 0 then
-        if m.isLoadingCatalog then
+        if m.isCategoryLoading = true then
+            m.detailTitleLabel.text = "Carregando categoria..."
+            m.detailBodyLabel.text = "Aguarde o carregamento dos títulos desta categoria."
+        else if m.categoryLoadFailed = true then
+            m.detailTitleLabel.text = "Não foi possível carregar esta categoria."
+            m.detailBodyLabel.text = "Selecione a categoria à esquerda e pressione OK para tentar novamente."
+        else if m.isLoadingCatalog then
             m.detailTitleLabel.text = "Sincronizando conteúdos da sua lista..."
             m.detailBodyLabel.text = "Aguarde alguns instantes enquanto os canais, filmes e séries são organizados."
         else if m.currentSectionKey = "favorites" then
@@ -774,9 +782,11 @@ function onKeyEvent(key as string, press as boolean) as boolean
         else if key = "OK" or key = "play" then
             if m.catIndex < totalCats then
                 applyCategoryFilter(m.allCategories[m.catIndex])
-                if m.visibleItems.Count() > 0 then
-                    m.focusZone = "grid"
-                    updateVisualFocus()
+                if m.paged <> true or m.currentSectionKey = "live" then
+                    if m.visibleItems.Count() > 0 then
+                        m.focusZone = "grid"
+                        updateVisualFocus()
+                    end if
                 end if
             end if
             return true
@@ -1012,6 +1022,9 @@ sub applyPagedSectionData(data as object)
     if m.allCategories.Count() = 0 then m.allCategories = buildDefaultRealCategories(m.currentSectionKey)
     m.activeFilterCatObj = m.allCategories[0]
     if not same then
+        m.isCategoryLoading = false
+        m.categoryLoadFailed = false
+        m.lastActivation = ""
         m.categoryExplicit = false
         m.allowGlobal = false
         m.liveFocusedItem = invalid
@@ -1041,6 +1054,9 @@ sub applyPagedSectionData(data as object)
                 m.activeFilterCatObj = m.allCategories[i]
             end if
         end for
+        if SafeToString(m.activeFilterCatObj.id, "all") <> oldCategory then
+            m.categoryContext = SafeToInt(m.categoryContext, 0) + 1
+        end if
     end if
     m.catOffset = Int(m.catIndex / SectionCategoryCapacity()) * SectionCategoryCapacity()
     m.totalItems = data.totalCount
@@ -1088,12 +1104,16 @@ sub onPageResponse()
             return
         end if
     end if
+    m.isLoadingCatalog = (data.isLoading = true)
+    m.isCategoryLoading = (data.isLoading = true)
+    m.categoryLoadFailed = (data.categoryError = true)
     m.filteredItems = data.items
     m.totalItems = data.totalCount
     m.itemPage = data.page
     m.pageFavoriteIds = data.favoriteIds
     clampGridFocusAfterChange()
     if m.filteredItems.Count() > 0 and m.focusZone = "sidebar" and m.currentSectionKey<>"favorites" and m.preserveFilterFocus<>true and m.top.sidebarFocused<>true then m.focusZone = "grid"
+    if m.filteredItems.Count() = 0 and m.focusZone = "grid" then m.focusZone = "sidebar"
     m.preserveFilterFocus=false
     m.itemsHeaderLabel.text = SafeToString(m.activeFilterCatObj.name, "Itens") + " (" + m.totalItems.ToStr() + ")"
     clockNode = PerfStart()
@@ -1109,13 +1129,18 @@ sub onPageResponse()
         m.detailBodyLabel.text = "Filmes e séries são carregados por categoria para preservar a memória."
     else if data.categoryError = true then
         showCategoryError()
+        CategoryTrace("CATEGORY_LOAD_FAILED", m.currentSectionKey, currentCategory, 0, m.pageRequestId)
     else if data.isLoading = true then
         showCategoryLoading()
     else if data.items.Count() = 0 then
-        m.itemsHeaderLabel.text = "Nenhum item encontrado nesta categoria."
+        m.itemsHeaderLabel.text = SafeToString(m.activeFilterCatObj.name, "Categoria") + " (0 itens disponíveis)"
+        m.detailTitleLabel.text = "Nenhum item encontrado nesta categoria."
         CategoryTrace("CATEGORY_EMPTY_CONFIRMED", m.currentSectionKey, currentCategory, 0, m.pageRequestId)
     end if
-    CategoryTrace("CATEGORY_PAGE_PUBLISHED", m.currentSectionKey, currentCategory, m.visibleItems.Count(), m.pageRequestId)
+    if data.isLoading <> true and data.categoryError <> true and data.requiresSelection <> true then
+        CategoryTrace("CATEGORY_PAGE_PUBLISHED", m.currentSectionKey, currentCategory, m.visibleItems.Count(), m.pageRequestId)
+        CategoryTrace("CATEGORY_ITEMS_PUBLISHED", m.currentSectionKey, currentCategory, m.visibleItems.Count(), m.pageRequestId)
+    end if
     totalCategoryMs = 0
     if m.categorySelectClock <> invalid then totalCategoryMs = m.categorySelectClock.TotalMilliseconds()
     print "[CATEGORY][PUBLISH] kind=" + m.currentSectionKey + " category=" + currentCategory + " totalElapsedMs=" + totalCategoryMs.ToStr() + " count=" + m.visibleItems.Count().ToStr()
@@ -1126,10 +1151,13 @@ sub onPageResponse()
         m.firstVisibleClock=invalid
     end if
     updateVisualFocus()
+    CategoryTrace("CATEGORY_FOCUS_RESTORED", m.currentSectionKey, currentCategory, m.visibleItems.Count(), m.pageRequestId)
 end sub
 
 sub showCategoryLoading()
     if not m.top.visible then return
+    m.isCategoryLoading = true
+    m.categoryLoadFailed = false
     m.itemsHeaderLabel.text = "Carregando categoria..."
     m.detailTitleLabel.text = "Carregando categoria..."
     m.detailBodyLabel.text = "Aguarde a página da categoria selecionada."
@@ -1137,9 +1165,13 @@ end sub
 
 sub showCategoryError()
     if not m.top.visible then return
+    m.isCategoryLoading = false
+    m.categoryLoadFailed = true
+    m.focusZone = "sidebar"
     m.itemsHeaderLabel.text = "Não foi possível carregar esta categoria. Pressione OK para tentar novamente."
     m.detailTitleLabel.text = "Não foi possível carregar esta categoria."
     m.detailBodyLabel.text = "Selecione a categoria à esquerda e pressione OK para tentar novamente."
+    updateVisualFocus()
 end sub
 
 function activateSectionCategory(selection as object) as boolean
@@ -1154,16 +1186,17 @@ function activateSectionCategory(selection as object) as boolean
     end for
     if target=invalid then return false
     key=selection.section+":"+selection.categoryId+":"+SafeToInt(selection.selectionId,0).ToStr()
-    if m.lastActivation=key then return false
+    if m.lastActivation=key and m.categoryLoadFailed<>true then return false
     m.lastActivation=key
     m.categorySelectClock = PerfStart()
     print "[CATEGORY][SELECT] kind=" + selection.section + " category=" + SafeToString(selection.categoryId, "all") + " reqId=" + SafeToInt(selection.selectionId, 0).ToStr()
     m.categoryContext=SafeToInt(m.categoryContext,0)+1
     m.categoryExplicit=true:m.activeFilterCatObj=target
+    m.isCategoryLoading = true
+    m.categoryLoadFailed = false
     m.itemPage=0:m.gridRow=0:m.gridCol=0
     m.filteredItems=[]:m.visibleItems=[]:m.totalItems=0
     m.focusZone="sidebar"
-    if m.currentSectionKey<>"favorites" then m.focusZone="grid"
     for each slots in [m.posterSlots,m.itemSlots]
         for each slot in slots
             slot.visible=false:slot.iconUri=""

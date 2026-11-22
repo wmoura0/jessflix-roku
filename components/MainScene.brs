@@ -8,7 +8,7 @@
 sub init()
     m.bootTimer = PerfStart()
     print "[BOOT] MainScene initialized"
-    print "[HOME][BOOT_START] Iniciando boot do JessFlix Roku v2.0.2"
+    print "[HOME][BOOT_START] Iniciando boot do JessFlix Roku v1.8.0"
     m.figmaSidebar=m.top.findNode("globalSidebar")
     m.globalHeader=m.top.findNode("globalHeader")
     m.figmaSidebar.observeField("selectedIndex","onGlobalSidebarSelected")
@@ -44,6 +44,24 @@ sub init()
     m.xtreamTask = m.top.findNode("xtreamTask")
     m.m3uTask = m.top.findNode("m3uTask")
     m.inputTask = m.top.findNode("inputTask")
+    m.cloudSyncTask = m.top.findNode("cloudSyncTask")
+    m.cloudSyncRetryTimer = m.top.findNode("cloudSyncRetryTimer")
+    m.cloudSyncBusy = false
+    m.cloudSyncRequestCounter = 0
+    m.cloudSyncActiveToken = 0
+    m.cloudSyncBackoffSecs = 30
+    m.cloudSyncPendingOp = invalid
+    m.cloudSyncState = {
+        enabled: false,
+        isPaired: false,
+        maskedCode: "",
+        lastSyncAtMs: 0.0#,
+        lastSyncStatus: "unconfigured",
+        lastErrorMessage: "",
+        pendingCount: 0
+    }
+    if m.cloudSyncTask <> invalid then m.cloudSyncTask.observeField("response", "onCloudSyncResponse")
+    if m.cloudSyncRetryTimer <> invalid then m.cloudSyncRetryTimer.observeField("fire", "onCloudSyncRetryTimerFired")
     m.playbackProbe = m.top.findNode("playbackProbe")
     m.playbackProbe.observeField("response", "onPlaybackProbeResponse")
     m.playbackProbe.observeField("state", "processPlaybackProbe")
@@ -212,6 +230,8 @@ sub init()
     m.videoPlayerScreen.observeField("progressReport", "onPlayerProgressReported")
     m.videoPlayerScreen.observeField("playerClosed", "onPlayerClosed")
     m.videoPlayerScreen.observeField("nextEpisodeRequest", "onNextEpisodeRequested")
+    m.videoPlayerScreen.observeField("episodeSwitchRequest", "onEpisodeSwitchRequested")
+    m.videoPlayerScreen.observeField("episodeListNeeded", "onPlayerEpisodeListNeeded")
 
     ' Observadores das Tasks Assíncronas
     m.storageTask.observeField("response", "onStorageTaskResponse")
@@ -543,7 +563,15 @@ sub onStorageTaskResponse()
         ' Keep the last committed projection until its replacement is ready.
         markCatalogDirty()
     end if
-    if op = "toggle_favorite" or op = "save_progress" or op = "delete_progress" then queuePersonalProjection()
+    if resp.cloudSyncState <> invalid and type(resp.cloudSyncState) = "roAssociativeArray" then
+        prevDispCode = SafeToString(m.cloudSyncState.pairingCodeDisplay, "")
+        m.cloudSyncState = resp.cloudSyncState
+        if prevDispCode <> "" and m.cloudSyncState.isPaired = true then
+            m.cloudSyncState.pairingCodeDisplay = prevDispCode
+        end if
+        syncInMemoryPersistenceToScreens()
+    end if
+    if op = "toggle_favorite" or op = "save_progress" or op = "delete_progress" or op = "manual_reset_progress" or op = "apply_cloud_sync" then queuePersonalProjection()
     if op = "bootstrap" then
         if m.startupWatchdog <> invalid then m.startupWatchdog.control = "stop"
         if m.xtreamWatchdog <> invalid then m.xtreamWatchdog.control = "stop"
@@ -621,6 +649,9 @@ sub onStorageTaskResponse()
             end if
             tryCompleteStartupTransition()
         end if
+        if m.cloudSyncState.isPaired = true and m.scopeKey <> "unconfigured_scope" then
+            triggerCloudSync("sync_now", false)
+        end if
     else if op = "save_credentials" then
         print "[JESSFLIX_LOG][CREDENTIALS_SAVE_SUCCESS] Credenciais persistidas fisicamente no Flash Registry"
         if resp.scopeKey <> invalid and resp.scopeKey <> "" then
@@ -629,6 +660,9 @@ sub onStorageTaskResponse()
         syncInMemoryPersistenceToScreens()
         processCatalogQueue()
         refreshHomeDynamicData()
+        if m.cloudSyncState.isPaired = true and m.scopeKey <> "unconfigured_scope" then
+            triggerCloudSync("sync_now", false)
+        end if
     else if op = "load_scope" or op = "activate_m3u_scope" or op = "clear_credentials" then
         if resp.scopeKey <> invalid and resp.scopeKey <> "" then
             m.scopeKey = SafeToString(resp.scopeKey, m.scopeKey)
@@ -636,7 +670,10 @@ sub onStorageTaskResponse()
         syncInMemoryPersistenceToScreens()
         processCatalogQueue()
         refreshHomeDynamicData()
-    else if op = "toggle_favorite" or op = "save_progress" or op = "delete_progress" then
+        if op <> "clear_credentials" and m.cloudSyncState.isPaired = true and m.scopeKey <> "unconfigured_scope" then
+            triggerCloudSync("sync_now", false)
+        end if
+    else if op = "toggle_favorite" or op = "save_progress" or op = "delete_progress" or op = "manual_reset_progress" or op = "apply_cloud_sync" then
         if op = "save_progress" and resp.isSuccess <> true then
             print "[JESSFLIX_LOG][PLAYBACK_PROGRESS_SAVE_FAILED]"
             m.settingsScreen.statusMessage = "Não foi possível gravar progresso no Registry."
@@ -752,9 +789,11 @@ sub syncInMemoryPersistenceToScreens()
     m.detailScreen.scopeKey = m.scopeKey
     m.detailScreen.favoriteItems = m.favoritesList
     m.detailScreen.continueWatchingItems = m.continueWatchingList
+    m.detailScreen.cloudSyncState = m.cloudSyncState
 
     m.videoPlayerScreen.scopeKey = m.scopeKey
     m.loginScreen.hasActiveCatalog = hasUsableCatalogOrSource()
+    m.settingsScreen.cloudSyncState = m.cloudSyncState
 
     if m.activeView = "settings" then
         m.settingsScreen.accountSummary = buildSettingsStateSnapshot()
@@ -1073,7 +1112,7 @@ sub onPlayerProgressReported()
         return
     end if
     signature = rep.sessionId.ToStr() + ":" + SafeToInt(rep.positionSecs, 0).ToStr() + ":" + SafeToInt(rep.durationSecs, 0).ToStr()
-    if m.lastProgressSignature <> invalid and m.lastProgressSignature = signature then return
+    if rep.forceSave <> true and m.lastProgressSignature <> invalid and m.lastProgressSignature = signature then return
     m.lastProgressSignature = signature
     posSecs = SafeToInt(rep.positionSecs, 0)
     durSecs = SafeToInt(rep.durationSecs, 0)
@@ -1086,12 +1125,16 @@ sub onPlayerProgressReported()
         m.deletedProgressKeys.Delete(canonKey)
     end if
 
-    m.continueWatchingList = UpsertItemInProgressList(m.continueWatchingList, mediaItem, posSecs, durSecs)
+    extraOpts = { completed: (rep.isCompleted = true), syncSource: "local" }
+    m.continueWatchingList = UpsertItemInProgressList(m.continueWatchingList, mediaItem, posSecs, durSecs, extraOpts)
     m.catalogViews.continueWatching = m.continueWatchingList
     m.homeScreen.continueWatchingItems = m.continueWatchingList
     m.homeRevision = m.homeRevision + 1
     refreshHomeDynamicData()
     m.detailScreen.continueWatchingItems = m.continueWatchingList
+    if m.activeView = "player" and not m.videoPlayerScreen.previewMode and NormalizeMediaTypeKey(SafeToString(mediaItem.itemType, "movie")) = "series" then
+        m.videoPlayerScreen.seriesProgressMap = buildSeriesProgressMap(SafeToString(mediaItem.seriesId, ""))
+    end if
     queuePersonalProjection()
 
     dispatchStorageAction({
@@ -1099,8 +1142,12 @@ sub onPlayerProgressReported()
         scopeKey: m.scopeKey,
         item: mediaItem,
         positionSecs: posSecs,
-        durationSecs: durSecs
+        durationSecs: durSecs,
+        extraOpts: extraOpts
     })
+    if m.cloudSyncState <> invalid and m.cloudSyncState.isPaired = true then
+        triggerCloudSync("sync_push", (rep.forceSave = true or rep.isCompleted = true))
+    end if
 end sub
 
 sub onPlayerClosed()
@@ -1135,6 +1182,9 @@ sub onPlayerClosed()
     m.homeRevision = m.homeRevision + 1
     queuePersonalProjection()
     refreshHomeDynamicData()
+    if m.cloudSyncState <> invalid and m.cloudSyncState.isPaired = true then
+        triggerCloudSync("sync_now", true)
+    end if
     onScreenNavigateBack()
 end sub
 
@@ -1501,7 +1551,7 @@ sub onDetailPlayTriggered()
         if NormalizeMediaTypeKey(cType) = "series" then
             directSrc = ""
             if playReq.episode <> invalid then directSrc = SafeToString(playReq.episode.directSource, "")
-            candidates = BuildRokuSeriesStreamCandidates(m.currentAccount.serverUrl, m.currentAccount.username, m.currentAccount.password, targetStreamId, ext, directSrc)
+            candidates = BuildRokuSeriesStreamCandidates(m.currentAccount.serverUrl, m.currentAccount.username, m.currentAccount.password, targetStreamId, ext, directSrc, SafeToInt(playReq.altStreamId, 0))
         else
             candidates = BuildRokuVodStreamCandidates(m.currentAccount.serverUrl, m.currentAccount.username, m.currentAccount.password, targetStreamId, ext, SafeToString(playReq.directSource, ""))
         end if
@@ -1522,10 +1572,10 @@ sub onDetailPlayTriggered()
     nextEp = playReq.nextEpisode
     if nextEp <> invalid then
         if m.activeSourceMode = "xtream" and m.currentAccount.isAuthenticated = true and m.currentAccount.serverUrl <> "" then
-            nextEpId = SafeToInt(nextEp.id, 0)
+            nextEpId = SafeToInt(nextEp.streamId, SafeToInt(nextEp.id, 0))
             nextExt = SafeToString(nextEp.containerExtension, "")
             if nextEpId > 0 then
-                nextEp.candidates = BuildRokuSeriesStreamCandidates(m.currentAccount.serverUrl, m.currentAccount.username, m.currentAccount.password, nextEpId, nextExt, SafeToString(nextEp.directSource, ""))
+                nextEp.candidates = BuildRokuSeriesStreamCandidates(m.currentAccount.serverUrl, m.currentAccount.username, m.currentAccount.password, nextEpId, nextExt, SafeToString(nextEp.directSource, ""), SafeToInt(nextEp.altStreamId, 0))
             end if
         else if nextEp.streamUrl <> invalid and SafeToString(nextEp.streamUrl, "") <> "" then
             nextFmt = SafeToString(nextEp.streamFormat, SafeToString(nextEp.containerExtension, "mp4"))
@@ -1557,11 +1607,46 @@ sub onDetailPlayTriggered()
         streamUrl: rawPlayUrl,
         candidates: candidates,
         initialPositionSecs: SafeToInt(playReq.initialPositionSecs, 0),
+        durationSecs: SafeToInt(playReq.durationSecs, 0),
         nextEpisode: nextEp,
         parentItem: m.detailScreen.itemData,
         scopeKey: m.scopeKey,
         isDemo: false
     }
+    if playReq.isManualReset = true then
+        resetNowMs = cdbl(CreateObject("roDateTime").AsSeconds()) * 1000.0#
+        request.initialPositionSecs = 0
+        resetTarget = {
+            id: request.id,
+            seriesId: request.seriesId,
+            seriesTitle: parentSeriesTitle,
+            categoryId: request.categoryId,
+            episode: request.episode,
+            itemType: cType,
+            contentType: cType,
+            title: SafeToString(playReq.seriesTitle, SafeToString(playReq.title, "Reproduzindo")),
+            subtitle: request.subtitle,
+            iconUrl: request.iconUrl,
+            containerExtension: ext,
+            scopeKey: m.scopeKey
+        }
+        m.continueWatchingList = UpsertItemInProgressList(m.continueWatchingList, resetTarget, 0, SafeToInt(playReq.durationSecs, 0), {isManualReset: true, updatedAtMs: resetNowMs, manualResetAt: resetNowMs})
+        m.catalogViews.continueWatching = m.continueWatchingList
+        m.homeScreen.continueWatchingItems = m.continueWatchingList
+        m.homeRevision = m.homeRevision + 1
+        refreshHomeDynamicData()
+        m.detailScreen.continueWatchingItems = m.continueWatchingList
+        queuePersonalProjection()
+        dispatchStorageAction({
+            op: "manual_reset_progress",
+            scopeKey: m.scopeKey,
+            item: resetTarget,
+            resetAtMs: resetNowMs
+        })
+        if m.cloudSyncState <> invalid and m.cloudSyncState.isPaired = true then
+            triggerCloudSync("sync_push", true)
+        end if
+    end if
     beginPlayback(request, false)
 end sub
 
@@ -1751,6 +1836,14 @@ sub clearAllActiveSessionState()
     if m.activeXtreamOp <> invalid then m.activeXtreamOp.obsolete = true
     m.activeM3uToken = nextM3uToken()
     m.m3uTask.control = "STOP"
+    if m.cloudSyncTask <> invalid then
+        m.cloudSyncTask.cancelRequested = true
+        m.cloudSyncTask.control = "STOP"
+    end if
+    if m.cloudSyncRetryTimer <> invalid then m.cloudSyncRetryTimer.control = "stop"
+    m.cloudSyncBusy = false
+    m.cloudSyncPendingOp = invalid
+    if m.cloudSyncState <> invalid then m.cloudSyncState.Delete("pairingCodeDisplay")
     m.activeSourceMode = "none"
     m.activeM3uUrl = ""
     m.activeM3uName = "Minha Lista M3U"
@@ -2147,6 +2240,9 @@ sub onXtreamTaskResponse()
         if reqType = "vod_streams" or reqType = "series_list" then
             if m.diskFailures = invalid then m.diskFailures = {}
             m.diskFailures[reqType + ":" + activeOp.catId] = true
+            failKind = "movies"
+            if reqType = "series_list" then failKind = "series"
+            CategoryTrace("CATEGORY_LOAD_FAILED", failKind, activeOp.catId, httpCode, respToken)
             print "[JESSFLIX_LOG][CATEGORY_LOAD_FAILED] HTTP_STATUS=" + httpCode.ToStr() + " type=" + reqType
             if m.activeView = "section" then
                 pageContext = m.sectionScreen.pageRequest
@@ -2226,9 +2322,11 @@ sub onXtreamTaskResponse()
         if resp.sidxIndexed = true and activeOp.catId <> "all" then markSearchCategoryIndexedFromNav(navKind, activeOp.catId)
         if resp.cacheHit = true then
             m.diskCatalogs = resp.diskCatalogs
-            resumePendingSectionPage()
-            processNextXtreamQueueItem()
             scheduleSearchIndexTick()
+            if m.diskFailures <> invalid then m.diskFailures.Delete(reqType + ":" + activeOp.catId)
+            resumePendingSectionPage()
+            processCatalogQueue()
+            processNextXtreamQueueItem()
             return
         end if
         if m.diskFailures <> invalid then m.diskFailures.Delete(reqType + ":" + activeOp.catId)
@@ -2309,6 +2407,7 @@ sub onXtreamTaskResponse()
             m.homeSeeds = {}
             m.pendingSectionPage = invalid
             m.catalogGeneration = SafeToInt(m.catalogGeneration, 0) + 1
+            if m.sectionScreen <> invalid then m.sectionScreen.catalogGeneration = m.catalogGeneration
             markCatalogDirty()
             m.scopeKey = newScope
             acc.scopeKey = m.scopeKey
@@ -2499,6 +2598,15 @@ sub onXtreamTaskResponse()
                 m.detailScreen.statusMessage = "Não foi possível carregar os episódios do servidor. Tente novamente."
                 if reqType = "series_info" then print "[SERIES][INFO_ERROR] seriesId=" + activeOp.targetId.ToStr()
             end if
+        else if reqType = "series_info" and m.activeView = "player" and not m.videoPlayerScreen.previewMode and activeOp.catId = "player_drawer" and activeOp.navEpoch = m.navigationEpoch then
+            info = resp.seriesInfo
+            playReqNow = m.videoPlayerScreen.playbackRequest
+            if info <> invalid and playReqNow <> invalid and SafeToInt(playReqNow.seriesId, 0) = activeOp.targetId then
+                info.requestTargetId = activeOp.targetId
+                m.currentSeriesInfo = info
+                m.videoPlayerScreen.seriesProgressMap = buildSeriesProgressMap(SafeToString(playReqNow.seriesId, ""))
+                m.videoPlayerScreen.seriesEpisodesData = info
+            end if
         else
             print "[JESSFLIX_LOG][STALE_CALLBACK_IGNORED] source=details"
         end if
@@ -2529,10 +2637,16 @@ end sub
 sub onSectionCategorySelected()
     sel = m.sectionScreen.categorySelected
     if sel = invalid or m.activeView <> "section" then return
-    CategoryTrace("CATEGORY_SELECTED", sel.section, sel.categoryId)
+    CategoryTrace("CATEGORY_SELECTED", sel.section, sel.categoryId, -1, SafeToInt(sel.selectionId, 0))
     if sel.section = "live" then CategoryTrace("LIVE_CATEGORY_SELECTED", sel.section, sel.categoryId)
     if sel.section<>"live" and m.sectionScreen.pageRequest<>invalid then
         if sel.section<>m.currentSectionKey then return
+        m.lastSectionRequestKey = ""
+        if (sel.section = "movies" or sel.section = "series") and m.diskFailures <> invalid then
+            clrType = "vod_streams"
+            if sel.section = "series" then clrType = "series_list"
+            m.diskFailures.Delete(clrType + ":" + SafeToString(sel.categoryId, "all"))
+        end if
         m.categoryActivationBusy=true
         activated=m.sectionScreen.callFunc("activateSectionCategory",sel)
         m.categoryActivationBusy=false
@@ -2845,6 +2959,162 @@ sub onSettingsActionTriggered()
             clearTempCache: true
         })
         m.settingsScreen.accountSummary = buildSettingsStateSnapshot()
+    else if aType = "cloud_sync_create" then
+        triggerCloudSync("pair_create", true)
+    else if aType = "cloud_sync_join" then
+        rawCodeArg = SafeToString(act.pairingCode, "")
+        if rawCodeArg <> "" then
+            triggerCloudSync("pair_join", true, rawCodeArg)
+        else
+            openCloudSyncCodeDialog()
+        end if
+    else if aType = "cloud_sync_now" then
+        if m.cloudSyncState.isPaired = true then
+            triggerCloudSync("sync_now", true)
+        else
+            m.settingsScreen.statusMessage = "Nenhum código pareado. Gere ou insira um código primeiro."
+        end if
+    else if aType = "cloud_sync_unpair" then
+        triggerCloudSync("unpair", true)
+    end if
+end sub
+
+sub openCloudSyncCodeDialog()
+    dlg = CreateObject("roSGNode", "KeyboardDialog")
+    if dlg = invalid then return
+    dlg.title = "Sincronização em Nuvem"
+    dlg.message = ["Digite o código de 20 caracteres (XXXX-XXXX-XXXX-XXXX-XXXX) gerado no Celular ou Fire TV:"]
+    dlg.buttons = ["Conectar", "Cancelar"]
+    dlg.observeField("buttonSelected", "onCloudSyncDialogButtonSelected")
+    m.cloudSyncDialogRef = dlg
+    m.top.dialog = dlg
+end sub
+
+sub onCloudSyncDialogButtonSelected()
+    dlg = m.cloudSyncDialogRef
+    if dlg = invalid then return
+    btnIdx = SafeToInt(dlg.buttonSelected, 1)
+    enteredCode = SafeToString(dlg.text, "")
+    m.top.dialog = invalid
+    m.cloudSyncDialogRef = invalid
+    if btnIdx = 0 and enteredCode <> "" then
+        triggerCloudSync("pair_join", true, enteredCode)
+    else if btnIdx = 0 then
+        m.settingsScreen.statusMessage = "Informe um código de pareamento válido para conectar."
+    end if
+    if m.activeView = "settings" and m.settingsScreen <> invalid then
+        m.settingsScreen.callFunc("restoreFocus")
+    end if
+end sub
+
+sub triggerCloudSync(syncOp as string, forceSync = false as boolean, pairingCode = "" as string)
+    if m.cloudSyncTask = invalid then return
+    if m.scopeKey = "unconfigured_scope" and syncOp <> "pair_create" and syncOp <> "pair_join" and syncOp <> "unpair" then return
+    if m.cloudSyncRetryTimer <> invalid and forceSync then m.cloudSyncRetryTimer.control = "stop"
+    if m.cloudSyncBusy then
+        m.cloudSyncPendingOp = {op: syncOp, force: forceSync, pairingCode: pairingCode}
+        return
+    end if
+    m.cloudSyncBusy = true
+    m.cloudSyncRequestCounter = SafeToInt(m.cloudSyncRequestCounter, 0) + 1
+    m.cloudSyncActiveToken = m.cloudSyncRequestCounter
+    if m.cloudSyncState <> invalid then
+        m.cloudSyncState.isSyncing = true
+        syncInMemoryPersistenceToScreens()
+    end if
+    m.cloudSyncTask.control = "STOP"
+    m.cloudSyncTask.cancelRequested = false
+    m.cloudSyncTask.request = {
+        op: syncOp,
+        requestToken: m.cloudSyncActiveToken,
+        scopeKey: m.scopeKey,
+        profileId: "default_profile",
+        force: forceSync,
+        pairingCode: pairingCode
+    }
+    m.cloudSyncTask.control = "RUN"
+end sub
+
+sub onCloudSyncRetryTimerFired()
+    print "[JESSFLIX_LOG][TIMER_EVENT] owner=MainScene callback=onCloudSyncRetryTimerFired"
+    if m.cloudSyncState <> invalid and m.cloudSyncState.isPaired = true and m.scopeKey <> "unconfigured_scope" then
+        triggerCloudSync("sync_now", true)
+    end if
+end sub
+
+sub onCloudSyncResponse()
+    resp = m.cloudSyncTask.response
+    m.cloudSyncBusy = false
+    if resp = invalid or type(resp) <> "roAssociativeArray" then return
+    if SafeToInt(resp.requestToken, -1) <> m.cloudSyncActiveToken then return
+
+    if resp.cloudSyncState <> invalid and type(resp.cloudSyncState) = "roAssociativeArray" then
+        prevDisp = SafeToString(m.cloudSyncState.pairingCodeDisplay, "")
+        m.cloudSyncState = resp.cloudSyncState
+        newDisp = SafeToString(resp.pairingCodeDisplay, "")
+        if newDisp <> "" then
+            m.cloudSyncState.pairingCodeDisplay = newDisp
+        else if prevDisp <> "" and m.cloudSyncState.isPaired = true and SafeToString(resp.op, "") <> "unpair" then
+            m.cloudSyncState.pairingCodeDisplay = prevDisp
+        end if
+        m.cloudSyncState.isSyncing = false
+    end if
+
+    respOp = SafeToString(resp.op, "sync_now")
+    if resp.isSuccess = true then
+        m.cloudSyncBackoffSecs = 30
+        if m.cloudSyncRetryTimer <> invalid then m.cloudSyncRetryTimer.control = "stop"
+        if respOp <> "unpair" and resp.throttled <> true and SafeToString(resp.scopeKey, "") = m.scopeKey then
+            if type(resp.continueWatching) = "roArray" and (resp.localChanged = true or respOp = "pair_join" or respOp = "sync_now") then
+                m.continueWatchingList = MergeContinueWatchingLists([], resp.continueWatching, {}, m.scopeKey)
+                ensureCatalogViews()
+                m.catalogViews.continueWatching = m.continueWatchingList
+                m.homeScreen.continueWatchingItems = m.continueWatchingList
+                m.homeRevision = m.homeRevision + 1
+                queuePersonalProjection()
+                refreshHomeDynamicData()
+                if m.activeView = "player" and not m.videoPlayerScreen.previewMode then
+                    curPlay = m.videoPlayerScreen.playbackRequest
+                    if curPlay <> invalid and NormalizeMediaTypeKey(SafeToString(curPlay.itemType, "movie")) = "series" then
+                        m.videoPlayerScreen.seriesProgressMap = buildSeriesProgressMap(SafeToString(curPlay.seriesId, ""))
+                    end if
+                end if
+            end if
+        end if
+        if m.activeView = "settings" and m.settingsScreen <> invalid then
+            if respOp = "pair_create" then
+                m.settingsScreen.statusMessage = "Código criado e conectado! Digite o mesmo código no Celular e no Fire TV."
+            else if respOp = "pair_join" then
+                m.settingsScreen.statusMessage = "Aparelho pareado e progresso sincronizado com sucesso!"
+            else if respOp = "unpair" then
+                m.settingsScreen.statusMessage = "Sincronização desconectada. Seu progresso local neste Roku foi preservado."
+            else if resp.throttled <> true then
+                m.settingsScreen.statusMessage = "Sincronização em nuvem concluída com sucesso!"
+            end if
+        end if
+    else if resp.cancelled <> true and resp.throttled <> true then
+        errMsg = SafeToString(resp.errorMessage, "Não foi possível sincronizar agora.")
+        errCode = SafeToString(resp.errorCode, "")
+        if m.activeView = "settings" and m.settingsScreen <> invalid then
+            m.settingsScreen.statusMessage = errMsg
+        end if
+        if (errCode = "network_offline" or errCode = "rate_limited" or errCode = "http_error") and m.cloudSyncState.isPaired = true then
+            if m.cloudSyncRetryTimer <> invalid then
+                m.cloudSyncRetryTimer.duration = m.cloudSyncBackoffSecs
+                m.cloudSyncRetryTimer.control = "start"
+            end if
+            if m.cloudSyncBackoffSecs < 300 then
+                m.cloudSyncBackoffSecs = m.cloudSyncBackoffSecs * 2
+                if m.cloudSyncBackoffSecs > 300 then m.cloudSyncBackoffSecs = 300
+            end if
+        end if
+    end if
+
+    syncInMemoryPersistenceToScreens()
+    if m.cloudSyncPendingOp <> invalid then
+        nxtOp = m.cloudSyncPendingOp
+        m.cloudSyncPendingOp = invalid
+        triggerCloudSync(SafeToString(nxtOp.op, "sync_now"), (nxtOp.force = true), SafeToString(nxtOp.pairingCode, ""))
     end if
 end sub
 
@@ -3410,6 +3680,7 @@ sub onSectionPageRequest()
     if m.lastSectionRequestKey = key then return
     m.lastSectionRequestKey = key
     if request.kind="movies" or request.kind="series" then
+        CategoryTrace("CATEGORY_REQUEST_STARTED", request.kind, request.categoryId, -1, SafeToInt(request.requestId, 0))
         prioritizeInteractiveCategory(request.kind,request.categoryId)
         m.categoryVisibleClock=PerfStart()
         m.categoryVisibleRequest=request.requestId
@@ -3425,6 +3696,14 @@ sub onSectionPageRequest()
     if m.activeSourceMode="xtream" and (request.kind="movies" or request.kind="series") and request.categoryId<>"all" and request.categoryId<>"favorites" then
         available=catalogPageManifests(request.kind,request.categoryId)
         if available.Count()=0 then
+            reqFailType = "vod_streams"
+            if request.kind = "series" then reqFailType = "series_list"
+            if m.diskFailures <> invalid and m.diskFailures[reqFailType + ":" + request.categoryId] = true then
+                CategoryTrace("CATEGORY_LOAD_FAILED", request.kind, request.categoryId, 0, SafeToInt(request.requestId, 0))
+                m.sectionScreen.callFunc("showCategoryError")
+                processNextXtreamQueueItem()
+                return
+            end if
             CategoryTrace("CATEGORY_CACHE_MISS",request.kind,request.categoryId)
             m.sectionScreen.callFunc("showCategoryLoading")
             processNextXtreamQueueItem()
@@ -3459,6 +3738,40 @@ function navigationNode(viewName as string) as dynamic
     return nodes[viewName]
 end function
 
+function buildSeriesProgressMap(seriesId as string) as object
+    pMap = {}
+    cleanSeriesId = SafeToString(seriesId, "")
+    if cleanSeriesId = "" or type(m.continueWatchingList) <> "roArray" then return pMap
+    for each entry in m.continueWatchingList
+        if type(entry) = "roAssociativeArray" and NormalizeMediaTypeKey(SafeToString(entry.itemType, SafeToString(entry.contentType, "movie"))) = "series" then
+            eSeries = SafeToString(entry.seriesId, SafeToString(entry.id, ""))
+            if eSeries = cleanSeriesId then
+                if entry.episodeStates <> invalid and type(entry.episodeStates) = "roAssociativeArray" then
+                    for each epKey in entry.episodeStates
+                        stObj = entry.episodeStates[epKey]
+                        if type(stObj) = "roAssociativeArray" then
+                            pMap[epKey] = {
+                                positionSecs: SafeToInt(stObj.positionSecs, SafeToInt(stObj.posSecs, 0)),
+                                durationSecs: SafeToInt(stObj.durationSecs, SafeToInt(stObj.durSecs, 0)),
+                                completed: (stObj.completed = true)
+                            }
+                        end if
+                    end for
+                end if
+                curEp = SafeToString(entry.resumeEpisodeId, SafeToString(entry.episodeId, ""))
+                if curEp <> "" then
+                    pMap[curEp] = {
+                        positionSecs: SafeToInt(entry.positionSecs, 0),
+                        durationSecs: SafeToInt(entry.durationSecs, 0),
+                        completed: (entry.completed = true)
+                    }
+                end if
+            end if
+        end if
+    end for
+    return pMap
+end function
+
 sub beginPlayback(request as object, preview as boolean)
     if m.videoPlayerScreen.visible = true then
         m.videoPlayerScreen.callFunc("stopPlayback")
@@ -3471,6 +3784,17 @@ sub beginPlayback(request as object, preview as boolean)
     request.redactValues = [SafeToString(m.currentAccount.username, ""), SafeToString(m.currentAccount.password, "")]
     m.videoPlayerScreen.scopeKey = m.scopeKey
     m.videoPlayerScreen.previewMode = preview
+    if not preview and NormalizeMediaTypeKey(SafeToString(request.itemType, "movie")) = "series" then
+        reqSeriesId = SafeToString(request.seriesId, "")
+        m.videoPlayerScreen.seriesProgressMap = buildSeriesProgressMap(reqSeriesId)
+        if m.currentSeriesInfo <> invalid and SafeToString(m.currentSeriesInfo.seriesId, "") = reqSeriesId then
+            m.videoPlayerScreen.seriesEpisodesData = m.currentSeriesInfo
+        else if request.parentItem <> invalid and request.parentItem.episodesBySeason <> invalid then
+            m.videoPlayerScreen.seriesEpisodesData = request.parentItem
+        else
+            m.videoPlayerScreen.seriesEpisodesData = invalid
+        end if
+    end if
     m.videoPlayerScreen.visible = true
     m.videoPlayerScreen.playbackRequest = request
     if not preview then navigateToView("player", m.activeView <> "player")
@@ -3492,7 +3816,7 @@ sub onNextEpisodeRequested()
     if episode.candidates <> invalid and type(episode.candidates) = "roArray" and episode.candidates.Count() > 0 then
         candidates = episode.candidates
     else if m.activeSourceMode = "xtream" and m.currentAccount.serverUrl <> "" and id > 0 then
-        candidates = BuildRokuSeriesStreamCandidates(m.currentAccount.serverUrl, m.currentAccount.username, m.currentAccount.password, id, ext, SafeToString(episode.directSource, ""))
+        candidates = BuildRokuSeriesStreamCandidates(m.currentAccount.serverUrl, m.currentAccount.username, m.currentAccount.password, id, ext, SafeToString(episode.directSource, ""), SafeToInt(episode.altStreamId, 0))
     else if rawEpUrl <> "" then
         candidates = BuildM3uPlaybackCandidates(rawEpUrl, fmt, false)
     end if
@@ -3518,7 +3842,7 @@ sub onNextEpisodeRequested()
             nextEpId = SafeToInt(nextEpisode.streamId, SafeToInt(nextEpisode.id, 0))
             nextExt = SafeToString(nextEpisode.containerExtension, "")
             if nextEpId > 0 then
-                nextEpisode.candidates = BuildRokuSeriesStreamCandidates(m.currentAccount.serverUrl, m.currentAccount.username, m.currentAccount.password, nextEpId, nextExt, SafeToString(nextEpisode.directSource, ""))
+                nextEpisode.candidates = BuildRokuSeriesStreamCandidates(m.currentAccount.serverUrl, m.currentAccount.username, m.currentAccount.password, nextEpId, nextExt, SafeToString(nextEpisode.directSource, ""), SafeToInt(nextEpisode.altStreamId, 0))
             end if
         else if nextEpisode.streamUrl <> invalid and SafeToString(nextEpisode.streamUrl, "") <> "" then
             nextFmt = SafeToString(nextEpisode.streamFormat, SafeToString(nextEpisode.containerExtension, "mp4"))
@@ -3557,8 +3881,118 @@ sub onNextEpisodeRequested()
         nextEpisode: nextEpisode,
         parentItem: previous.parentItem,
         scopeKey: m.scopeKey,
-        initialPositionSecs: 0
+        initialPositionSecs: 0,
+        durationSecs: SafeToInt(episode.durationSecs, 0)
     }, false)
+end sub
+
+sub onEpisodeSwitchRequested()
+    data = m.videoPlayerScreen.episodeSwitchRequest
+    if data = invalid or m.activeView <> "player" then return
+    if SafeToInt(data.previousSessionId, -1) <> m.activePlaybackSession then return
+    onPlayerProgressReported()
+    previous = data.request
+    episode = data.episode
+    if previous = invalid or episode = invalid then return
+
+    epIdStr = SafeToString(episode.id, "0")
+    epNumId = SafeToInt(episode.streamId, SafeToInt(epIdStr, 0))
+    ext = SafeToString(episode.containerExtension, "")
+    rawEpUrl = SafeToString(episode.streamUrl, "")
+    fmt = SafeToString(episode.streamFormat, PlaybackContainerFormat(ext))
+    candidates = []
+    if episode.candidates <> invalid and type(episode.candidates) = "roArray" and episode.candidates.Count() > 0 then
+        candidates = episode.candidates
+    else if m.activeSourceMode = "xtream" and m.currentAccount.serverUrl <> "" and epNumId > 0 then
+        candidates = BuildRokuSeriesStreamCandidates(m.currentAccount.serverUrl, m.currentAccount.username, m.currentAccount.password, epNumId, ext, SafeToString(episode.directSource, ""), SafeToInt(episode.altStreamId, 0))
+    else if rawEpUrl <> "" then
+        candidates = BuildM3uPlaybackCandidates(rawEpUrl, fmt, false)
+    end if
+    if candidates.Count() = 0 then return
+
+    seriesInfoSource = m.currentSeriesInfo
+    if seriesInfoSource = invalid and m.detailScreen <> invalid then
+        if m.detailScreen.detailedInfo <> invalid then
+            seriesInfoSource = m.detailScreen.detailedInfo
+        else if m.detailScreen.itemData <> invalid and m.detailScreen.itemData.episodesBySeason <> invalid then
+            seriesInfoSource = m.detailScreen.itemData
+        end if
+    end if
+    if seriesInfoSource = invalid and previous.parentItem <> invalid and previous.parentItem.episodesBySeason <> invalid then
+        seriesInfoSource = previous.parentItem
+    end if
+
+    nextEpObj = invalid
+    if seriesInfoSource <> invalid then
+        nextEpObj = FindNextSeriesEpisode(seriesInfoSource, SafeToInt(episode.seasonNumber, 1), epIdStr)
+    end if
+    if nextEpObj <> invalid then
+        if m.activeSourceMode = "xtream" and m.currentAccount.serverUrl <> "" then
+            nextId = SafeToInt(nextEpObj.streamId, SafeToInt(nextEpObj.id, 0))
+            nextExt = SafeToString(nextEpObj.containerExtension, "")
+            if nextId > 0 then
+                nextEpObj.candidates = BuildRokuSeriesStreamCandidates(m.currentAccount.serverUrl, m.currentAccount.username, m.currentAccount.password, nextId, nextExt, SafeToString(nextEpObj.directSource, ""), SafeToInt(nextEpObj.altStreamId, 0))
+            end if
+        else if nextEpObj.streamUrl <> invalid and SafeToString(nextEpObj.streamUrl, "") <> "" then
+            nextFmt = SafeToString(nextEpObj.streamFormat, SafeToString(nextEpObj.containerExtension, "mp4"))
+            nextEpObj.candidates = BuildM3uPlaybackCandidates(SafeToString(nextEpObj.streamUrl, ""), nextFmt, false)
+        end if
+    end if
+
+    reqSeriesId = SafeToString(previous.seriesId, "")
+    epProg = GetEpisodeProgressFromList(m.continueWatchingList, reqSeriesId, epIdStr)
+    resumePos = 0
+    if epProg.completed <> true and epProg.positionSecs >= 10 then resumePos = epProg.positionSecs
+
+    seriesBaseTitle = SafeToString(previous.seriesTitle, "")
+    if seriesBaseTitle = "" and previous.parentItem <> invalid then seriesBaseTitle = SafeToString(previous.parentItem.title, "")
+    if seriesBaseTitle = "" then seriesBaseTitle = SafeToString(previous.title, "Série")
+    epBadge = SafeToString(episode.badge, "T" + SafeToInt(episode.seasonNumber, 1).ToStr() + ":E" + SafeToInt(episode.episodeNum, 1).ToStr())
+    playTitle = seriesBaseTitle + " — " + epBadge
+    playSub = SafeToString(episode.title, epBadge)
+
+    if m.detailScreen <> invalid and m.detailScreen.itemData <> invalid then
+        m.detailScreen.resumeEpisodeId = epIdStr
+    end if
+
+    beginPlayback({
+        id: epIdStr,
+        seriesId: reqSeriesId,
+        seriesTitle: seriesBaseTitle,
+        categoryId: SafeToString(previous.categoryId, ""),
+        itemType: "series",
+        contentType: "series",
+        title: playTitle,
+        iconUrl: SafeToString(previous.iconUrl, ""),
+        subtitle: playSub,
+        containerExtension: ext,
+        streamFormat: fmt,
+        streamUrl: rawEpUrl,
+        candidates: candidates,
+        episode: episode,
+        nextEpisode: nextEpObj,
+        parentItem: previous.parentItem,
+        scopeKey: m.scopeKey,
+        initialPositionSecs: resumePos,
+        durationSecs: SafeToInt(episode.durationSecs, 0)
+    }, false)
+end sub
+
+sub onPlayerEpisodeListNeeded()
+    req = m.videoPlayerScreen.episodeListNeeded
+    if req = invalid or m.activeView <> "player" then return
+    if SafeToInt(req.sessionId, -1) <> m.activePlaybackSession then return
+    reqSeriesId = SafeToString(req.seriesId, "")
+    if reqSeriesId = "" then return
+    if m.currentSeriesInfo <> invalid and SafeToString(m.currentSeriesInfo.seriesId, "") = reqSeriesId then
+        m.videoPlayerScreen.seriesProgressMap = buildSeriesProgressMap(reqSeriesId)
+        m.videoPlayerScreen.seriesEpisodesData = m.currentSeriesInfo
+        return
+    end if
+    sIdInt = SafeToInt(reqSeriesId, 0)
+    if m.activeSourceMode = "xtream" and m.currentAccount.isAuthenticated = true and m.currentAccount.serverUrl <> "" and sIdInt > 0 then
+        triggerXtreamRequest("series_info", "player_drawer", sIdInt, false)
+    end if
 end sub
 
 sub onPlaybackDiagnosticRequest()
@@ -3879,6 +4313,7 @@ sub prioritizeInteractiveCategory(kind as string, category as string)
     active=m.activeXtreamOp
     if active<>invalid then
         needed=(active.catId=category and ((kind="movies" and active.reqType="vod_streams") or (kind="series" and active.reqType="series_list")))
+        if needed then m.xtreamTask.cancelRequested = false
         if needed and (active.homeSeed=true or active.searchIndex=true) then
             active.homeSeed=false
             if active.searchIndex=true then

@@ -11,6 +11,7 @@ sub init()
     m.osdOverlay = m.top.findNode("osdOverlay")
     m.osdTitleLabel = m.top.findNode("osdTitleLabel")
     m.osdSubtitleLabel = m.top.findNode("osdSubtitleLabel")
+    m.osdEpisodesHint = m.top.findNode("osdEpisodesHint")
     m.osdTimeLabel = m.top.findNode("osdTimeLabel")
 
     m.errorOverlay = m.top.findNode("errorOverlay")
@@ -70,11 +71,50 @@ sub init()
     m.zappingHideTimer = m.top.findNode("zappingHideTimer")
     if m.zappingHideTimer <> invalid then m.zappingHideTimer.observeField("fire", "onZappingHideTimerFired")
 
+    m.postPlaySeekTimer = m.top.findNode("postPlaySeekTimer")
+    if m.postPlaySeekTimer <> invalid then m.postPlaySeekTimer.observeField("fire", "onPostPlaySeekTimerFired")
+
+    m.episodeDrawerOverlay = m.top.findNode("episodeDrawerOverlay")
+    m.episodeDrawerFocusCatcher = m.top.findNode("episodeDrawerFocusCatcher")
+    m.epDrawerTitle = m.top.findNode("epDrawerTitle")
+    m.epDrawerFooterLabel = m.top.findNode("epDrawerFooterLabel")
+    m.drawerSeasonSlots = [
+        m.top.findNode("drawerSeason0"),
+        m.top.findNode("drawerSeason1"),
+        m.top.findNode("drawerSeason2"),
+        m.top.findNode("drawerSeason3"),
+        m.top.findNode("drawerSeason4")
+    ]
+    m.drawerEpSlots = [
+        m.top.findNode("drawerEp0"),
+        m.top.findNode("drawerEp1"),
+        m.top.findNode("drawerEp2"),
+        m.top.findNode("drawerEp3"),
+        m.top.findNode("drawerEp4")
+    ]
+
     m.nextEpisodeOverlayVisible = false
     m.nextEpisodeDismissed = false
     m.nextEpisodeCountdown = 10
     m.nextEpisodeFocusIdx = 0
     m.autoPlayNextEpisode = true
+    m.episodeDrawerOpen = false
+    m.drawerFocusZone = "episodes"
+    m.drawerSeasonIdx = 0
+    m.drawerSeasonOffset = 0
+    m.drawerEpIdx = 0
+    m.drawerEpOffset = 0
+    m.drawerSeasons = []
+    m.drawerEpisodesBySeason = {}
+    m.drawerProgressMap = {}
+    m.episodeTransitionInFlight = false
+    m.nextEpTriggeredForSession = false
+    m.failedUrls = {}
+    m.pendingSeekPos = 0
+    m.seekApplied = false
+    m.postSeekRetries = 0
+    m.lastKnownPos = 0
+    m.lastKnownDur = 0
 end sub
 
 function normalizeRokuStreamFormat(rawFmt as string, streamUrl as string, isLive as boolean) as string
@@ -98,19 +138,33 @@ end function
 sub onPlaybackRequestChanged()
     nextRequest = m.top.playbackRequest
     if nextRequest = invalid then return
+    closeEpisodeDrawer(false)
     stopAndCleanVideo() ' Save using the previous request, never the newly assigned field.
     if m.reconnectTimer <> invalid then m.reconnectTimer.control = "stop"
+    if m.postPlaySeekTimer <> invalid then m.postPlaySeekTimer.control = "stop"
+    if m.nextEpisodeTimer <> invalid then m.nextEpisodeTimer.control = "stop"
+    if m.nextEpisodeOverlay <> invalid then m.nextEpisodeOverlay.visible = false
     m.reconnectPending = false
     m.liveReconnectAttempts = 0
     m.resumeApplied = false
     m.playbackActive = true
     m.currentRequest = nextRequest
-        m.videoLoadClock = PerfStart()
+    m.videoLoadClock = PerfStart()
     req = m.currentRequest
     m.lastSavedPosition = -1
     m.lastSavedDuration = -1
     m.currentPositionSecs = 0
     m.currentDurationSecs = 0
+    m.lastKnownPos = 0
+    m.lastKnownDur = SafeToInt(req.durationSecs, 0)
+    m.pendingSeekPos = SafeToInt(req.initialPositionSecs, 0)
+    m.seekApplied = (m.pendingSeekPos < 10)
+    m.postSeekRetries = 0
+    m.failedUrls = {}
+    m.nextEpisodeOverlayVisible = false
+    m.nextEpisodeDismissed = false
+    m.nextEpTriggeredForSession = false
+    m.episodeTransitionInFlight = false
 
     title = SafeToString(req.title, "Reproduzindo no JessFlix")
     itemType = NormalizeMediaTypeKey(SafeToString(req.itemType, SafeToString(req.contentType, "movie")))
@@ -119,6 +173,9 @@ sub onPlaybackRequestChanged()
     m.osdTitleLabel.text = title
     if m.previewChannelLabel<>invalid then m.previewChannelLabel.text=title
     m.osdSubtitleLabel.text = "Conectando ao stream..."
+    if m.osdEpisodesHint <> invalid then
+        m.osdEpisodesHint.visible = (not m.top.previewMode and itemType = "series")
+    end if
     if isLive then
         m.osdTimeLabel.text = "AO VIVO"
     else
@@ -129,15 +186,31 @@ sub onPlaybackRequestChanged()
     m.osdOverlay.visible = not m.top.previewMode
 
     m.candidates = normalizeCandidatesList(req.candidates, req.streamUrl, req.streamFormat, isLive)
-    m.candidateIndex = 0
+    m.candidateIndex = findNextValidCandidateIndex(0)
 
-    if m.candidates.Count() = 0 then
+    if m.candidates.Count() = 0 or m.candidateIndex < 0 then
         showMissingUrlError()
         return
     end if
 
     startCandidateStream(m.candidateIndex)
 end sub
+
+function findNextValidCandidateIndex(startIdx as integer) as integer
+    if m.candidates = invalid or m.candidates.Count() = 0 then return -1
+    idx = startIdx
+    if idx < 0 then idx = 0
+    while idx < m.candidates.Count()
+        cand = m.candidates[idx]
+        if cand <> invalid and SafeToString(cand.url, "") <> "" then
+            if m.failedUrls = invalid or m.failedUrls[cand.url] <> true then
+                return idx
+            end if
+        end if
+        idx = idx + 1
+    end while
+    return -1
+end function
 
 sub showMissingUrlError()
     if m.top.previewMode then
@@ -212,7 +285,7 @@ sub startCandidateStream(index as integer)
     content.HttpCertificatesFile = "common:/certs/ca-bundle.crt"
     content.HttpSendClientCertificates = true
 
-    initialPos = SafeToInt(req.initialPositionSecs, 0)
+    initialPos = m.pendingSeekPos
     if not content.live and initialPos >= 10 then
         content.PlayStart = initialPos
         m.osdSubtitleLabel.text = "Retomando em " + FormatDurationSeconds(initialPos) + " (" + UCase(content.streamFormat) + ")..."
@@ -301,38 +374,59 @@ sub onVideoStateChanged()
             m.videoLoadClock = invalid
         end if
         if m.resumeApplied <> true then
-            position = SafeToInt(m.currentRequest.initialPositionSecs, 0)
+            position = m.pendingSeekPos
+            if position <= 0 then position = SafeToInt(m.currentRequest.initialPositionSecs, 0)
             dur = 0
             if m.rokuVideo <> invalid and m.rokuVideo.duration <> invalid then dur = SafeToInt(m.rokuVideo.duration, 0)
+            if dur = 0 and m.lastKnownDur > 0 then dur = m.lastKnownDur
             if dur = 0 and m.currentRequest <> invalid and m.currentRequest.durationSecs <> invalid then
                 dur = SafeToInt(m.currentRequest.durationSecs, 0)
             end if
             isValidResume = (position >= 10)
             if dur > 30 and position >= (dur - 15) then
                 isValidResume = false
+                m.pendingSeekPos = 0
+                m.seekApplied = true
                 print "[PLAYER][RESUME_NEAR_END_RESET] position=" + position.ToStr() + " duration=" + dur.ToStr() + " - reiniciando do início"
             end if
             if isValidResume and NormalizeMediaTypeKey(SafeToString(m.currentRequest.itemType, "live")) <> "live" then
-                m.rokuVideo.seek = position
+                actualVideoPos = 0
+                if m.rokuVideo <> invalid and m.rokuVideo.position <> invalid then actualVideoPos = SafeToInt(m.rokuVideo.position, 0)
+                if actualVideoPos < (position - 5) then
+                    m.rokuVideo.seek = position
+                    m.pendingSeekPos = position
+                    if m.postPlaySeekTimer <> invalid then m.postPlaySeekTimer.control = "start"
+                else
+                    m.seekApplied = true
+                end if
                 print "[JESSFLIX_LOG][PLAYBACK_RESUME] position=" + position.ToStr()
+            else
+                m.seekApplied = true
             end if
             m.resumeApplied = true
         end if
-        m.osdSubtitleLabel.text = "Reproduzindo • [Setas/Play] Controles • [Voltar] Sair"
-        m.osdHideTimer.control = "start"
+        if m.episodeDrawerOpen then
+            m.osdOverlay.visible = false
+        else
+            m.osdSubtitleLabel.text = "Reproduzindo • [Setas/Play] Controles • [Voltar] Sair"
+            m.osdHideTimer.control = "start"
+        end if
     else if state = "paused" then
-        m.osdOverlay.visible = true
-        m.osdSubtitleLabel.text = "Pausado"
-        saveCurrentPlaybackProgress()
+        if not m.episodeDrawerOpen then
+            m.osdOverlay.visible = true
+            m.osdSubtitleLabel.text = "Pausado"
+        end if
+        saveCurrentPlaybackProgress(true)
     else if state = "finished" then
         if m.currentDurationSecs > 0 then
             m.currentPositionSecs = m.currentDurationSecs
+            m.lastKnownPos = m.currentDurationSecs
         end if
-        saveCurrentPlaybackProgress()
+        saveCurrentPlaybackProgress(true)
 
         req = m.currentRequest
         if req <> invalid and req.nextEpisode <> invalid then
-            m.top.nextEpisodeRequest = {previousSessionId: req.sessionId, episode: req.nextEpisode, request: req}
+            triggerNextEpisode()
         else
             closePlayerSafely()
         end if
@@ -400,11 +494,17 @@ sub handlePlaybackError()
         return
     end if
     if m.candidateIndex >= 0 and m.candidateIndex < m.candidates.Count() then
+        failedCand = m.candidates[m.candidateIndex]
+        if failedCand <> invalid and SafeToString(failedCand.url, "") <> "" then
+            if m.failedUrls = invalid then m.failedUrls = {}
+            m.failedUrls[failedCand.url] = true
+        end if
         m.top.diagnosticRequest = {sessionId: m.currentRequest.sessionId, url: m.candidates[m.candidateIndex].url}
     end if
 
-    if m.candidateIndex + 1 < m.candidates.Count() then
-        m.candidateIndex = m.candidateIndex + 1
+    nextCandIdx = findNextValidCandidateIndex(m.candidateIndex + 1)
+    if nextCandIdx >= 0 then
+        m.candidateIndex = nextCandIdx
         m.osdOverlay.visible = true
         m.osdSubtitleLabel.text = "Tentando formato alternativo (" + (m.candidateIndex + 1).ToStr() + "/" + m.candidates.Count().ToStr() + ")..."
         startCandidateStream(m.candidateIndex)
@@ -460,13 +560,32 @@ sub onVideoPositionChanged()
     posSecs = int(m.rokuVideo.position)
     if posSecs > 0 then
         m.currentPositionSecs = posSecs
+        if posSecs > m.lastKnownPos or m.seekApplied then m.lastKnownPos = posSecs
+        if m.pendingSeekPos >= 10 and posSecs >= (m.pendingSeekPos - 5) then
+            m.seekApplied = true
+        end if
         updateTimeLabel()
         checkNextEpisodeTrigger(posSecs)
     end if
 end sub
 
+sub onPostPlaySeekTimerFired()
+    if m.top.visible = false or m.playbackActive = false or m.top.previewMode then return
+    if m.pendingSeekPos < 10 then return
+    if m.rokuVideo = invalid or m.rokuVideo.state <> "playing" then return
+    actualNow = int(m.rokuVideo.position)
+    if actualNow < (m.pendingSeekPos - 8) and m.postSeekRetries < 2 then
+        m.postSeekRetries = m.postSeekRetries + 1
+        m.rokuVideo.seek = m.pendingSeekPos
+        if m.postPlaySeekTimer <> invalid then m.postPlaySeekTimer.control = "start"
+    else
+        m.seekApplied = true
+    end if
+end sub
+
 sub checkNextEpisodeTrigger(posSecs as integer)
     if m.currentRequest = invalid then return
+    if m.episodeDrawerOpen = true or m.episodeTransitionInFlight = true or m.nextEpTriggeredForSession = true then return
     if m.nextEpisodeOverlayVisible = true or m.nextEpisodeDismissed = true then return
     if m.autoPlayNextEpisode = false then return
     if m.currentRequest.nextEpisode = invalid then return
@@ -474,7 +593,8 @@ sub checkNextEpisodeTrigger(posSecs as integer)
     if dur <= 0 and m.rokuVideo <> invalid and m.rokuVideo.duration <> invalid then
         dur = int(m.rokuVideo.duration)
     end if
-    if dur >= 120 and posSecs >= (dur - 35) then
+    if dur <= 0 then dur = m.lastKnownDur
+    if dur >= 120 and posSecs >= 60 and posSecs >= (dur - 35) then
         showNextEpisodePrompt()
     end if
 end sub
@@ -484,6 +604,7 @@ sub onVideoDurationChanged()
     durSecs = int(m.rokuVideo.duration)
     if durSecs > 0 then
         m.currentDurationSecs = durSecs
+        m.lastKnownDur = durSecs
         updateTimeLabel()
     end if
 end sub
@@ -515,47 +636,55 @@ sub onPeriodicSaveTimerFired()
     end if
 end sub
 
-sub saveCurrentPlaybackProgress()
+sub saveCurrentPlaybackProgress(forceFinal = false as boolean)
     req = m.currentRequest
     if req = invalid then return
     itemType = NormalizeMediaTypeKey(SafeToString(req.itemType, SafeToString(req.contentType, "movie")))
     if itemType = "live" then return
 
-    if m.currentDurationSecs > 0 and m.currentPositionSecs >= 10 then
+    effPos = m.currentPositionSecs
+    if effPos <= 0 and m.rokuVideo <> invalid and m.rokuVideo.position <> invalid then effPos = int(m.rokuVideo.position)
+    if effPos <= 0 then effPos = m.lastKnownPos
+    effDur = m.currentDurationSecs
+    if effDur <= 0 and m.rokuVideo <> invalid and m.rokuVideo.duration <> invalid then effDur = int(m.rokuVideo.duration)
+    if effDur <= 0 then effDur = m.lastKnownDur
+    if effDur <= 0 then effDur = SafeToInt(req.durationSecs, 0)
+
+    if effDur > 0 and effPos >= 10 then
+        isCompleted = IsPlaybackCompleted(effPos, effDur)
         checkpointInterval = 10
-        if m.lastSavedPosition > 0 and Abs(m.currentPositionSecs - m.lastSavedPosition) < checkpointInterval and m.lastSavedDuration = m.currentDurationSecs then
+        if not forceFinal and not isCompleted and m.lastSavedPosition > 0 and Abs(effPos - m.lastSavedPosition) < checkpointInterval and m.lastSavedDuration = effDur then
             return
         end if
 
-        isCompleted = false
-        completionRatio = (m.currentPositionSecs * 100) / m.currentDurationSecs
-        remainingSecs = m.currentDurationSecs - m.currentPositionSecs
-        if completionRatio >= 92 or (remainingSecs <= 60 and m.currentPositionSecs > 30) then
-            isCompleted = true
-        end if
-
-        m.lastSavedPosition = m.currentPositionSecs
-        m.lastSavedDuration = m.currentDurationSecs
-        print "[JESSFLIX_LOG][PLAYBACK_PROGRESS_SAVE] session=" + SafeToInt(req.sessionId, 0).ToStr() + " position=" + m.currentPositionSecs.ToStr() + " duration=" + m.currentDurationSecs.ToStr() + " completed=" + isCompleted.ToStr()
+        m.lastSavedPosition = effPos
+        m.lastSavedDuration = effDur
+        print "[JESSFLIX_LOG][PLAYBACK_PROGRESS_SAVE] session=" + SafeToInt(req.sessionId, 0).ToStr() + " position=" + effPos.ToStr() + " duration=" + effDur.ToStr() + " completed=" + isCompleted.ToStr()
         m.top.progressReport = {
             sessionId: req.sessionId,
             scopeKey: m.top.scopeKey,
             item: req,
-            positionSecs: m.currentPositionSecs,
-            durationSecs: m.currentDurationSecs,
-            isCompleted: isCompleted
+            positionSecs: effPos,
+            durationSecs: effDur,
+            isCompleted: isCompleted,
+            forceSave: forceFinal
         }
     end if
 end sub
 
 sub stopAndCleanVideo()
     m.playbackActive = false
+    closeEpisodeDrawer(false)
     if m.reconnectTimer <> invalid then m.reconnectTimer.control = "stop"
+    if m.postPlaySeekTimer <> invalid then m.postPlaySeekTimer.control = "stop"
+    if m.nextEpisodeTimer <> invalid then m.nextEpisodeTimer.control = "stop"
+    if m.nextEpisodeOverlay <> invalid then m.nextEpisodeOverlay.visible = false
+    m.nextEpisodeOverlayVisible = false
     m.reconnectPending = false
     m.openWatchdogTimer.control = "stop"
     m.progressSaveTimer.control = "stop"
     m.osdHideTimer.control = "stop"
-    saveCurrentPlaybackProgress()
+    saveCurrentPlaybackProgress(true)
     if m.top.previewMode then print "[JESSFLIX_LOG][PREVIEW_STOPPED]"
     m.rokuVideo.control = "stop"
     m.rokuVideo.content = invalid
@@ -613,14 +742,20 @@ function onKeyEvent(key as string, press as boolean) as boolean
         else if key = "OK" or key = "play" then
             if m.errorFocusIndex = 0 and m.candidates.Count() > 0 then
                 m.errorOverlay.visible = false
-                m.candidateIndex = 0
-                startCandidateStream(0)
+                m.failedUrls = {}
+                m.candidateIndex = findNextValidCandidateIndex(0)
+                if m.candidateIndex < 0 then m.candidateIndex = 0
+                startCandidateStream(m.candidateIndex)
             else
                 closePlayerSafely()
             end if
             return true
         end if
         return true
+    end if
+
+    if m.episodeDrawerOpen = true then
+        return onEpisodeDrawerKey(key)
     end if
 
         if m.nextEpisodeOverlayVisible = true then
@@ -648,12 +783,18 @@ function onKeyEvent(key as string, press as boolean) as boolean
     end if
 
     isLiveItem = (m.currentRequest <> invalid and (m.currentRequest.itemType = "live" or m.currentRequest.contentType = "live"))
+    isSeriesItem = (m.currentRequest <> invalid and NormalizeMediaTypeKey(SafeToString(m.currentRequest.itemType, SafeToString(m.currentRequest.contentType, "movie"))) = "series")
     if not m.top.previewMode and isLiveItem and (key = "up" or key = "down") then
         if key = "up" then
             zapToChannel(m.channelIndex - 1)
         else
             zapToChannel(m.channelIndex + 1)
         end if
+        return true
+    end if
+
+    if not m.top.previewMode and isSeriesItem and (key = "down" or key = "options") then
+        openEpisodeDrawer()
         return true
     end if
 
@@ -695,6 +836,8 @@ end sub
 sub restorePlayerFocus()
     if m.errorOverlay.visible then
         m.errorFocusCatcher.setFocus(true)
+    else if m.episodeDrawerOpen and m.episodeDrawerFocusCatcher <> invalid then
+        m.episodeDrawerFocusCatcher.setFocus(true)
     else
         m.rokuVideo.setFocus(true)
     end if
@@ -752,9 +895,348 @@ end sub
 
 sub triggerNextEpisode()
     req = m.currentRequest
-    if req <> invalid and req.nextEpisode <> invalid then
-        m.top.nextEpisodeRequest = { previousSessionId: req.sessionId, episode: req.nextEpisode, request: req }
+    if req = invalid or req.nextEpisode = invalid then return
+    if m.episodeTransitionInFlight = true or m.nextEpTriggeredForSession = true then return
+    m.episodeTransitionInFlight = true
+    m.nextEpTriggeredForSession = true
+    closeEpisodeDrawer(false)
+    saveCurrentPlaybackProgress(true)
+    m.top.nextEpisodeRequest = { previousSessionId: req.sessionId, episode: req.nextEpisode, request: req }
+end sub
+
+sub onSeriesEpisodesDataChanged()
+    info = m.top.seriesEpisodesData
+    if info = invalid or type(info) <> "roAssociativeArray" then
+        m.drawerSeasons = []
+        m.drawerEpisodesBySeason = {}
+    else
+        if info.seasons <> invalid and type(info.seasons) = "roArray" then
+            m.drawerSeasons = info.seasons
+        else
+            m.drawerSeasons = []
+        end if
+        if info.episodesBySeason <> invalid and type(info.episodesBySeason) = "roAssociativeArray" then
+            m.drawerEpisodesBySeason = info.episodesBySeason
+        else
+            m.drawerEpisodesBySeason = {}
+        end if
     end if
+    if m.episodeDrawerOpen then
+        syncDrawerToCurrentEpisode()
+        renderEpisodeDrawer()
+    end if
+end sub
+
+sub onSeriesProgressMapChanged()
+    pMap = m.top.seriesProgressMap
+    if pMap <> invalid and type(pMap) = "roAssociativeArray" then
+        m.drawerProgressMap = pMap
+    else
+        m.drawerProgressMap = {}
+    end if
+    if m.episodeDrawerOpen then renderEpisodeDrawer()
+end sub
+
+sub syncDrawerToCurrentEpisode()
+    if m.drawerSeasons = invalid or m.drawerSeasons.Count() = 0 then
+        m.drawerSeasonIdx = 0
+        m.drawerSeasonOffset = 0
+        m.drawerEpIdx = 0
+        m.drawerEpOffset = 0
+        return
+    end if
+    curEpId = ""
+    curSeason = 1
+    curEpNum = 1
+    if m.currentRequest <> invalid then
+        curEpId = SafeToString(m.currentRequest.id, "")
+        if m.currentRequest.episode <> invalid then
+            curSeason = SafeToInt(m.currentRequest.episode.seasonNumber, 1)
+            curEpNum = SafeToInt(m.currentRequest.episode.episodeNum, 1)
+        end if
+    end if
+    foundS = -1
+    foundE = -1
+    for sIdx = 0 to m.drawerSeasons.Count() - 1
+        sKey = SafeToInt(m.drawerSeasons[sIdx].seasonNumber, 1).ToStr()
+        eps = m.drawerEpisodesBySeason[sKey]
+        if eps <> invalid and type(eps) = "roArray" then
+            for eIdx = 0 to eps.Count() - 1
+                ep = eps[eIdx]
+                if curEpId <> "" and SafeToString(ep.id, "") = curEpId then
+                    foundS = sIdx
+                    foundE = eIdx
+                    exit for
+                end if
+                if SafeToInt(ep.seasonNumber, 0) = curSeason and SafeToInt(ep.episodeNum, 0) = curEpNum and foundS < 0 then
+                    foundS = sIdx
+                    foundE = eIdx
+                end if
+            end for
+        end if
+        if foundS >= 0 and foundE >= 0 then exit for
+    end for
+    if foundS < 0 then foundS = 0
+    if foundE < 0 then foundE = 0
+    m.drawerSeasonIdx = foundS
+    m.drawerEpIdx = foundE
+    m.drawerSeasonOffset = Int(foundS / 5) * 5
+    m.drawerEpOffset = Int(foundE / 5) * 5
+end sub
+
+sub openEpisodeDrawer()
+    if m.currentRequest = invalid or m.top.previewMode then return
+    itemType = NormalizeMediaTypeKey(SafeToString(m.currentRequest.itemType, SafeToString(m.currentRequest.contentType, "movie")))
+    if itemType <> "series" then return
+    if m.episodeDrawerOverlay = invalid then return
+    m.episodeDrawerOpen = true
+    m.drawerFocusZone = "episodes"
+    m.osdOverlay.visible = false
+    if m.osdHideTimer <> invalid then m.osdHideTimer.control = "stop"
+    if m.nextEpisodeOverlayVisible then dismissNextEpisodePrompt()
+
+    if m.drawerSeasons = invalid or m.drawerSeasons.Count() = 0 then
+        info = m.top.seriesEpisodesData
+        if info <> invalid and info.seasons <> invalid then
+            onSeriesEpisodesDataChanged()
+        else if m.currentRequest.parentItem <> invalid and m.currentRequest.parentItem.seasons <> invalid and m.currentRequest.parentItem.episodesBySeason <> invalid then
+            m.top.seriesEpisodesData = m.currentRequest.parentItem
+        else
+            m.top.episodeListNeeded = {
+                seriesId: SafeToString(m.currentRequest.seriesId, ""),
+                sessionId: SafeToInt(m.currentRequest.sessionId, 0)
+            }
+        end if
+    end if
+    syncDrawerToCurrentEpisode()
+    renderEpisodeDrawer()
+    m.episodeDrawerOverlay.visible = true
+    if m.episodeDrawerFocusCatcher <> invalid then m.episodeDrawerFocusCatcher.setFocus(true)
+end sub
+
+sub closeEpisodeDrawer(restoreFocusFlag = true as boolean)
+    wasOpen = (m.episodeDrawerOpen = true)
+    m.episodeDrawerOpen = false
+    if m.episodeDrawerOverlay <> invalid then m.episodeDrawerOverlay.visible = false
+    if m.drawerEpSlots <> invalid then
+        for each epSlot in m.drawerEpSlots
+            if epSlot <> invalid then
+                epSlot.iconUri = ""
+                epSlot.fallbackIconUri = ""
+            end if
+        end for
+    end if
+    if wasOpen and restoreFocusFlag then
+        restorePlayerFocus()
+    end if
+end sub
+
+sub renderEpisodeDrawer()
+    if not m.episodeDrawerOpen then return
+    seriesTitle = ""
+    curEpId = ""
+    seriesCover = ""
+    if m.currentRequest <> invalid then
+        seriesTitle = SafeToString(m.currentRequest.seriesTitle, SafeToString(m.currentRequest.title, "Episódios"))
+        curEpId = SafeToString(m.currentRequest.id, "")
+        seriesCover = SafeToString(m.currentRequest.iconUrl, "")
+    end if
+    if m.top.seriesEpisodesData <> invalid and SafeToString(m.top.seriesEpisodesData.cover, "") <> "" then
+        seriesCover = SafeToString(m.top.seriesEpisodesData.cover, seriesCover)
+    end if
+    if m.epDrawerTitle <> invalid then m.epDrawerTitle.text = seriesTitle + " — Episódios"
+
+    totalSeasons = m.drawerSeasons.Count()
+    if m.drawerSeasonIdx >= totalSeasons then m.drawerSeasonIdx = totalSeasons - 1
+    if m.drawerSeasonIdx < 0 then m.drawerSeasonIdx = 0
+    if m.drawerSeasonIdx < m.drawerSeasonOffset then m.drawerSeasonOffset = m.drawerSeasonIdx
+    if m.drawerSeasonIdx >= m.drawerSeasonOffset + 5 then m.drawerSeasonOffset = m.drawerSeasonIdx - 4
+    if m.drawerSeasonOffset < 0 then m.drawerSeasonOffset = 0
+
+    for i = 0 to 4
+        sSlot = m.drawerSeasonSlots[i]
+        if sSlot <> invalid then
+            sIdx = m.drawerSeasonOffset + i
+            if sIdx < totalSeasons then
+                sObj = m.drawerSeasons[sIdx]
+                sSlot.visible = true
+                sSlot.titleText = SafeToString(sObj.name, "Temporada " + SafeToInt(sObj.seasonNumber, 1).ToStr())
+                sSlot.isSelected = (sIdx = m.drawerSeasonIdx)
+                sSlot.isFocused = (m.drawerFocusZone = "seasons" and sIdx = m.drawerSeasonIdx)
+            else
+                sSlot.visible = false
+            end if
+        end if
+    end for
+
+    activeEps = []
+    seasonCover = ""
+    if totalSeasons > 0 and m.drawerSeasonIdx < totalSeasons then
+        curSeasonObj = m.drawerSeasons[m.drawerSeasonIdx]
+        seasonCover = SafeToString(curSeasonObj.cover, "")
+        sKey = SafeToInt(curSeasonObj.seasonNumber, 1).ToStr()
+        if m.drawerEpisodesBySeason <> invalid and m.drawerEpisodesBySeason.DoesExist(sKey) then
+            activeEps = m.drawerEpisodesBySeason[sKey]
+        end if
+    end if
+    totalEps = activeEps.Count()
+    if m.drawerEpIdx >= totalEps then m.drawerEpIdx = totalEps - 1
+    if m.drawerEpIdx < 0 then m.drawerEpIdx = 0
+    if m.drawerEpIdx < m.drawerEpOffset then m.drawerEpOffset = m.drawerEpIdx
+    if m.drawerEpIdx >= m.drawerEpOffset + 5 then m.drawerEpOffset = m.drawerEpIdx - 4
+    if m.drawerEpOffset < 0 then m.drawerEpOffset = 0
+
+    for i = 0 to 4
+        epSlot = m.drawerEpSlots[i]
+        if epSlot <> invalid then
+            eIdx = m.drawerEpOffset + i
+            if eIdx < totalEps then
+                epObj = activeEps[eIdx]
+                epId = SafeToString(epObj.id, "")
+                epSlot.visible = true
+                thumbChain = ResolveEpisodeThumbnailChain(epObj, seasonCover, seriesCover)
+                epSlot.fallbackIconUri = thumbChain.fallback
+                epSlot.iconUri = thumbChain.primary
+                epSlot.itemNumber = "E" + SafeToInt(epObj.episodeNum, 1).ToStr()
+                epSlot.titleText = SafeToString(epObj.title, "Episódio")
+                epDur = SafeToInt(epObj.durationSecs, 0)
+                epSt = invalid
+                if m.drawerProgressMap <> invalid and epId <> "" then epSt = m.drawerProgressMap[epId]
+                subTxt = "T" + SafeToInt(epObj.seasonNumber, 1).ToStr() + " • E" + SafeToInt(epObj.episodeNum, 1).ToStr()
+                if epDur > 0 then subTxt = subTxt + " • " + FormatDurationSeconds(epDur)
+                isNowPlaying = (curEpId <> "" and epId = curEpId)
+                isDone = (epSt <> invalid and epSt.completed = true)
+                savedPos = 0
+                if epSt <> invalid then savedPos = SafeToInt(epSt.positionSecs, 0)
+                if isNowPlaying then
+                    epSlot.badgeText = "ATUAL"
+                    epSlot.isSelected = true
+                    epSlot.isCompleted = false
+                    if epDur > 0 and m.currentPositionSecs >= 10 then
+                        epSlot.progressRatio = (m.currentPositionSecs / epDur)
+                    else
+                        epSlot.progressRatio = -1.0
+                    end if
+                else if isDone then
+                    epSlot.badgeText = "ASSISTIDO"
+                    epSlot.isSelected = false
+                    epSlot.isCompleted = true
+                    epSlot.progressRatio = 1.0
+                else if savedPos >= 10 then
+                    epSlot.badgeText = SafeToString(epObj.badge, "EP")
+                    epSlot.isSelected = false
+                    epSlot.isCompleted = false
+                    subTxt = subTxt + " • Em " + FormatDurationSeconds(savedPos)
+                    if epDur > 0 then epSlot.progressRatio = (savedPos / epDur) else epSlot.progressRatio = 0.05
+                else
+                    epSlot.badgeText = SafeToString(epObj.badge, "EP")
+                    epSlot.isSelected = false
+                    epSlot.isCompleted = false
+                    epSlot.progressRatio = -1.0
+                end if
+                epSlot.subtitleText = subTxt
+                epSlot.isFocused = (m.drawerFocusZone = "episodes" and eIdx = m.drawerEpIdx)
+            else
+                epSlot.visible = false
+                epSlot.iconUri = ""
+                epSlot.fallbackIconUri = ""
+                epSlot.progressRatio = -1.0
+                epSlot.isCompleted = false
+                epSlot.isSelected = false
+                epSlot.isFocused = false
+            end if
+        end if
+    end for
+
+    if m.epDrawerFooterLabel <> invalid then
+        if totalSeasons = 0 then
+            m.epDrawerFooterLabel.text = "Carregando lista de temporadas e episódios..."
+        else if totalEps = 0 then
+            m.epDrawerFooterLabel.text = "Nenhum episódio disponível nesta temporada."
+        else
+            m.epDrawerFooterLabel.text = "Episódio " + (m.drawerEpIdx + 1).ToStr() + " de " + totalEps.ToStr() + " • [Voltar] Fechar sem pausar"
+        end if
+    end if
+end sub
+
+function onEpisodeDrawerKey(key as string) as boolean
+    if key = "back" or key = "options" then
+        closeEpisodeDrawer(true)
+        return true
+    end if
+
+    totalSeasons = m.drawerSeasons.Count()
+    activeEps = []
+    if totalSeasons > 0 and m.drawerSeasonIdx >= 0 and m.drawerSeasonIdx < totalSeasons then
+        sKey = SafeToInt(m.drawerSeasons[m.drawerSeasonIdx].seasonNumber, 1).ToStr()
+        if m.drawerEpisodesBySeason <> invalid and m.drawerEpisodesBySeason.DoesExist(sKey) then
+            activeEps = m.drawerEpisodesBySeason[sKey]
+        end if
+    end if
+    totalEps = activeEps.Count()
+
+    if m.drawerFocusZone = "seasons" then
+        if key = "up" and m.drawerSeasonIdx > 0 then
+            m.drawerSeasonIdx = m.drawerSeasonIdx - 1
+            m.drawerEpIdx = 0
+            m.drawerEpOffset = 0
+            renderEpisodeDrawer()
+        else if key = "down" and (m.drawerSeasonIdx + 1) < totalSeasons then
+            m.drawerSeasonIdx = m.drawerSeasonIdx + 1
+            m.drawerEpIdx = 0
+            m.drawerEpOffset = 0
+            renderEpisodeDrawer()
+        else if (key = "right" or key = "OK") and totalEps > 0 then
+            m.drawerFocusZone = "episodes"
+            renderEpisodeDrawer()
+        end if
+        return true
+    end if
+
+    if key = "left" then
+        if totalSeasons > 0 then
+            m.drawerFocusZone = "seasons"
+            renderEpisodeDrawer()
+        end if
+        return true
+    else if key = "up" and m.drawerEpIdx > 0 then
+        m.drawerEpIdx = m.drawerEpIdx - 1
+        renderEpisodeDrawer()
+        return true
+    else if key = "down" and (m.drawerEpIdx + 1) < totalEps then
+        m.drawerEpIdx = m.drawerEpIdx + 1
+        renderEpisodeDrawer()
+        return true
+    else if key = "OK" or key = "play" then
+        confirmDrawerEpisodeSelection()
+        return true
+    end if
+    return true
+end function
+
+sub confirmDrawerEpisodeSelection()
+    if m.currentRequest = invalid or m.episodeTransitionInFlight = true then return
+    totalSeasons = m.drawerSeasons.Count()
+    if m.drawerSeasonIdx < 0 or m.drawerSeasonIdx >= totalSeasons then return
+    sNum = SafeToInt(m.drawerSeasons[m.drawerSeasonIdx].seasonNumber, 1)
+    eps = m.drawerEpisodesBySeason[sNum.ToStr()]
+    if eps = invalid or m.drawerEpIdx < 0 or m.drawerEpIdx >= eps.Count() then return
+    chosenEp = eps[m.drawerEpIdx]
+    if chosenEp = invalid then return
+    if SafeToString(chosenEp.id, "") = SafeToString(m.currentRequest.id, "") then
+        closeEpisodeDrawer(true)
+        return
+    end if
+    m.episodeTransitionInFlight = true
+    saveCurrentPlaybackProgress(true)
+    reqSnapshot = m.currentRequest
+    closeEpisodeDrawer(false)
+    m.top.episodeSwitchRequest = {
+        previousSessionId: reqSnapshot.sessionId,
+        request: reqSnapshot,
+        episode: chosenEp,
+        seasonNumber: sNum
+    }
 end sub
 
 sub dismissNextEpisodePrompt()
