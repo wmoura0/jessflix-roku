@@ -24,6 +24,10 @@
         <function name="restorePlayerFocus" />
         <function name="demoteToPreview" />
         <field id="previewMode" type="boolean" value="false" onChange="onPreviewModeChanged" />
+        <field id="previewFocused" type="boolean" value="false" onChange="onPreviewFocusChanged" />
+        <field id="keepPreviewOnLiveBack" type="boolean" value="false" />
+        <field id="channelList" type="array" onChange="onChannelListChanged" />
+        <field id="channelIndex" type="integer" value="0" onChange="onChannelIndexChanged" />
         <field id="previewStatus" type="assocarray" alwaysNotify="true" />
         <field id="playbackRequest" type="assocarray" onChange="onPlaybackRequestChanged" />
         <field id="scopeKey" type="string" value="unconfigured_scope" />
@@ -46,9 +50,16 @@
             enableUI="true" />
 
         <Group id="previewOverlay" translation="[1120,155]" visible="false">
-      <Label id="previewChannelLabel" translation="[22,18]" width="540" height="40" font="font:SmallBoldSystemFont" color="0xF7F7FAFF" />
-      <Rectangle translation="[625,18]" width="116" height="38" color="0xEB040BFF" />
-      <Label translation="[625,18]" width="116" height="38" text="AO VIVO" horizAlign="center" font="font:SmallBoldSystemFont" color="0xF7F7FAFF" />
+      <Rectangle translation="[0,0]" width="765" height="68" color="0x030304B8" />
+      <Label id="previewChannelLabel" translation="[22,16]" width="540" height="38" font="font:SmallBoldSystemFont" color="0xF7F7FAFF" />
+      <Rectangle translation="[625,15]" width="116" height="38" color="0xEB040BFF" />
+      <Label translation="[625,15]" width="116" height="38" text="AO VIVO" horizAlign="center" vertAlign="center" font="font:SmallBoldSystemFont" color="0xF7F7FAFF" />
+      <Rectangle translation="[0,368]" width="765" height="52" color="0x030304CC" />
+      <Label id="previewActionLabel" translation="[20,374]" width="725" height="40" vertAlign="center" text="▶ Play ou ▶ → OK: Abrir em tela cheia" font="font:SmallBoldSystemFont" color="0xFFFFFFFF" />
+      <Rectangle id="previewFocusTop" translation="[0,0]" width="765" height="4" color="0xEB040BFF" visible="false" />
+      <Rectangle id="previewFocusBottom" translation="[0,416]" width="765" height="4" color="0xEB040BFF" visible="false" />
+      <Rectangle id="previewFocusLeft" translation="[0,0]" width="4" height="420" color="0xEB040BFF" visible="false" />
+      <Rectangle id="previewFocusRight" translation="[761,0]" width="4" height="420" color="0xEB040BFF" visible="false" />
     </Group>
 
         <!-- Overlay Superior de Informações e Status do Stream -->
@@ -89,7 +100,7 @@
                 font="font:SmallSystemFont"
                 color="0x38D9A9FF"
                 visible="false"
-                text="[Baixo / *] Trocar Temporada ou Episódio" />
+                text="[Baixo] Trocar Temporada ou Episódio   •   [*] Áudio e Legendas" />
 
             <Label
                 id="osdTimeLabel"

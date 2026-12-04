@@ -4,7 +4,7 @@
      Permite ao usuário acompanhar cada etapa da inicialização e navegar
      imediatamente para a Home (Modo Offline) ou Configurações via D-Pad.
      ========================================================================== -->
-<component name="DiagnosticOverlay" extends="Group">
+<component name="DiagnosticOverlay" extends="Group" focusable="true">
     <interface>
         <field id="registryStatus" type="string" value="PENDENTE" onChange="onDataChanged" />
         <field id="credsStatus" type="string" value="PENDENTE" onChange="onDataChanged" />
@@ -43,7 +43,7 @@
                 height="45"
                 font="font:LargeBoldSystemFont"
                 color="0xFFFFFFFF"
-                text="JESSFLIX ROKU — PAINEL DE DIAGNÓSTICO v1.4.5" />
+                text="JESSFLIX ROKU — PAINEL DE DIAGNÓSTICO v2.1.2" />
 
             <Label
                 id="lblTimer"

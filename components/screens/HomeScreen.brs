@@ -282,9 +282,9 @@ sub rebuildDynamicRowsLayout()
         end for
     end if
 
-    m.seriesRowGroup.visible = true
-    m.seriesRowGroup.translation = [72, curY]
     if serSlice.Count() > 0 then
+        m.seriesRowGroup.visible = true
+        m.seriesRowGroup.translation = [72, curY]
         populatePosterCardsRow(m.serCards, serSlice, 6, "SÉRIE")
         visSerCards = []
         for i = 0 to serSlice.Count() - 1
@@ -298,7 +298,9 @@ sub rebuildDynamicRowsLayout()
             items: serSlice
         })
         curY = curY + 470
-    else
+    else if m.isLoadingCatalog then
+        m.seriesRowGroup.visible = true
+        m.seriesRowGroup.translation = [72, curY]
         ' Placeholder discreto para Novas Séries enquanto o catálogo é sincronizado
         for i = 0 to 5
             card = m.serCards[i]
@@ -321,6 +323,12 @@ sub rebuildDynamicRowsLayout()
             items: [{ title: "Novas Séries", placeholder: true }]
         })
         curY = curY + 470
+    else
+        m.seriesRowGroup.visible = false
+        for i = 0 to 5
+            m.serCards[i].visible = false
+            m.serCards[i].iconUri = ""
+        end for
     end if
 
     if m.dynamicRows.Count() = 0 then
@@ -450,6 +458,7 @@ sub handleSelectAction()
             rObj = m.dynamicRows[dynIdx]
             if rObj.rowKind = "media" and m.focusCol < rObj.items.Count() then
                 itemObj = rObj.items[m.focusCol]
+                if itemObj <> invalid and itemObj.placeholder = true then return
                 action = {
                     type: "open_item",
                     title: SafeToString(itemObj.title, ""),
@@ -611,6 +620,7 @@ sub onHomeVisibilityChanged()
             onHomeDataChanged()
         end if
     else
+        hideCwContextMenu()
         for each cards in [m.cwCards,m.movCards,m.serCards]
             for each card in cards
                 card.iconUri=""

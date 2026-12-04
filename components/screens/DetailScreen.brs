@@ -250,7 +250,7 @@ sub onDetailedInfoChanged()
         if cast <> "" then techLine = techLine + Chr(10) + "Cast: " + cast
         if director <> "" then techLine = techLine + "   •   Director: " + director
 
-        m.vodTechDetailsLabel.text = techLine + Chr(10) + "Regras de Progresso: Salva posição automaticamente a partir de 10s assistidos e conclui ao atingir 92%."
+        m.vodTechDetailsLabel.text = techLine + Chr(10) + "Regras de Progresso: Salva posição automaticamente a partir de 10s assistidos e conclui ao atingir 96%."
     end if
 end sub
 
@@ -378,8 +378,8 @@ sub renderEpisodesPage()
             slot.subtitleText = baseSub
         else
             slot.visible = false
-            slot.iconUri = ""
             slot.fallbackIconUri = ""
+            slot.iconUri = ""
             slot.progressRatio = -1.0
             slot.isCompleted = false
             slot.isSelected = false
@@ -484,7 +484,13 @@ sub updateVisualFocus()
     if m.isSeries and m.currentEpisodes <> invalid then
         index = m.epPage * 6 + m.epIndex
         if index < m.currentEpisodes.Count() then
-            m.savedPositionSecs = GetPositionFromProgressList(m.top.continueWatchingItems, "series", m.currentEpisodes[index].id)
+            epFocused = m.currentEpisodes[index]
+            curSeriesId = ""
+            if m.top.itemData <> invalid then curSeriesId = SafeToString(m.top.itemData.seriesId, SafeToString(m.top.itemData.id, ""))
+            epProg = GetEpisodeProgressFromList(m.top.continueWatchingItems, curSeriesId, SafeToString(epFocused.id, ""))
+            savedEpSecs = SafeToInt(epProg.positionSecs, 0)
+            if savedEpSecs <= 0 then savedEpSecs = GetPositionFromProgressList(m.top.continueWatchingItems, "series", epFocused.id)
+            m.savedPositionSecs = savedEpSecs
             refreshPlayButtonState()
         end if
     end if
@@ -716,6 +722,7 @@ function onKeyEvent(key as string, press as boolean) as boolean
             if m.visibleEpisodes.Count() > 0 then
                 m.focusZone = "episodes"
                 m.epIndex = 0
+                m.userSelectedSeasonOrEpisode = true
                 updateVisualFocus()
             end if
             return true
@@ -729,6 +736,7 @@ function onKeyEvent(key as string, press as boolean) as boolean
         if key = "left" then
             if (m.epIndex mod 2) = 1 then
                 m.epIndex = m.epIndex - 1
+                m.userSelectedSeasonOrEpisode = true
             else
                 m.focusZone = "seasons"
             end if
@@ -737,15 +745,18 @@ function onKeyEvent(key as string, press as boolean) as boolean
         else if key = "right" then
             if (m.epIndex mod 2) = 0 and (m.epIndex + 1) < visEps then
                 m.epIndex = m.epIndex + 1
+                m.userSelectedSeasonOrEpisode = true
                 updateVisualFocus()
             end if
             return true
         else if key = "up" then
             if m.epIndex >= 2 then
                 m.epIndex = m.epIndex - 2
+                m.userSelectedSeasonOrEpisode = true
                 updateVisualFocus()
             else if m.epPage > 0 then
                 m.epPage = m.epPage - 1
+                m.userSelectedSeasonOrEpisode = true
                 renderEpisodesPage()
                 m.epIndex = m.visibleEpisodes.Count() - 1
                 if m.epIndex < 0 then m.epIndex = 0
@@ -759,10 +770,12 @@ function onKeyEvent(key as string, press as boolean) as boolean
         else if key = "down" then
             if (m.epIndex + 2) < visEps then
                 m.epIndex = m.epIndex + 2
+                m.userSelectedSeasonOrEpisode = true
                 updateVisualFocus()
             else if m.epPage + 1 < totalPages then
                 m.epPage = m.epPage + 1
                 m.epIndex = 0
+                m.userSelectedSeasonOrEpisode = true
                 renderEpisodesPage()
                 updateVisualFocus()
             end if
@@ -771,6 +784,7 @@ function onKeyEvent(key as string, press as boolean) as boolean
             if m.epPage + 1 < totalPages then
                 m.epPage = m.epPage + 1
                 m.epIndex = 0
+                m.userSelectedSeasonOrEpisode = true
                 renderEpisodesPage()
                 updateVisualFocus()
             end if
@@ -779,6 +793,7 @@ function onKeyEvent(key as string, press as boolean) as boolean
             if m.epPage > 0 then
                 m.epPage = m.epPage - 1
                 m.epIndex = 0
+                m.userSelectedSeasonOrEpisode = true
                 renderEpisodesPage()
                 updateVisualFocus()
             end if
@@ -815,6 +830,18 @@ sub restoreFocus()
             end if
         end if
     end if
+    if m.coverPoster <> invalid and m.coverPoster.uri = "" then
+        restoredIcon = ""
+        if m.playbackMetadata <> invalid then restoredIcon = SafeToString(m.playbackMetadata.cover, "")
+        if restoredIcon = "" and m.top.itemData <> invalid then
+            restoredIcon = SafeToString(m.top.itemData.iconUrl, SafeToString(m.top.itemData.cover, ""))
+        end if
+        if restoredIcon <> "" and (Left(LCase(restoredIcon), 7) = "http://" or Left(LCase(restoredIcon), 8) = "https://") then
+            m.coverPoster.uri = restoredIcon
+        else
+            m.coverPoster.uri = "pkg:/images/jessflix_monogram.png"
+        end if
+    end if
     onPersistenceDataChanged()
     updateVisualFocus()
     m.detailFocusCatcher.setFocus(true)
@@ -823,11 +850,12 @@ end sub
 
 sub suspendDetails()
     ' Libera texturas de episodios fora de visao ao abrir o player e evita mutacoes concorrentes
+    if m.coverPoster <> invalid then m.coverPoster.uri = ""
     if m.epSlots <> invalid then
         for each slot in m.epSlots
             if slot <> invalid then
-                slot.iconUri = ""
                 slot.fallbackIconUri = ""
+                slot.iconUri = ""
             end if
         end for
     end if

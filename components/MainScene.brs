@@ -8,7 +8,7 @@
 sub init()
     m.bootTimer = PerfStart()
     print "[BOOT] MainScene initialized"
-    print "[HOME][BOOT_START] Iniciando boot do JessFlix Roku v2.1.1"
+    print "[HOME][BOOT_START] Iniciando boot do JessFlix Roku v2.1.2"
     m.figmaSidebar=m.top.findNode("globalSidebar")
     m.globalHeader=m.top.findNode("globalHeader")
     m.figmaSidebar.observeField("selectedIndex","onGlobalSidebarSelected")
@@ -206,6 +206,8 @@ sub init()
     m.searchScreen.observeField("globalSidebarRequest","onGlobalSidebarRequested")
     m.settingsScreen.observeField("globalSidebarRequest","onGlobalSidebarRequested")
     m.sectionScreen.observeField("liveFocusRequest", "onLiveFocusRequest")
+    m.sectionScreen.observeField("expandPreviewRequest", "onLiveExpandPreviewRequested")
+    m.sectionScreen.observeField("previewFocused", "onSectionPreviewFocusChanged")
     m.videoPlayerScreen.observeField("previewStatus", "onLivePreviewStatus")
     m.sectionScreen.observeField("favoriteAction", "onFavoriteToggled")
     m.sectionScreen.observeField("categorySelected", "onSectionCategorySelected")
@@ -285,7 +287,6 @@ sub bootstrapSavedState()
         m.startupWatchdog.control = "stop"
         m.startupWatchdog.control = "start"
     end if
-    if m.xtreamWatchdog <> invalid then m.xtreamWatchdog.control = "start"
     dispatchStorageAction({
         op: "bootstrap",
         scopeKey: m.scopeKey
@@ -297,6 +298,13 @@ sub onStartupWatchdogFired()
     if m.bootTimer <> invalid then elapsed = m.bootTimer.TotalMilliseconds()
     print "[BOOT][ERROR] Startup watchdog fired after " + elapsed.ToStr() + "ms - StorageTask response timed out"
     m.startupState = "RECOVERABLE_ERROR"
+    if m.isStorageTaskBusy = true then
+        m.isStorageTaskBusy = false
+        m.storageRequestCounter = SafeToInt(m.storageRequestCounter, 0) + 1
+        m.activeStorageToken = m.storageRequestCounter
+        if m.storageTask <> invalid then m.storageTask.control = "STOP"
+        processNextStorageQueueItem()
+    end if
     if not m.storageBootstrapped then
         m.storageBootstrapped = true
         m.activeSourceMode = "none"
@@ -560,6 +568,8 @@ sub onStorageTaskResponse()
         m.hiddenCategories = resp.hiddenCategories
         m.homeProjectionSnapshot = invalid
         m.homeSeeds = {}
+        m.searchIndexState = invalid
+        m.searchIndexFailures = {}
         ' Keep the last committed projection until its replacement is ready.
         markCatalogDirty()
     end if
@@ -972,7 +982,10 @@ sub navigateToView(viewName as string, pushCurrent = true as boolean)
         if isReturningToLive then
             m.videoPlayerScreen.callFunc("demoteToPreview")
             m.videoPlayerScreen.visible = true
+            m.videoPlayerScreen.previewFocused = (m.sectionScreen <> invalid and m.sectionScreen.previewFocused = true)
         else
+            m.videoPlayerScreen.keepPreviewOnLiveBack = false
+            m.videoPlayerScreen.previewFocused = false
             m.videoPlayerScreen.callFunc("stopPlayback")
             m.videoPlayerScreen.previewMode = false
         end if
@@ -1097,6 +1110,7 @@ end sub
 sub onDiagnosticActionSelected()
     act = m.diagnosticOverlay.actionSelected
     if act = "open_home_offline" or act = "close_diagnostic" then
+        m.navStack = []
         navigateToView("home", false)
     print "[HOME][INTERACTIVE] Home interativa pronta para navegacao"
     else if act = "open_settings" then
@@ -1346,6 +1360,112 @@ sub onLivePreviewStatus()
     if m.activeView = "section" then m.sectionScreen.previewStatus = m.videoPlayerScreen.previewStatus
 end sub
 
+sub onSectionPreviewFocusChanged()
+    if m.videoPlayerScreen <> invalid and m.sectionScreen <> invalid then
+        m.videoPlayerScreen.previewFocused = (m.sectionScreen.previewFocused = true)
+    end if
+end sub
+
+sub onLiveExpandPreviewRequested()
+    if m.activeView <> "section" or m.currentSectionKey <> "live" then return
+    if m.videoPlayerScreen = invalid then return
+    existing = m.videoPlayerScreen.playbackRequest
+    if existing = invalid then return
+    status = m.videoPlayerScreen.previewStatus
+    isBroken = (status <> invalid and (status.state = "error" or status.state = "stopped"))
+    if m.videoPlayerScreen.previewMode = true and not isBroken then
+        m.videoPlayerScreen.keepPreviewOnLiveBack = true
+        m.videoPlayerScreen.previewFocused = false
+        if m.sectionScreen <> invalid then m.sectionScreen.previewFocused = false
+        m.videoPlayerScreen.previewMode = false
+        print "[JESSFLIX_LOG][FULLSCREEN_PROMOTION] source=mini_player_shortcut"
+        navigateToView("player", true)
+    else
+        m.videoPlayerScreen.previewFocused = false
+        if m.sectionScreen <> invalid then m.sectionScreen.previewFocused = false
+        openMediaItem(existing, false)
+    end if
+end sub
+
+sub syncLiveZappingContext(targetItem as object)
+    if m.videoPlayerScreen = invalid or targetItem = invalid then return
+    sourcePool = m.liveStreams
+    if type(sourcePool) <> "roArray" or sourcePool.Count() = 0 then return
+    targetId = SafeToString(targetItem.id, "")
+    targetCat = SafeToString(targetItem.categoryId, "")
+    catPool = []
+    for each ch in sourcePool
+        if type(ch) = "roAssociativeArray" then
+            if targetCat = "" or targetCat = "all" or targetCat = "favorites" or SafeToString(ch.categoryId, "") = targetCat then
+                catPool.Push(ch)
+            end if
+        end if
+    end for
+    if catPool.Count() = 0 then catPool = sourcePool
+    matchIdx = -1
+    for i = 0 to catPool.Count() - 1
+        if SafeToString(catPool[i].id, "") = targetId then
+            matchIdx = i
+            exit for
+        end if
+    end for
+    if matchIdx < 0 then
+        catPool = sourcePool
+        for i = 0 to catPool.Count() - 1
+            if SafeToString(catPool[i].id, "") = targetId then
+                matchIdx = i
+                exit for
+            end if
+        end for
+    end if
+    if matchIdx < 0 then matchIdx = 0
+    startIdx = 0
+    endIdx = catPool.Count() - 1
+    if catPool.Count() > 120 then
+        startIdx = matchIdx - 60
+        if startIdx < 0 then startIdx = 0
+        endIdx = startIdx + 119
+        if endIdx >= catPool.Count() then
+            endIdx = catPool.Count() - 1
+            startIdx = endIdx - 119
+            if startIdx < 0 then startIdx = 0
+        end if
+    end if
+    zapList = []
+    zapIdx = 0
+    for i = startIdx to endIdx
+        ch = catPool[i]
+        chCands = []
+        if ch.candidates <> invalid and type(ch.candidates) = "roArray" and ch.candidates.Count() > 0 then
+            chCands = ch.candidates
+        else if m.activeSourceMode = "xtream" and m.currentAccount.isAuthenticated = true and m.currentAccount.serverUrl <> "" then
+            sId = SafeToInt(ch.streamId, SafeToInt(ch.id, 0))
+            if sId > 0 then chCands = BuildRokuLiveStreamCandidates(m.currentAccount.serverUrl, m.currentAccount.username, m.currentAccount.password, sId, SafeToString(ch.directSource, ""), m.currentAccount.allowedOutputFormats)
+        else if SafeToString(ch.streamUrl, "") <> "" then
+            chCands = BuildM3uPlaybackCandidates(SafeToString(ch.streamUrl, ""), SafeToString(ch.streamFormat, "hls"), true)
+        end if
+        zapEntry = {
+            id: SafeToString(ch.id, ""),
+            streamId: SafeToInt(ch.streamId, SafeToInt(ch.id, 0)),
+            title: SafeToString(ch.title, "Canal"),
+            subtitle: SafeToString(ch.subtitle, ""),
+            categoryId: SafeToString(ch.categoryId, ""),
+            itemType: "live",
+            contentType: "live",
+            iconUrl: SafeToString(ch.iconUrl, ""),
+            streamUrl: SafeToString(ch.streamUrl, ""),
+            streamFormat: SafeToString(ch.streamFormat, "hls"),
+            candidates: chCands,
+            initialPositionSecs: 0,
+            isDemo: false
+        }
+        if i = matchIdx then zapIdx = zapList.Count()
+        zapList.Push(zapEntry)
+    end for
+    m.videoPlayerScreen.channelList = zapList
+    m.videoPlayerScreen.channelIndex = zapIdx
+end sub
+
 sub onSearchResultSelected()
     item = m.searchScreen.selectedResult
     if item = invalid or m.activeView <> "search" then return
@@ -1357,7 +1477,7 @@ function findHydratedSeriesItem(item as object) as object
 end function
 
 sub openMediaItem(rawItem as object, asPreview = false as boolean)
-    if rawItem = invalid then return
+    if rawItem = invalid or rawItem.placeholder = true then return
     item = {}
     for each field in rawItem
         item[field] = rawItem[field]
@@ -1434,6 +1554,9 @@ sub openMediaItem(rawItem as object, asPreview = false as boolean)
         end if
         if samePreview then
             if not asPreview then
+                m.videoPlayerScreen.keepPreviewOnLiveBack = (m.activeView = "section" and m.currentSectionKey = "live")
+                m.videoPlayerScreen.previewFocused = false
+                if m.sectionScreen <> invalid then m.sectionScreen.previewFocused = false
                 m.videoPlayerScreen.previewMode = false
                 print "[JESSFLIX_LOG][FULLSCREEN_PROMOTION]"
                 navigateToView("player", true)
@@ -1468,6 +1591,8 @@ sub openMediaItem(rawItem as object, asPreview = false as boolean)
             initialPositionSecs: 0,
             isDemo: false
         }
+        m.videoPlayerScreen.keepPreviewOnLiveBack = (m.activeView = "section" and m.currentSectionKey = "live")
+        syncLiveZappingContext(item)
         beginPlayback(request, asPreview)
         return
     end if
@@ -1708,14 +1833,19 @@ sub onHomeRemoveContinueWatching()
     print "[HOME][CONTINUE_READY] Trilho Continuar assistindo preparado (" + m.continueWatchingList.Count().ToStr() + " itens)"
     m.detailScreen.continueWatchingItems = m.continueWatchingList
     queuePersonalProjection()
+    resetNowMs = cdbl(CreateObject("roDateTime").AsSeconds()) * 1000.0#
     dispatchStorageAction({
         op: "delete_progress",
         scopeKey: m.scopeKey,
         itemId: itemId,
         itemType: itemType,
         seriesId: seriesId,
-        item: item
+        item: item,
+        resetAtMs: resetNowMs
     })
+    if m.cloudSyncState <> invalid and m.cloudSyncState.isPaired = true then
+        triggerCloudSync("sync_push", true)
+    end if
     m.homeRevision = m.homeRevision + 1
     refreshHomeDynamicData()
 end sub
@@ -2662,6 +2792,14 @@ sub cacheCategoryData(cacheKey as string, items as object, isTruncated as boolea
         totalCount: totalCount
     }
 
+    alreadyIdx = -1
+    for i = 0 to m.xtreamCategoryCacheOrder.Count() - 1
+        if m.xtreamCategoryCacheOrder[i] = cacheKey then
+            alreadyIdx = i
+            exit for
+        end if
+    end for
+    if alreadyIdx >= 0 then m.xtreamCategoryCacheOrder.Delete(alreadyIdx)
     m.xtreamCategoryCacheOrder.Push(cacheKey)
     if m.xtreamCategoryCacheOrder.Count() > 25 then
         oldest = m.xtreamCategoryCacheOrder.Shift()
@@ -2818,6 +2956,9 @@ sub onM3uTaskResponse()
     end if
 
     ' Sucesso validado: comita atomicamente a nova lista M3U ativa (usando rawPlaylistUrl real, nunca a string mascarada!)
+    m.diskCatalogs = []
+    m.diskFailures = {}
+    m.diskPageStatsCache = {}
     markCatalogDirty()
     m.activeSourceMode = "m3u"
     m.isDemoMode = false
@@ -2890,6 +3031,13 @@ sub onM3uTaskResponse()
 
     totalEntries = SafeToInt(resp.channelCount, m.liveStreams.Count() + m.vodStreams.Count())
     m.lastHttpStatus = "HTTP " + httpCode.ToStr() + " OK (M3U: " + totalEntries.ToStr() + " entradas)"
+    if m.diagnosticOverlay <> invalid then
+        m.diagnosticOverlay.serverStatus = "CONECTADO"
+        m.diagnosticOverlay.authStatus = "OK"
+        m.diagnosticOverlay.httpStatus = m.lastHttpStatus
+        m.diagnosticOverlay.countsSummary = "Live: " + m.liveStreams.Count().ToStr() + " | Filmes: " + m.vodStreams.Count().ToStr() + " | Séries: " + m.seriesList.Count().ToStr()
+        m.diagnosticOverlay.lastEventText = SafeToString(resp.message, "Lista M3U carregada!")
+    end if
 
     m.loginScreen.hasActiveCatalog = true
     m.loginScreen.statusIsError = false
@@ -3023,8 +3171,21 @@ sub openCloudSyncCodeDialog()
     dlg.message = ["Digite o código de 20 caracteres (XXXX-XXXX-XXXX-XXXX-XXXX) gerado no Celular ou Fire TV:"]
     dlg.buttons = ["Conectar", "Cancelar"]
     dlg.observeField("buttonSelected", "onCloudSyncDialogButtonSelected")
+    dlg.observeField("wasClosed", "onCloudSyncDialogClosed")
     m.cloudSyncDialogRef = dlg
     m.top.dialog = dlg
+end sub
+
+sub onCloudSyncDialogClosed()
+    dlg = m.cloudSyncDialogRef
+    if dlg = invalid then return
+    if dlg.wasClosed = true then
+        m.top.dialog = invalid
+        m.cloudSyncDialogRef = invalid
+        if m.activeView = "settings" and m.settingsScreen <> invalid then
+            m.settingsScreen.callFunc("restoreFocus")
+        end if
+    end if
 end sub
 
 sub onCloudSyncDialogButtonSelected()
@@ -3103,7 +3264,7 @@ sub onCloudSyncResponse()
         if m.cloudSyncRetryTimer <> invalid then m.cloudSyncRetryTimer.control = "stop"
         if respOp <> "unpair" and resp.throttled <> true and SafeToString(resp.scopeKey, "") = m.scopeKey then
             if type(resp.continueWatching) = "roArray" and (resp.localChanged = true or respOp = "pair_join" or respOp = "sync_now") then
-                m.continueWatchingList = MergeContinueWatchingLists([], resp.continueWatching, {}, m.scopeKey)
+                m.continueWatchingList = MergeContinueWatchingLists([], resp.continueWatching, m.deletedProgressKeys, m.scopeKey)
                 ensureCatalogViews()
                 m.catalogViews.continueWatching = m.continueWatchingList
                 m.homeScreen.continueWatchingItems = m.continueWatchingList
@@ -3675,7 +3836,8 @@ sub onCatalogResponse()
             if type(data.corruptSegments) = "roAssociativeArray" then
                 scheduleCorruptSegmentsRebuild(data.corruptSegments)
             end if
-            if published.globalSearch<>true and m.diskFailures <> invalid then data.searchFailed = m.diskFailures["vod_streams:all"] = true or m.diskFailures["series_list:all"] = true
+            isGlobalSearch = (published <> invalid and published.globalSearch = true)
+            if not isGlobalSearch and m.diskFailures <> invalid then data.searchFailed = m.diskFailures["vod_streams:all"] = true or m.diskFailures["series_list:all"] = true
             if m.searchScreen.searchRequest <> invalid and operation.clientRequestId = m.searchScreen.searchRequest.requestId then
                 print "[JESSFLIX_LOG][SEARCH_RESULTS_PUBLISHED] count=" + data.items.Count().ToStr()
                 m.searchScreen.searchResponse = data
@@ -4100,6 +4262,11 @@ sub onCategoryVisibilityChanged()
         group = preferences[action.kind]
         group[action.categoryId] = (group[action.categoryId] <> true)
     end if
+    m.hiddenCategories = preferences
+    m.homeProjectionSnapshot = invalid
+    m.homeSeeds = {}
+    markCatalogDirty()
+    publishCategoryManager()
     print "[JESSFLIX_LOG][CATEGORY_VISIBILITY_CHANGED] action=" + action.action
     dispatchStorageAction({op: "save_category_visibility", scopeKey: m.scopeKey, preferences: preferences})
 end sub
@@ -4305,7 +4472,7 @@ sub updateFigmaChrome()
 end sub
 sub onGlobalSidebarRequested()
     if m.figmaSidebar=invalid then return
-    if not m.figmaSidebar.visible then return
+    m.figmaSidebar.visible=true
     node=navigationNode(m.activeView)
     if node<>invalid then node.sidebarFocused=true
     m.figmaSidebar.callFunc("restoreSidebarFocus")
@@ -4313,6 +4480,7 @@ end sub
 sub onGlobalSidebarDismissed()
     node=navigationNode(m.activeView)
     if node<>invalid then node.sidebarFocused=false
+    if m.figmaSidebar<>invalid then m.figmaSidebar.visible=(m.activeView="home")
     if m.activeView="home" then
         m.homeScreen.callFunc("restoreFocus")
     else if m.activeView="section" then

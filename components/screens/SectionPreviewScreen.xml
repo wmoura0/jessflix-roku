@@ -13,6 +13,8 @@
     <function name="showCategoryError" />
     <function name="suspendPreview" />
     <field id="liveFocusRequest" type="assocarray" alwaysNotify="true" />
+    <field id="expandPreviewRequest" type="assocarray" alwaysNotify="true" />
+    <field id="previewFocused" type="boolean" value="false" />
     <field id="focusedLiveId" type="string" value="" />
     <field id="epgData" type="assocarray" onChange="onEpgDataChanged" />
     <field id="previewStatus" type="assocarray" onChange="onPreviewStatusChanged" />

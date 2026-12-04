@@ -120,14 +120,14 @@ function LoadActiveSourceConfig() as object
     resolvedMode = "none"
     resolvedScope = "unconfigured_scope"
 
-    ' Auto-recuperação prioritária de credenciais Xtream se salvas na TV
-    if creds.hasCredentials = true then
+    ' Respeita modo M3U explícito quando o usuário trocou de fonte; auto-recupera Xtream caso contrário
+    if savedMode = "m3u" and savedM3uUrl <> "" then
+        resolvedMode = "m3u"
+        resolvedScope = BuildM3uScopeKey(savedM3uUrl)
+    else if creds.hasCredentials = true then
         ' Se credenciais estão salvas e intactas, prioriza Xtream (mesmo protocolo oficial do Fire TV)
         resolvedMode = "xtream"
         resolvedScope = creds.scopeKey
-    else if savedMode = "m3u" and savedM3uUrl <> "" then
-        resolvedMode = "m3u"
-        resolvedScope = BuildM3uScopeKey(savedM3uUrl)
     else if savedM3uUrl <> "" then
         resolvedMode = "m3u"
         resolvedScope = BuildM3uScopeKey(savedM3uUrl)
@@ -222,15 +222,46 @@ function SaveCategoryVisibility(scopeKey as string, preferences as object) as bo
     return section.Flush()
 end function
 
+function CompactFavoriteForRegistry(f as object) as object
+    if f = invalid or type(f) <> "roAssociativeArray" then return invalid
+    out = {
+        id: SafeToString(f.id, ""),
+        title: SafeToString(f.title, ""),
+        itemType: NormalizeMediaTypeKey(SafeToString(f.itemType, SafeToString(f.contentType, "live"))),
+        categoryId: SafeToString(f.categoryId, "")
+    }
+    out.contentType = out.itemType
+    if SafeToString(f.seriesId, "") <> "" then out.seriesId = SafeToString(f.seriesId, "")
+    if SafeToString(f.streamId, "") <> "" then out.streamId = SafeToString(f.streamId, "")
+    icon = SafeToString(f.iconUrl, "")
+    if icon <> "" and SanitizeUrl(icon) = icon then out.iconUrl = icon
+    if SafeToString(f.containerExtension, "") <> "" then out.containerExtension = SafeToString(f.containerExtension, "")
+    if SafeToString(f.streamFormat, "") <> "" then out.streamFormat = SafeToString(f.streamFormat, "")
+    if SafeToString(f.streamUrl, "") <> "" then out.streamUrl = SafeToString(f.streamUrl, "")
+    return out
+end function
+
 function SaveFavoritesList(scopeKey as string, favList as object) as boolean
     if favList = invalid or type(favList) <> "roArray" then return false
     sec = GetRegistrySection("jessflix_favs_v1")
     if sec = invalid then return false
     regKey = BuildFavoritesRegistryKey(scopeKey)
-    stored = favList
-    if Left(scopeKey, 3) = "xt_" then stored = EncodeFavoriteRefs(favList)
+    stored = []
+    if Left(scopeKey, 3) = "xt_" then
+        stored = EncodeFavoriteRefs(favList)
+    else
+        for each f in favList
+            compact = CompactFavoriteForRegistry(f)
+            if compact <> invalid then stored.Push(compact)
+        end for
+    end if
     jsonStr = FormatJson(stored)
     if jsonStr = invalid then return false
+    while Len(jsonStr) > 15000 and stored.Count() > 1
+        stored.Pop()
+        jsonStr = FormatJson(stored)
+        if jsonStr = invalid then return false
+    end while
     if not sec.Write(regKey, jsonStr) then return false
     return sec.Flush()
 end function
@@ -319,6 +350,38 @@ function DeletePlaybackProgressItem(scopeKey as string, itemId as string, itemTy
     return false
 end function
 
+function CompactProgressEntryForRegistry(entry as object, scopeKey as string) as dynamic
+    if entry = invalid or type(entry) <> "roAssociativeArray" then return invalid
+    out = {}
+    for each k in entry
+        if k <> "parentItem" and k <> "nextEpisode" and k <> "candidates" and k <> "episodesBySeason" and k <> "seasons" and k <> "episodeLocations" then
+            out[k] = entry[k]
+        end if
+    end for
+    if Left(scopeKey, 3) = "xt_" then out.Delete("streamUrl")
+    if out.streamUrl <> invalid then
+        sUrl = SafeToString(out.streamUrl, "")
+        if SanitizeUrl(sUrl) <> sUrl then out.Delete("streamUrl")
+    end if
+    if entry.nextEpisode <> invalid and type(entry.nextEpisode) = "roAssociativeArray" then
+        ne = entry.nextEpisode
+        compactNe = {
+            id: SafeToString(ne.id, ""),
+            seriesId: SafeToString(ne.seriesId, SafeToString(entry.seriesId, "")),
+            seasonNumber: SafeToInt(ne.seasonNumber, 1),
+            episodeNum: SafeToInt(ne.episodeNum, 1),
+            title: SafeToString(ne.title, ""),
+            badge: SafeToString(ne.badge, ""),
+            containerExtension: SafeToString(ne.containerExtension, ""),
+            durationSecs: SafeToInt(ne.durationSecs, 0)
+        }
+        neIcon = SafeToString(ne.iconUrl, "")
+        if neIcon <> "" and SanitizeUrl(neIcon) = neIcon then compactNe.iconUrl = neIcon
+        out.nextEpisode = compactNe
+    end if
+    return out
+end function
+
 function SavePlaybackProgressItem(scopeKey as string, mediaItem as object, positionSecs as integer, durationSecs as integer, extraOpts = invalid as dynamic) as boolean
     if mediaItem = invalid then return false
     allowZero = false
@@ -328,11 +391,20 @@ function SavePlaybackProgressItem(scopeKey as string, mediaItem as object, posit
     if durationSecs <= 0 and not allowZero then return false
     currentList = LoadContinueWatchingList(scopeKey)
     updatedList = UpsertItemInProgressList(currentList, mediaItem, positionSecs, durationSecs, extraOpts)
+    storedList = []
+    for each itemEntry in updatedList
+        cEntry = CompactProgressEntryForRegistry(itemEntry, scopeKey)
+        if cEntry <> invalid then storedList.Push(cEntry)
+    end for
 
     sec = GetRegistrySection("jessflix_progress_v1")
     if sec = invalid then return false
     regKey = BuildProgressMapKey(scopeKey)
-    jsonStr = FormatJson(updatedList)
+    jsonStr = FormatJson(storedList)
+    while jsonStr <> invalid and Len(jsonStr) > 15000 and storedList.Count() > 1
+        storedList.Pop()
+        jsonStr = FormatJson(storedList)
+    end while
     if jsonStr <> invalid then
         if not sec.Write(regKey, jsonStr) then return false
         return sec.Flush()
@@ -497,7 +569,7 @@ function HashParentalPin(pin as string, salt = "jf_roku_2026" as string) as stri
     if evp <> invalid then
         evp.Setup("sha256")
         evp.Update(ba)
-        return evp.Result()
+        return evp.Final()
     end if
     sum = 0
     for i = 0 to ba.Count() - 1
@@ -506,20 +578,30 @@ function HashParentalPin(pin as string, salt = "jf_roku_2026" as string) as stri
     return "chk_" + sum.ToStr()
 end function
 
+function ResolvePinArg(arg1 as string, arg2 as string) as string
+    if arg2 = "" then return arg1
+    if Left(arg2, 3) = "xt_" or Left(arg2, 4) = "m3u_" or arg2 = "unconfigured_scope" or arg2 = "demo_scope" then
+        return arg1
+    end if
+    if arg1 = "" or Left(arg1, 3) = "xt_" or Left(arg1, 4) = "m3u_" or arg1 = "unconfigured_scope" or arg1 = "demo_scope" then
+        return arg2
+    end if
+    return arg1
+end function
+
 function VerifyParentalPin(arg1 as string, arg2 = "" as string) as boolean
-    pin = arg1
-    if arg2 <> "" then pin = arg2
+    pin = ResolvePinArg(arg1, arg2)
     sec = GetRegistrySection("jessflix_parental_v2")
     if sec = invalid then return false
     storedHash = SafeToString(sec.Read("pin_hash"), "")
     if storedHash = "" then return true
     inputHash = HashParentalPin(pin)
+    if inputHash = "" then return false
     return (inputHash = storedHash)
 end function
 
 function SaveParentalPin(arg1 as string, arg2 = "" as string) as boolean
-    newPin = arg1
-    if arg2 <> "" then newPin = arg2
+    newPin = ResolvePinArg(arg1, arg2)
     sec = GetRegistrySection("jessflix_parental_v2")
     if sec = invalid then return false
     cleanPin = SafeToString(newPin, "").Trim()
@@ -799,11 +881,16 @@ function ApplyMergedProgressList(scopeKey as string, mergedList as object) as bo
     if type(mergedList) = "roArray" then
         for each entry in mergedList
             if IsValidContinueWatchingEntry(entry) then
-                cleanVisible.Push(entry)
+                cEntry = CompactProgressEntryForRegistry(entry, scopeKey)
+                if cEntry <> invalid then cleanVisible.Push(cEntry)
             end if
         end for
     end if
     jsonText = FormatJson(cleanVisible)
+    while jsonText <> invalid and Len(jsonText) > 15000 and cleanVisible.Count() > 1
+        cleanVisible.Pop()
+        jsonText = FormatJson(cleanVisible)
+    end while
     if jsonText = invalid then return false
     if not sec.Write(regKey, jsonText) then return false
     return sec.Flush()

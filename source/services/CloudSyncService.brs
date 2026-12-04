@@ -615,11 +615,43 @@ function CloudSyncMergeProgressLists(localList as dynamic, remoteList as dynamic
         bounded.Push(mItem)
     end for
 
+    boundedResets = {}
+    resetKeys = []
+    cutoffMs = 0.0#
+    dtCutoff = CreateObject("roDateTime")
+    if dtCutoff <> invalid then
+        cutoffSec = dtCutoff.AsSeconds() - (90 * 86400)
+        if cutoffSec > 0 then cutoffMs = cdbl(cutoffSec) * 1000.0#
+    end if
+    for each rk in effectiveResets
+        rObj = effectiveResets[rk]
+        if type(rObj) = "roAssociativeArray" then
+            rTs = SafeToLongMs(rObj.manualResetAt, SafeToLongMs(rObj.resetAtMs, 0.0#))
+            if rTs > 0.0# and (cutoffMs <= 0.0# or rTs >= cutoffMs) then
+                resetKeys.Push({key: rk, ts: rTs, obj: rObj})
+            end if
+        end if
+    end for
+    for i = 0 to resetKeys.Count() - 2
+        for j = i + 1 to resetKeys.Count() - 1
+            if resetKeys[j].ts > resetKeys[i].ts then
+                tmpR = resetKeys[i]
+                resetKeys[i] = resetKeys[j]
+                resetKeys[j] = tmpR
+            end if
+        end for
+    end for
+    maxResets = CloudSyncMaxItems()
+    for rIdx = 0 to resetKeys.Count() - 1
+        if rIdx >= maxResets then exit for
+        boundedResets[resetKeys[rIdx].key] = resetKeys[rIdx].obj
+    end for
+
     return {
         merged: bounded,
         localChanged: localChanged,
         remoteNeedsPush: remoteNeedsPush,
-        effectiveManualResets: effectiveResets
+        effectiveManualResets: boundedResets
     }
 end function
 

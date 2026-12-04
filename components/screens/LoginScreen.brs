@@ -435,7 +435,7 @@ function onKeyEvent(key as string, press as boolean) as boolean
                 if m.activeKeyboard <> invalid then
         m.activeKeyboard.setFocus(true)
         if m.activeKeyboard.textEditBox <> invalid then
-            m.activeKeyboard.textEditBox.cursorPosition = Len(currentText)
+            m.activeKeyboard.textEditBox.cursorPosition = Len(SafeToString(m.activeKeyboard.text, ""))
         end if
                 end if
                 return true

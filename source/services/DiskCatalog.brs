@@ -56,7 +56,7 @@ function DiskCatalogDownload(url as string, path as string, timeoutMs as integer
 end function
 
 function DiskParserState(prefix as string, kind as string, category as string) as object
-    return {prefix: prefix, kind: kind, categoryId: category, depth: 0, quoted: false, escaped: false, started: false, ended: false, expect: "value", failed: false, record: DiskNewBytes(), batch: [], batchBytes: 0, pages: 0, count: 0, mismatch: false, mismatchCount: 0, foreignCats: {}, skippedInvalid: 0, bytes: 0, recent: []}
+    return {prefix: prefix, kind: kind, categoryId: category, depth: 0, quoted: false, escaped: false, started: false, ended: false, bomDone: false, expect: "value", failed: false, record: DiskNewBytes(), batch: [], batchBytes: 0, pages: 0, count: 0, mismatch: false, mismatchCount: 0, foreignCats: {}, skippedInvalid: 0, bytes: 0, recent: []}
 end function
 
 function DiskMatchesRequestedCategory(raw as object, requestedCategory as string) as boolean
@@ -168,7 +168,10 @@ sub DiskFeed(state as object, bytes as object)
     for each byte in bytes
         if state.failed then return
         if state.depth = 0 then
-            if byte <> 9 and byte <> 10 and byte <> 13 and byte <> 32 then
+            if not state.started and state.bomDone <> true and (byte = 239 or byte = 187 or byte = 191) then
+                if byte = 191 then state.bomDone = true
+            else if byte <> 9 and byte <> 10 and byte <> 13 and byte <> 32 then
+                state.bomDone = true
                 if not state.started then
                     if byte <> 91 then
                         state.failed = true
@@ -238,7 +241,7 @@ function DiskCoerceJsonCatalogArray(parsed as dynamic) as dynamic
         for each k in parsed
             v = parsed[k]
             if type(v) = "roAssociativeArray" then
-                if v.DoesExist("stream_id") or v.DoesExist("series_id") or v.DoesExist("id") or v.DoesExist("name") or v.DoesExist("title") then
+                if v.DoesExist("stream_id") or v.DoesExist("series_id") or v.DoesExist("category_id") or v.DoesExist("category_name") or v.DoesExist("id") or v.DoesExist("name") or v.DoesExist("title") then
                     extracted.Push(v)
                 end if
             end if
@@ -355,6 +358,14 @@ function DiskBuildFile(path as string, prefix as string, kind as string, categor
         DiskDelete(manifest)
         return invalid
     end if
+    fsClean = CreateObject("roFileSystem")
+    if fsClean <> invalid then
+        extraIdx = state.pages
+        while fsClean.Exists(prefix + "_" + extraIdx.ToStr() + ".json")
+            fsClean.Delete(prefix + "_" + extraIdx.ToStr() + ".json")
+            extraIdx = extraIdx + 1
+        end while
+    end if
     print "[JESSFLIX_LOG][CATALOG_COMPACT_COUNT] count=" + state.count.ToStr() + " residentCount=0"
     return manifest
 end function
@@ -375,7 +386,7 @@ function DiskCachePut(cache as object, manifest as object) as object
     nextCache = []
     for each entry in cache
         if entry.kind = manifest.kind and (entry.categoryId = manifest.categoryId or (manifest.filterIgnored = true and entry.categoryId <> "all")) then
-            DiskDelete(entry)
+            if SafeToString(entry.prefix, "") <> SafeToString(manifest.prefix, "") then DiskDelete(entry)
         else
             nextCache.Push(entry)
         end if
@@ -493,7 +504,11 @@ function DiskQuery(store as object, request as object) as object
                     if personal and category = "Filmes" and currentKind <> "movies" then matches = false
                     if personal and category = "Séries" and currentKind <> "series" then matches = false
                     if searching then
-                        matches = SearchMatchesNormalized(SearchNormalize(row[1]), query, SearchQueryTokens(query))
+                        if SafeToString(request.query, "").Trim() <> "" and query = "" then
+                            matches = false
+                        else
+                            matches = SearchMatchesNormalized(SearchNormalize(row[1]), query, SearchQueryTokens(query))
+                        end if
                         filter = SafeToString(request.filterType, "all")
                         if filter <> "all" and filter <> media then matches = false
                     end if
@@ -1536,7 +1551,10 @@ sub SearchIndexFeedBytes(state as object, bytes as object)
     for each byte in bytes
         if state.failed then return
         if state.depth = 0 then
-            if byte <> 9 and byte <> 10 and byte <> 13 and byte <> 32 then
+            if not state.started and state.bomDone <> true and (byte = 239 or byte = 187 or byte = 191) then
+                if byte = 191 then state.bomDone = true
+            else if byte <> 9 and byte <> 10 and byte <> 13 and byte <> 32 then
+                state.bomDone = true
                 if not state.started then
                     if byte <> 91 then
                         state.failed = true
@@ -1577,22 +1595,22 @@ sub SearchIndexFeedBytes(state as object, bytes as object)
                 rawObj = ParseJson(state.record.ToAsciiString())
                 state.parseJsonMs = state.parseJsonMs + clockRecParse.TotalMilliseconds()
                 state.record = DiskNewBytes()
-                if type(rawObj) <> "roAssociativeArray" then
-                    state.failed = true
-                    return
+                if type(rawObj) = "roAssociativeArray" then
+                    stableId = ResolveStableMediaId(rawObj, mediaType)
+                    if stableId <> "" then
+                        titleText = SafeToString(rawObj.name, SafeToString(rawObj.title, ""))
+                        rowCatId = SafeToString(rawObj.category_id, state.categoryId)
+                        if state.categoryId <> "" and state.categoryId <> "all" and state.categoryId <> "favorites" then
+                            if DiskMatchesRequestedCategory(rawObj, state.categoryId) or rowCatId = "" or rowCatId = "0" then rowCatId = state.categoryId
+                        end if
+                        rawPoster = SafeToString(rawObj.stream_icon, SafeToString(rawObj.cover, ""))
+                        extText = SafeToString(rawObj.container_extension, "")
+                        addedTs = SafeToInt(rawObj.added, 0)
+                        rawObj = invalid
+                        SearchIndexPushRecord(state, stableId, titleText, rowCatId, rawPoster, extText, addedTs)
+                    end if
                 end if
-                stableId = ResolveStableMediaId(rawObj, mediaType)
-                if stableId = "" then
-                    state.failed = true
-                    return
-                end if
-                titleText = SafeToString(rawObj.name, SafeToString(rawObj.title, ""))
-                rowCatId = SafeToString(rawObj.category_id, state.categoryId)
-                rawPoster = SafeToString(rawObj.stream_icon, SafeToString(rawObj.cover, ""))
-                extText = SafeToString(rawObj.container_extension, "")
-                addedTs = SafeToInt(rawObj.added, 0)
                 rawObj = invalid
-                SearchIndexPushRecord(state, stableId, titleText, rowCatId, rawPoster, extText, addedTs)
                 state.expect = "separator"
             end if
         end if

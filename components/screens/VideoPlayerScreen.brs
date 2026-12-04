@@ -8,6 +8,13 @@ sub init()
     m.rokuVideo = m.top.findNode("rokuVideo")
     m.previewOverlay=m.top.findNode("previewOverlay")
     m.previewChannelLabel=m.top.findNode("previewChannelLabel")
+    m.previewActionLabel = m.top.findNode("previewActionLabel")
+    m.previewFocusBorders = [
+        m.top.findNode("previewFocusTop"),
+        m.top.findNode("previewFocusBottom"),
+        m.top.findNode("previewFocusLeft"),
+        m.top.findNode("previewFocusRight")
+    ]
     m.osdOverlay = m.top.findNode("osdOverlay")
     m.osdTitleLabel = m.top.findNode("osdTitleLabel")
     m.osdSubtitleLabel = m.top.findNode("osdSubtitleLabel")
@@ -40,6 +47,9 @@ sub init()
     m.liveReconnectAttempts = 0
 
     m.currentRequest = invalid
+    m.channelList = []
+    m.channelIndex = 0
+    m.lastChannelIndex = 0
     m.lastSavedPosition = -1
     m.lastSavedDuration = -1
     agent = CreateObject("roHttpAgent")
@@ -172,6 +182,10 @@ sub onPlaybackRequestChanged()
 
     m.osdTitleLabel.text = title
     if m.previewChannelLabel<>invalid then m.previewChannelLabel.text=title
+    if isLive and m.top.previewMode then
+        m.top.previewStatus = {id: SafeToString(req.id, ""), state: "buffering", title: title}
+        updatePreviewOverlayText("buffering")
+    end if
     m.osdSubtitleLabel.text = "Conectando ao stream..."
     if m.osdEpisodesHint <> invalid then
         m.osdEpisodesHint.visible = (not m.top.previewMode and itemType = "series")
@@ -214,7 +228,10 @@ end function
 
 sub showMissingUrlError()
     if m.top.previewMode then
-        m.top.previewStatus = {id: SafeToString(m.currentRequest.id, ""), state: "error"}
+        reqTitle = ""
+        if m.currentRequest <> invalid then reqTitle = SafeToString(m.currentRequest.title, "")
+        m.top.previewStatus = {id: SafeToString(m.currentRequest.id, ""), state: "error", title: reqTitle}
+        updatePreviewOverlayText("error")
         return
     end if
     m.rokuVideo.control = "stop"
@@ -336,7 +353,8 @@ sub onVideoStateChanged()
     print "[JESSFLIX_LOG][VIDEO_STATE] playbackGeneration=" + SafeToInt(m.currentRequest.sessionId, 0).ToStr() + " navigationGeneration=" + SafeToInt(m.currentRequest.navigationGeneration, 0).ToStr() + " state=" + state
     if m.top.previewMode then
         req = m.currentRequest
-        if req <> invalid then m.top.previewStatus = {id: SafeToString(req.id, ""), state: state}
+        if req <> invalid then m.top.previewStatus = {id: SafeToString(req.id, ""), state: state, title: SafeToString(req.title, "")}
+        updatePreviewOverlayText(state)
         m.osdOverlay.visible = false
         m.errorOverlay.visible = false
         if state = "playing" then
@@ -425,7 +443,7 @@ sub onVideoStateChanged()
         saveCurrentPlaybackProgress(true)
 
         req = m.currentRequest
-        if req <> invalid and req.nextEpisode <> invalid then
+        if req <> invalid and req.nextEpisode <> invalid and m.nextEpisodeDismissed <> true and m.autoPlayNextEpisode <> false then
             triggerNextEpisode()
         else
             closePlayerSafely()
@@ -453,8 +471,8 @@ sub handlePlaybackError()
         print "[LIVE][ERROR_CATEGORY] " + errCat
         print "[LIVE][SESSION_AGE] " + sessionAge.ToStr() + "s"
 
-        ' Tentativa de reconexão automática assíncrona com backoff real (até 3 tentativas: 1s, 2s, 4s)
-        if m.liveReconnectAttempts < 3 and m.candidates.Count() > 0 then
+        ' Tentativa de reconexão automática assíncrona com backoff real (até 3 tentativas: 1s, 2s, 4s em tela cheia)
+        if not m.top.previewMode and m.liveReconnectAttempts < 3 and m.candidates.Count() > 0 then
             m.liveReconnectAttempts = m.liveReconnectAttempts + 1
             backoffDelays = [1, 2, 4]
             delaySecs = 1
@@ -487,27 +505,33 @@ sub handlePlaybackError()
     end if
     print "[PLAYER][ERROR] code=" + errCode.ToStr() + " candidateIndex=" + m.candidateIndex.ToStr() + " total=" + m.candidates.Count().ToStr()
     print "[JESSFLIX_LOG][PLAYBACK_ERROR] PLAYBACK_ERROR_CODE=" + errCode.ToStr() + " PLAYBACK_ERROR_MESSAGE=" + errMsg
-    if m.top.previewMode then
-        m.rokuVideo.control = "stop"
-        m.errorOverlay.visible = false
-        m.top.previewStatus = {id: SafeToString(m.currentRequest.id, ""), state: "error"}
-        return
-    end if
     if m.candidateIndex >= 0 and m.candidateIndex < m.candidates.Count() then
         failedCand = m.candidates[m.candidateIndex]
         if failedCand <> invalid and SafeToString(failedCand.url, "") <> "" then
             if m.failedUrls = invalid then m.failedUrls = {}
             m.failedUrls[failedCand.url] = true
         end if
-        m.top.diagnosticRequest = {sessionId: m.currentRequest.sessionId, url: m.candidates[m.candidateIndex].url}
+        if not m.top.previewMode then
+            m.top.diagnosticRequest = {sessionId: m.currentRequest.sessionId, url: m.candidates[m.candidateIndex].url}
+        end if
     end if
 
     nextCandIdx = findNextValidCandidateIndex(m.candidateIndex + 1)
     if nextCandIdx >= 0 then
         m.candidateIndex = nextCandIdx
-        m.osdOverlay.visible = true
-        m.osdSubtitleLabel.text = "Tentando formato alternativo (" + (m.candidateIndex + 1).ToStr() + "/" + m.candidates.Count().ToStr() + ")..."
+        if not m.top.previewMode then
+            m.osdOverlay.visible = true
+            m.osdSubtitleLabel.text = "Tentando formato alternativo (" + (m.candidateIndex + 1).ToStr() + "/" + m.candidates.Count().ToStr() + ")..."
+        end if
         startCandidateStream(m.candidateIndex)
+        return
+    end if
+
+    if m.top.previewMode then
+        m.rokuVideo.control = "stop"
+        m.errorOverlay.visible = false
+        m.top.previewStatus = {id: SafeToString(m.currentRequest.id, ""), state: "error", title: SafeToString(m.currentRequest.title, "")}
+        updatePreviewOverlayText("error")
         return
     end if
 
@@ -560,9 +584,10 @@ sub onVideoPositionChanged()
     posSecs = int(m.rokuVideo.position)
     if posSecs > 0 then
         m.currentPositionSecs = posSecs
-        if posSecs > m.lastKnownPos or m.seekApplied then m.lastKnownPos = posSecs
+        if m.seekApplied and posSecs > m.lastKnownPos then m.lastKnownPos = posSecs
         if m.pendingSeekPos >= 10 and posSecs >= (m.pendingSeekPos - 5) then
             m.seekApplied = true
+            if posSecs > m.lastKnownPos then m.lastKnownPos = posSecs
         end if
         updateTimeLabel()
         checkNextEpisodeTrigger(posSecs)
@@ -684,8 +709,13 @@ sub stopAndCleanVideo()
     m.openWatchdogTimer.control = "stop"
     m.progressSaveTimer.control = "stop"
     m.osdHideTimer.control = "stop"
+    if m.zappingHideTimer <> invalid then m.zappingHideTimer.control = "stop"
     saveCurrentPlaybackProgress(true)
-    if m.top.previewMode then print "[JESSFLIX_LOG][PREVIEW_STOPPED]"
+    if m.top.previewMode then
+        print "[JESSFLIX_LOG][PREVIEW_STOPPED]"
+        if m.currentRequest <> invalid then m.top.previewStatus = {id: SafeToString(m.currentRequest.id, ""), state: "stopped", title: SafeToString(m.currentRequest.title, "")}
+        updatePreviewOverlayText("stopped")
+    end if
     m.rokuVideo.control = "stop"
     m.rokuVideo.content = invalid
 end sub
@@ -701,6 +731,14 @@ sub demoteToPreview()
         m.rokuVideo.enableUI = false
     end if
     if m.previewOverlay <> invalid then m.previewOverlay.visible = true
+    if m.currentRequest <> invalid then
+        curTitle = SafeToString(m.currentRequest.title, "")
+        if m.previewChannelLabel <> invalid then m.previewChannelLabel.text = curTitle
+        st = "stopped"
+        if m.playbackActive and m.rokuVideo <> invalid and m.rokuVideo.content <> invalid then st = SafeToString(m.rokuVideo.state, "playing")
+        m.top.previewStatus = {id: SafeToString(m.currentRequest.id, ""), state: st, title: curTitle}
+        updatePreviewOverlayText(st)
+    end if
     print "[JESSFLIX_LOG][PREVIEW_DEMOTED] Video resized smoothly to preview window"
 end sub
 
@@ -711,7 +749,7 @@ sub closePlayerSafely()
     if m.currentRequest <> invalid then reqType = SafeToString(m.currentRequest.itemType, SafeToString(m.currentRequest.contentType, ""))
     if reqType <> "live" then
         stopAndCleanVideo()
-    else if not m.top.previewMode or m.errorOverlay.visible = true then
+    else if (not m.top.previewMode and m.top.keepPreviewOnLiveBack <> true) or m.errorOverlay.visible = true then
         stopAndCleanVideo()
     end if
     if m.currentRequest <> invalid then m.top.closedSessionId = SafeToInt(m.currentRequest.sessionId, 0)
@@ -793,7 +831,7 @@ function onKeyEvent(key as string, press as boolean) as boolean
         return true
     end if
 
-    if not m.top.previewMode and isSeriesItem and (key = "down" or key = "options") then
+    if not m.top.previewMode and isSeriesItem and key = "down" then
         openEpisodeDrawer()
         return true
     end if
@@ -827,6 +865,52 @@ sub onPreviewModeChanged()
         m.rokuVideo.height = 1080
         m.rokuVideo.enableUI = true
     end if
+    onPreviewFocusChanged()
+end sub
+
+sub onPreviewFocusChanged()
+    showBorder = (m.top.previewMode = true and m.top.previewFocused = true)
+    if m.previewFocusBorders <> invalid then
+        for each b in m.previewFocusBorders
+            if b <> invalid then b.visible = showBorder
+        end for
+    end if
+    curSt = "playing"
+    if not m.playbackActive or m.rokuVideo = invalid or m.rokuVideo.content = invalid then curSt = "stopped"
+    if m.rokuVideo <> invalid and m.rokuVideo.state = "error" then curSt = "error"
+    updatePreviewOverlayText(curSt)
+end sub
+
+sub updatePreviewOverlayText(stateStr as string)
+    if m.previewActionLabel = invalid then return
+    if stateStr = "error" then
+        m.previewActionLabel.text = "Prévia indisponível • OK no canal para tentar novamente"
+        m.previewActionLabel.color = "0xFFB300FF"
+    else if stateStr = "stopped" then
+        m.previewActionLabel.text = "Prévia encerrada • Selecione um canal na lista"
+        m.previewActionLabel.color = "0xCFCFD9FF"
+    else if m.top.previewFocused = true then
+        m.previewActionLabel.text = "▶ OK: Abrir este canal em tela cheia   •   ◀ Voltar para lista"
+        m.previewActionLabel.color = "0xFFFFFFFF"
+    else
+        m.previewActionLabel.text = "▶ Play ou ▶ → OK: Abrir prévia em tela cheia"
+        m.previewActionLabel.color = "0xFFFFFFFF"
+    end if
+end sub
+
+sub onChannelListChanged()
+    if type(m.top.channelList) = "roArray" then
+        m.channelList = m.top.channelList
+    else
+        m.channelList = []
+    end if
+end sub
+
+sub onChannelIndexChanged()
+    idx = SafeToInt(m.top.channelIndex, 0)
+    if idx < 0 then idx = 0
+    if m.channelList <> invalid and m.channelList.Count() > 0 and idx >= m.channelList.Count() then idx = m.channelList.Count() - 1
+    m.channelIndex = idx
 end sub
 
 sub stopPlayback()
@@ -1021,8 +1105,8 @@ sub closeEpisodeDrawer(restoreFocusFlag = true as boolean)
     if m.drawerEpSlots <> invalid then
         for each epSlot in m.drawerEpSlots
             if epSlot <> invalid then
-                epSlot.iconUri = ""
                 epSlot.fallbackIconUri = ""
+                epSlot.iconUri = ""
             end if
         end for
     end if
@@ -1138,8 +1222,8 @@ sub renderEpisodeDrawer()
                 epSlot.isFocused = (m.drawerFocusZone = "episodes" and eIdx = m.drawerEpIdx)
             else
                 epSlot.visible = false
-                epSlot.iconUri = ""
                 epSlot.fallbackIconUri = ""
+                epSlot.iconUri = ""
                 epSlot.progressRatio = -1.0
                 epSlot.isCompleted = false
                 epSlot.isSelected = false
@@ -1244,7 +1328,6 @@ sub dismissNextEpisodePrompt()
     if m.nextEpisodeOverlay <> invalid then m.nextEpisodeOverlay.visible = false
     m.nextEpisodeOverlayVisible = false
     m.nextEpisodeDismissed = true
-    m.nextEpisodeDismissed = true
     print "[NEXT_EPISODE][DISMISSED]"
 end sub
 
@@ -1253,14 +1336,32 @@ sub zapToChannel(targetIndex as integer)
     cnt = m.channelList.Count()
     if targetIndex < 0 then targetIndex = cnt - 1
     if targetIndex >= cnt then targetIndex = 0
-    m.lastChannelIndex = m.channelIndex
+    m.lastChannelIndex = SafeToInt(m.channelIndex, 0)
     m.channelIndex = targetIndex
-    newCh = m.channelList[targetIndex]
-    if newCh = invalid then return
+    rawCh = m.channelList[targetIndex]
+    if rawCh = invalid then return
+
+    prevSessionId = 0
+    prevNavGen = 0
+    prevScope = m.top.scopeKey
+    if m.currentRequest <> invalid then
+        prevSessionId = SafeToInt(m.currentRequest.sessionId, 0)
+        prevNavGen = SafeToInt(m.currentRequest.navigationGeneration, 0)
+        if SafeToString(m.currentRequest.scopeKey, "") <> "" then prevScope = SafeToString(m.currentRequest.scopeKey, prevScope)
+    end if
+    newCh = {}
+    for each k in rawCh
+        newCh[k] = rawCh[k]
+    end for
+    newCh.itemType = "live"
+    newCh.contentType = "live"
+    newCh.sessionId = prevSessionId
+    newCh.navigationGeneration = prevNavGen
+    newCh.scopeKey = prevScope
 
     chName = SafeToString(newCh.title, "Canal " + (targetIndex + 1).ToStr())
     chNum = (targetIndex + 1).ToStr()
-    epgText = SafeToString(newCh.epgTitle, "Programação não informada")
+    epgText = SafeToString(newCh.epgTitle, "Programação ao vivo")
 
     print "[ZAPPING][CHANNEL_CHANGED] index=" + targetIndex.ToStr() + " id=" + SafeToString(newCh.id, "") + " name=" + chName
     m.zappingNumberLabel.text = chNum
@@ -1268,13 +1369,23 @@ sub zapToChannel(targetIndex as integer)
     m.zappingEpgLabel.text = epgText
     m.zappingStatusLabel.text = "Sintonizando..."
     m.zappingOverlay.visible = true
+    m.zappingHideTimer.control = "stop"
     m.zappingHideTimer.control = "start"
 
+    m.openWatchdogTimer.control = "stop"
+    m.progressSaveTimer.control = "stop"
+    if m.reconnectTimer <> invalid then m.reconnectTimer.control = "stop"
+    m.reconnectPending = false
+    m.liveReconnectAttempts = 0
+    m.hasStartedPlaying = false
+    m.failedUrls = {}
     m.currentRequest = newCh
+    m.osdTitleLabel.text = chName
+    if m.previewChannelLabel <> invalid then m.previewChannelLabel.text = chName
     m.candidates = normalizeCandidatesList(newCh.candidates, newCh.streamUrl, newCh.streamFormat, true)
-    m.candidateIndex = 0
-    if m.candidates.Count() > 0 then
-        startCandidateStream(0)
+    m.candidateIndex = findNextValidCandidateIndex(0)
+    if m.candidateIndex >= 0 then
+        startCandidateStream(m.candidateIndex)
     else
         m.zappingStatusLabel.text = "Canal indisponível"
     end if

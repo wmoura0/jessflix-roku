@@ -104,10 +104,17 @@ function EpgHourMinute(date as object) as string
 end function
 
 
-function GetChannelEpgCached(channelId as string) as dynamic
+function EpgBuildCachePath(channelId as string) as string
     cleanId = SafeToString(channelId, "").Trim()
-    if cleanId = "" then return invalid
-    cachePath = "tmp:/epg_" + cleanId + ".json"
+    if cleanId = "" then return ""
+    re = CreateObject("roRegex", "[^a-zA-Z0-9_\-]", "")
+    safeKey = re.ReplaceAll(cleanId, "_")
+    return "tmp:/jf_epg_" + safeKey + ".json"
+end function
+
+function GetChannelEpgCached(channelId as string) as dynamic
+    cachePath = EpgBuildCachePath(channelId)
+    if cachePath = "" then return invalid
     ba = CreateObject("roByteArray")
     if ba = invalid or not ba.ReadFile(cachePath) then return invalid
     raw = ba.ToAsciiString()
@@ -120,13 +127,13 @@ function GetChannelEpgCached(channelId as string) as dynamic
 end function
 
 sub SaveChannelEpgCache(channelId as string, listings as object)
-    cleanId = SafeToString(channelId, "").Trim()
-    if cleanId = "" or listings = invalid then return
+    cachePath = EpgBuildCachePath(channelId)
+    if cachePath = "" or listings = invalid then return
     dt = CreateObject("roDateTime")
     cacheObj = { cachedAt: dt.AsSeconds(), listings: listings }
     ba = CreateObject("roByteArray")
     if ba <> invalid then
         ba.FromAsciiString(FormatJson(cacheObj))
-        ba.WriteFile("tmp:/epg_" + cleanId + ".json")
+        ba.WriteFile(cachePath)
     end if
 end sub

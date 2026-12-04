@@ -412,8 +412,8 @@ test("[P3-04] ParseDurationStringToSecs converte HH:MM:SS e MM:SS com precisao",
 test("[P3-05] DetailScreen e VideoPlayerScreen liberam URIs de thumbnails ao suspender/fechar", () => {
   const detailBrs = fs.readFileSync(path.join(projectRoot, "components/screens/DetailScreen.brs"), "utf8");
   const playerBrs = fs.readFileSync(path.join(projectRoot, "components/screens/VideoPlayerScreen.brs"), "utf8");
-  assert.match(detailBrs, /sub suspendDetails\(\)[\s\S]*?slot\.iconUri = ""[\s\S]*?slot\.fallbackIconUri = ""/);
-  assert.match(playerBrs, /sub closeEpisodeDrawer\([\s\S]*?epSlot\.iconUri = ""[\s\S]*?epSlot\.fallbackIconUri = ""/);
+  assert.match(detailBrs, /sub suspendDetails\(\)[\s\S]*?slot\.fallbackIconUri = ""[\s\S]*?slot\.iconUri = ""/);
+  assert.match(playerBrs, /sub closeEpisodeDrawer\([\s\S]*?epSlot\.fallbackIconUri = ""[\s\S]*?epSlot\.iconUri = ""/);
 });
 
 // P2: Drawer in-player & Player Fixes
@@ -654,4 +654,70 @@ test("[V211-04] FormatLongMsString formata timestamp de 13 digitos sem overflow 
   assert.equal(formatLongMsString(1234.0), "1234");
 });
 
-console.log(`\nTotal comportamental v2.1.1: ${passed} testes aprovados com 0 falhas.`);
+// ============================================================================
+// Regressões v2.1.2: Mini Player Tela Cheia Direto, Zapping, UrlSanitizer, Cache, PIN, Registry
+// ============================================================================
+const readRepoFile = (rel) => fs.readFileSync(path.join(projectRoot, rel), "utf8");
+
+test("[V212-01] Live TV permite abrir mini player direto em tela cheia mesmo vendo EPG de outro canal", () => {
+  const sectionBrs = readRepoFile("components/screens/SectionPreviewScreen.brs");
+  const figmaBrs = readRepoFile("source/utils/FigmaUI.brs");
+  const mainBrs = readRepoFile("components/MainScene.brs");
+  const playerBrs = readRepoFile("components/screens/VideoPlayerScreen.brs");
+  assert.match(sectionBrs, /m\.livePreviewItemId/);
+  assert.match(sectionBrs, /expandPreviewRequest\s*=\s*\{\s*id:\s*m\.livePreviewItemId/);
+  assert.match(figmaBrs, /key\s*=\s*"OK"\s+or\s+key\s*=\s*"play"/);
+  assert.match(mainBrs, /sub\s+onLiveExpandPreviewRequested\(\)/);
+  assert.match(mainBrs, /keepPreviewOnLiveBack/);
+  assert.match(playerBrs, /m\.top\.keepPreviewOnLiveBack\s*<>\s*true/);
+});
+
+test("[V212-02] VideoPlayerScreen inicializa channelList/channelIndex, libera * para audio/legendas e respeita cancelar proximo ep", () => {
+  const playerBrs = readRepoFile("components/screens/VideoPlayerScreen.brs");
+  const mainBrs = readRepoFile("components/MainScene.brs");
+  assert.match(playerBrs, /m\.channelList\s*=\s*\[\]/);
+  assert.match(playerBrs, /m\.channelIndex\s*=\s*0/);
+  assert.match(mainBrs, /sub\s+syncLiveZappingContext\(/);
+  assert.match(playerBrs, /isSeriesItem\s+and\s+key\s*=\s*"down"\s+then/);
+  assert.match(playerBrs, /m\.nextEpisodeDismissed\s*<>\s*true/);
+  assert.match(playerBrs, /if\s+m\.seekApplied\s+and\s+posSecs\s*>\s*m\.lastKnownPos/);
+});
+
+test("[V212-03] UrlSanitizer preserva URLs de poster (.jpg/.png/.webp) enquanto mascara streams Xtream", () => {
+  const posterRegex = /^(https?:\/\/[^/\s]+\/)(?!live\/|movie\/|series\/|player_api|get\.php)([^/\s]+)\/([^/\s]+)\/([0-9]+(?:\.(?:ts|m3u8|mp4|mkv|avi|flv|mov|wmv))?)(?=[?#\s]|$)/i;
+  const tmdbPoster = "https://image.tmdb.org/images/posters/12345.jpg";
+  const xtreamTs = "http://srv.example.com:8080/alice/secret/98765.ts";
+  const xtreamBare = "http://srv.example.com:8080/alice/secret/98765";
+  assert.equal(posterRegex.test(tmdbPoster), false);
+  assert.equal(xtreamTs.replace(posterRegex, "$1***/***/$4"), "http://srv.example.com:8080/***/***/98765.ts");
+  assert.equal(xtreamBare.replace(posterRegex, "$1***/***/$4"), "http://srv.example.com:8080/***/***/98765");
+});
+
+test("[V212-04] DiskCachePut preserva o mesmo prefix e DiskFeed tolera UTF-8 BOM", () => {
+  const diskBrs = readRepoFile("source/services/DiskCatalog.brs");
+  const xtreamBrs = readRepoFile("components/tasks/XtreamApiTask.brs");
+  assert.match(diskBrs, /if\s+SafeToString\(entry\.prefix,\s*""\)\s*<>\s*SafeToString\(manifest\.prefix,\s*""\)\s+then\s+DiskDelete\(entry\)/);
+  assert.match(diskBrs, /byte\s*=\s*239\s+or\s+byte\s*=\s*187\s+or\s+byte\s*=\s*191/);
+  assert.match(xtreamBrs, /DiskCoerceJsonCatalogArray\(json\)/);
+});
+
+test("[V212-05] RegistryService corrige roEVPDigest Final(), prioriza modo M3U explicito e compacta progress sem credenciais", () => {
+  const regBrs = readRepoFile("source/services/RegistryService.brs");
+  const storageBrs = readRepoFile("components/tasks/StorageTask.brs");
+  assert.match(regBrs, /evp\.Final\(\)/);
+  assert.doesNotMatch(regBrs, /evp\.Result\(\)/);
+  assert.match(regBrs, /if\s+savedMode\s*=\s*"m3u"\s+and\s+savedM3uUrl\s*<>\s*""/);
+  assert.match(regBrs, /function\s+CompactProgressEntryForRegistry\(/);
+  assert.match(storageBrs, /RecordManualResetProgress|SaveManualResetsMap/);
+});
+
+test("[V212-06] Corrige crashes de LoginScreen currentText, onCatalogResponse published e M3uLoaderTask body invalid", () => {
+  const loginBrs = readRepoFile("components/screens/LoginScreen.brs");
+  const mainBrs = readRepoFile("components/MainScene.brs");
+  const m3uTask = readRepoFile("components/tasks/M3uLoaderTask.brs");
+  assert.match(loginBrs, /SafeToString\(m\.activeKeyboard\.text,\s*""\)/);
+  assert.match(mainBrs, /isGlobalSearch\s*=\s*\(published\s*<>\s*invalid\s+and\s+published\.globalSearch\s*=\s*true\)/);
+  assert.match(m3uTask, /if\s+body\s*=\s*invalid[\s\S]{1,350}?InspectHttpResponsePayload\(/);
+});
+
+console.log(`\nTotal comportamental v2.1.2: ${passed} testes aprovados com 0 falhas.`);

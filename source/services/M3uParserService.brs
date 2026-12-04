@@ -600,6 +600,15 @@ function ParseM3uContent(rawContent as string, maxEntries = 20000 as integer) as
         for each sNumber in sNums
             sk = sNumber.ToStr()
             epArr = agg.seasonMap[sk]
+            for eI = 0 to epArr.Count() - 2
+                for eJ = eI + 1 to epArr.Count() - 1
+                    if SafeToInt(epArr[eJ].episodeNum, 0) < SafeToInt(epArr[eI].episodeNum, 0) then
+                        tmpEp = epArr[eI]
+                        epArr[eI] = epArr[eJ]
+                        epArr[eJ] = tmpEp
+                    end if
+                end for
+            end for
             seasonsArr.Push({
                 seasonNumber: sNumber,
                 name: "Temporada " + sNumber.ToStr(),

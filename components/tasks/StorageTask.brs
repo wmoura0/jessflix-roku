@@ -250,13 +250,39 @@ sub executeStorageOperation()
         end if
         if delType = "" then delType = "movie"
         deleted = DeletePlaybackProgressItem(scopeKey, delId, delType, delSeriesId)
+        if req.item <> invalid and type(req.item) = "roAssociativeArray" then
+            resetAtMs = SafeToLongMs(req.resetAtMs, 0.0#)
+            if resetAtMs <= 0.0# then resetAtMs = cdbl(CreateObject("roDateTime").AsSeconds()) * 1000.0#
+            canonKey = BuildCanonicalProgressKey(req.item)
+            if canonKey <> "" then
+                resetsMap = LoadManualResetsMap(scopeKey)
+                resetsMap[canonKey] = {
+                    canonKey: canonKey,
+                    id: SafeToString(req.item.id, delId),
+                    seriesId: SafeToString(req.item.seriesId, delSeriesId),
+                    episodeId: SafeToString(req.item.episodeId, SafeToString(req.item.id, delId)),
+                    itemType: NormalizeMediaTypeKey(delType),
+                    title: SafeToString(req.item.title, ""),
+                    subtitle: SafeToString(req.item.subtitle, ""),
+                    categoryId: SafeToString(req.item.categoryId, ""),
+                    seasonNumber: SafeToInt(req.item.seasonNumber, 1),
+                    episodeNum: SafeToInt(req.item.episodeNum, 1),
+                    durationSecs: SafeToInt(req.item.durationSecs, 0),
+                    manualResetAt: resetAtMs
+                }
+                SaveManualResetsMap(scopeKey, resetsMap)
+                cfgSync = LoadCloudSyncConfig()
+                if cfgSync.enabled = true then EnqueueCloudSyncPending(scopeKey, canonKey, "reset", resetAtMs)
+            end if
+        end if
         cw = LoadContinueWatchingList(scopeKey)
         m.top.response = {
             requestToken: SafeToInt(req.requestToken, 0),
             op: "delete_progress",
             isSuccess: deleted,
             scopeKey: scopeKey,
-            continueWatching: cw
+            continueWatching: cw,
+            cloudSyncState: CloudSyncBuildSafeStatusSummary(LoadCloudSyncConfig(), LoadCloudSyncPendingQueue(scopeKey).Count())
         }
         return
     else if op = "save_category_visibility" then
@@ -380,4 +406,10 @@ sub executeStorageOperation()
         }
         return
     end if
+    m.top.response = {
+        requestToken: SafeToInt(req.requestToken, 0),
+        op: op,
+        isSuccess: false,
+        scopeKey: scopeKey
+    }
 end sub

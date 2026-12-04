@@ -11,7 +11,7 @@ function SanitizeUrl(rawUrl as string) as string
     clean = rawUrl.Trim()
 
     ' 1. Mascara parâmetros de query sensíveis (password, pass, username, token, etc.)
-    sensitiveKeys = ["username", "user", "usr", "password", "pass", "pwd", "token", "key", "secret", "auth", "api_key"]
+    sensitiveKeys = ["username", "user", "usr", "u", "password", "pass", "pwd", "passwd", "p", "token", "access_token", "key", "secret", "auth", "api_key"]
     for each k in sensitiveKeys
         regexQuery = CreateObject("roRegex", "([?&]" + k + "=)([^&\s]+)", "i")
         clean = regexQuery.ReplaceAll(clean, "\1***")
@@ -25,8 +25,8 @@ function SanitizeUrl(rawUrl as string) as string
     regexXtreamTyped = CreateObject("roRegex", "(/(?:live|movie|series)/)([^/\s]+)/([^/\s]+)/([0-9]+(?:\.[a-zA-Z0-9]+)?)", "i")
     clean = regexXtreamTyped.ReplaceAll(clean, "\1***/***/\4")
 
-    ' 4. Mascara rotas diretas legadas Xtream: http://host:port/user/pass/123.ts
-    regexXtreamDirect = CreateObject("roRegex", "(https?://[^/\s]+/)(?!live/|movie/|series/|player_api|get\.php)([^/\s]+)/([^/\s]+)/([0-9]+(?:\.[a-zA-Z0-9]+)?)", "i")
+    ' 4. Mascara rotas diretas legadas Xtream: http://host:port/user/pass/123.ts (sem destruir posters .jpg/.png/.webp)
+    regexXtreamDirect = CreateObject("roRegex", "(https?://[^/\s]+/)(?!live/|movie/|series/|player_api|get\.php)([^/\s]+)/([^/\s]+)/([0-9]+(?:\.(?:ts|m3u8|mp4|mkv|avi|flv|mov|wmv))?)(?=[?#\s]|$)", "i")
     clean = regexXtreamDirect.ReplaceAll(clean, "\1***/***/\4")
 
     return clean

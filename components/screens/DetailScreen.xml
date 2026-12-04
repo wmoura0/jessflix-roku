@@ -71,7 +71,9 @@
                 translation="[28, 28]"
                 width="210"
                 height="302"
-                uri="pkg:/images/jessflix_logo.png"
+                loadWidth="210"
+                loadHeight="302"
+                uri=""
                 loadDisplayMode="scaleToFit" />
 
             <Label

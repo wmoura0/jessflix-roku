@@ -22,5 +22,6 @@
     <script type="text/brightscript" uri="pkg:/source/services/CatalogPolicy.brs" />
     <script type="text/brightscript" uri="pkg:/source/services/M3uParserService.brs" />
     <script type="text/brightscript" uri="pkg:/source/services/RegistryService.brs" />
+    <script type="text/brightscript" uri="pkg:/source/services/PlaybackDiagnostics.brs" />
     <script type="text/brightscript" uri="pkg:/components/tasks/M3uLoaderTask.brs" />
 </component>

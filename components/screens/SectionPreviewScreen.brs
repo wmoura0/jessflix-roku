@@ -13,6 +13,9 @@ sub init()
     m.applyingPage = false
     m.liveFocusedItem = invalid
     m.liveEpgEntries = []
+    m.livePreviewItemId = ""
+    m.livePreviewItemTitle = ""
+    m.livePreviewState = "stopped"
     m.epgDebounce = m.top.findNode("epgDebounce")
     m.epgRefresh = m.top.findNode("epgRefresh")
     m.livePreviewGroup = m.top.findNode("livePreviewGroup")
@@ -551,6 +554,11 @@ sub renderGrid()
             m.detailTitleLabel.text = "Nenhum item encontrado nesta categoria"
             m.detailBodyLabel.text = "Selecione outra categoria à esquerda ou configure/atualize sua lista em Configurações."
         end if
+        if m.detailTitleLabel <> invalid then m.detailTitleLabel.visible = true
+        if m.detailBodyLabel <> invalid then m.detailBodyLabel.visible = true
+    else
+        if m.detailTitleLabel <> invalid then m.detailTitleLabel.visible = false
+        if m.detailBodyLabel <> invalid then m.detailBodyLabel.visible = false
     end if
     if m.top.figmaEnabled=true then print "[JESSFLIX_LOG][UI_GRID_PUBLISHED] section="+m.currentSectionKey+" count="+m.visibleItems.Count().ToStr()
     PerfEnd("PERF_PAGE_RENDER", timer)
@@ -869,7 +877,7 @@ function onKeyEvent(key as string, press as boolean) as boolean
             idx = (m.gridRow * m.gridColsCount) + m.gridCol
             if idx < visCount then
                 selected = m.visibleItems[idx]
-                rawT = SafeToString(selected.itemType, "")
+                rawT = SafeToString(selected.itemType, SafeToString(selected.contentType, "live"))
                 if rawT <> "action_add_m3u" and rawT <> "action_retry" and rawT <> "action_select_m3u" then
                     m.top.favoriteAction = selected
                     ' Feedback visual imediato no card focado
@@ -881,7 +889,17 @@ function onKeyEvent(key as string, press as boolean) as boolean
                 end if
             end if
             return true
-        else if key = "OK" or key = "play" then
+        else if key = "play" then
+            if m.currentSectionKey = "live" and m.livePreviewItemId <> "" and m.livePreviewState <> "stopped" then
+                m.top.expandPreviewRequest = { id: m.livePreviewItemId, item: m.liveFocusedItem }
+                return true
+            end if
+            idx = (m.gridRow * m.gridColsCount) + m.gridCol
+            if idx < visCount then
+                m.top.selectedItem = m.visibleItems[idx]
+            end if
+            return true
+        else if key = "OK" then
             idx = (m.gridRow * m.gridColsCount) + m.gridCol
             if idx < visCount then
                 m.top.selectedItem = m.visibleItems[idx]
@@ -905,6 +923,9 @@ sub restoreFocus()
 end sub
 
 sub suspendPreview()
+    m.top.previewFocused = false
+    epgTitleNode = m.top.findNode("epgTitle")
+    if epgTitleNode <> invalid then epgTitleNode.color = "0xFAFAFFFF"
     if type(m.posterSlots) = "roArray" then
     for each slot in m.posterSlots
         slot.iconUri = ""
@@ -991,11 +1012,20 @@ sub onPreviewStatusChanged()
     if m.top.visible = false then return
     data = m.top.previewStatus
     if data = invalid then return
+    m.livePreviewItemId = SafeToString(data.id, "")
+    m.livePreviewState = SafeToString(data.state, "stopped")
+    if data.title <> invalid and SafeToString(data.title, "") <> "" then
+        m.livePreviewItemTitle = SafeToString(data.title, "")
+    end if
     if SafeToString(data.id, "") <> m.top.focusedLiveId then
-        m.top.findNode("previewStateLabel").text = "Prévia em outro canal • OK para trocar"
+        if m.livePreviewState <> "stopped" and m.livePreviewItemTitle <> "" then
+            m.top.findNode("previewStateLabel").text = "Prévia: " + m.livePreviewItemTitle + " • [Play] ou [▶→OK] Tela cheia"
+        else
+            m.top.findNode("previewStateLabel").text = "Prévia em outro canal • OK para trocar"
+        end if
         return
     end if
-    labels = {playing: "AO VIVO • OK para tela cheia", buffering: "Carregando prévia...", error: "Prévia indisponível • OK para tentar novamente", stopped: "Prévia encerrada"}
+    labels = {playing: "AO VIVO • OK ou ▶ para tela cheia", buffering: "Carregando prévia...", error: "Prévia indisponível • OK para tentar novamente", stopped: "Prévia encerrada"}
     label = "Preparando prévia..."
     if labels.DoesExist(data.state) then label = labels[data.state]
     m.top.findNode("previewStateLabel").text = label
@@ -1028,6 +1058,9 @@ sub applyPagedSectionData(data as object)
         m.categoryExplicit = false
         m.allowGlobal = false
         m.liveFocusedItem = invalid
+        m.livePreviewItemId = ""
+        m.livePreviewItemTitle = ""
+        m.livePreviewState = "stopped"
         m.top.focusedLiveId = ""
         suspendPreview()
         m.catIndex = 0
@@ -1161,6 +1194,8 @@ sub showCategoryLoading()
     m.itemsHeaderLabel.text = "Carregando categoria..."
     m.detailTitleLabel.text = "Carregando categoria..."
     m.detailBodyLabel.text = "Aguarde a página da categoria selecionada."
+    m.detailTitleLabel.visible = true
+    m.detailBodyLabel.visible = true
 end sub
 
 sub showCategoryError()
@@ -1171,6 +1206,8 @@ sub showCategoryError()
     m.itemsHeaderLabel.text = "Não foi possível carregar esta categoria. Pressione OK para tentar novamente."
     m.detailTitleLabel.text = "Não foi possível carregar esta categoria."
     m.detailBodyLabel.text = "Selecione a categoria à esquerda e pressione OK para tentar novamente."
+    m.detailTitleLabel.visible = true
+    m.detailBodyLabel.visible = true
     updateVisualFocus()
 end sub
 

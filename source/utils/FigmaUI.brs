@@ -91,8 +91,9 @@ sub UiSectionLayout()
     m.sectionSubtitleLabel.height = 38
     m.sectionSubtitleLabel.color = "0xCFCFD9FF"
     m.itemsPageLabel.color = "0xCFCFD9FF"
-    m.top.findNode("detailTitleLabel").visible = false
-    m.top.findNode("detailBodyLabel").visible = false
+    showDetailNotice = (m.visibleItems = invalid or m.visibleItems.Count() = 0)
+    m.top.findNode("detailTitleLabel").visible = showDetailNotice
+    m.top.findNode("detailBodyLabel").visible = showDetailNotice
     m.top.findNode("btnSearch").visible = false
 
     for i = 0 to m.catSlots.Count() - 1
@@ -158,16 +159,26 @@ function UiSectionKey(key as string) as boolean
     if m.focusZone = "sidebar" and (key = "left" or (key = "up" and m.catIndex = 0)) then return true
     if m.currentSectionKey = "live" and m.focusZone = "grid" and key = "right" then
         m.focusZone = "epg"
+        m.top.previewFocused = true
         updateVisualFocus()
         m.top.findNode("epgTitle").color = "0xEB040BFF"
         return true
     end if
     if m.focusZone = "epg" then
-        if key = "back" then return false
+        if key = "back" then
+            m.top.previewFocused = false
+            m.top.findNode("epgTitle").color = "0xFAFAFFFF"
+            return false
+        end if
         if key = "left" then
             m.focusZone = "grid"
+            m.top.previewFocused = false
             updateVisualFocus()
             m.top.findNode("epgTitle").color = "0xFAFAFFFF"
+        else if key = "OK" or key = "play" then
+            if SafeToString(m.livePreviewItemId, "") <> "" and SafeToString(m.livePreviewState, "") <> "stopped" then
+                m.top.expandPreviewRequest = { id: m.livePreviewItemId, item: m.liveFocusedItem }
+            end if
         end if
         return true
     end if
@@ -791,6 +802,8 @@ sub UiSettingsDetails()
         card.translation = [408, 232 + i * 136]
         card.cardWidth = 448
         card.cardHeight = 122
+        card.isPrimary = false
+        card.figmaStyle = "card"
         card.titleText = titles[index]
         card.subtitleText = "Pressione OK"
         card.isFocused = (i = 0)

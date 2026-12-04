@@ -1,4 +1,4 @@
-# =============================================================================
+﻿# =============================================================================
 # deploy_roku.ps1 — Script de Deploy Direto para a Roku TV via Rede Local (HTTP Digest)
 # Uso: .\scripts\deploy_roku.ps1 -RokuIp "192.168.1.XXX" -DevPassword "SUA_SENHA_DEV"
 # =============================================================================
@@ -7,7 +7,9 @@ param(
     [string]$RokuIp,
 
     [Parameter(Mandatory=$true)]
-    [string]$DevPassword
+    [string]$DevPassword,
+
+    [string]$OutputZipName = "jessflix_roku_v2.1.2.zip"
 )
 
 $ErrorActionPreference = "Stop"
@@ -15,9 +17,9 @@ $projectRoot = Split-Path -Parent $PSScriptRoot
 $packageScript = Join-Path $PSScriptRoot "package_roku.ps1"
 
 # 1. Empacota e valida antes de enviar
-& $packageScript -ProjectRoot $projectRoot -OutputZipName "jessflix_roku_v1.7.2.zip"
+& $packageScript -ProjectRoot $projectRoot -OutputZipName $OutputZipName
 
-$zipPath = Join-Path $projectRoot "out\jessflix_roku_v1.7.2.zip"
+$zipPath = Join-Path $projectRoot ("out\" + $OutputZipName)
 
 Write-Host "[DEPLOY] Enviando comando Home keypress via ECP para preparar a Roku TV ($RokuIp)..." -ForegroundColor Yellow
 try {
@@ -27,7 +29,7 @@ try {
     Write-Warning "Não foi possível acionar a porta ECP 8060. Verifique se o IP está correto."
 }
 
-Write-Host "[DEPLOY] Enviando pacote jessflix_roku_v1.7.2.zip para http://${RokuIp}/plugin_install ..." -ForegroundColor Cyan
+Write-Host "[DEPLOY] Enviando pacote $OutputZipName para http://${RokuIp}/plugin_install ..." -ForegroundColor Cyan
 & curl.exe --user "rokudev:${DevPassword}" --digest -s -S `
     -F "mysubmit=Install" `
     -F "archive=@${zipPath}" `

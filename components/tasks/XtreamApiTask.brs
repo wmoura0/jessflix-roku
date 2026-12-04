@@ -80,8 +80,9 @@ sub executeXtreamRequest()
     else if reqType = "series_info" then
         url = url + "&action=get_series_info&series_id=" + targetId.ToStr()
     else if reqType = "short_epg" then
-                if not forceRefresh then
-            cachedEpg = GetChannelEpgCached(targetId.ToStr())
+        epgCacheKey = scopeKey + "_" + targetId.ToStr()
+        if not forceRefresh then
+            cachedEpg = GetChannelEpgCached(epgCacheKey)
             if cachedEpg <> invalid and type(cachedEpg) = "roArray" then
                 print "[EPG][CACHE_HIT] streamId=" + targetId.ToStr() + " listings=" + cachedEpg.Count().ToStr()
                 m.top.response = {
@@ -117,8 +118,11 @@ sub executeXtreamRequest()
         return
     end if
 
-    bodyStr = httpResult.body
+    bodyStr = SafeToString(httpResult.body, "")
     httpResult.body = ""
+    if Len(bodyStr) >= 3 and Left(bodyStr, 3) = (Chr(&hEF) + Chr(&hBB) + Chr(&hBF)) then
+        bodyStr = Mid(bodyStr, 4)
+    end if
     diag = InspectHttpResponsePayload(bodyStr, httpResult.httpCode, httpResult.contentType, "", 4, "Recebimento Xtream")
 
     if diag.isHtml then
@@ -150,8 +154,12 @@ sub executeXtreamRequest()
         return
     end if
 
-    ' Um objeto JSON de erro com HTTP 200 não é uma lista de catálogo válida.
+    ' Um objeto JSON de erro com HTTP 200 não é uma lista de catálogo válida; objetos PHP chaveados são convertidos.
     isCatalogRequest = (reqType = "live_categories" or reqType = "vod_categories" or reqType = "series_categories" or reqType = "live_streams" or reqType = "vod_streams" or reqType = "series_list")
+    if isCatalogRequest and type(json) = "roAssociativeArray" then
+        coerced = DiskCoerceJsonCatalogArray(json)
+        if type(coerced) = "roArray" then json = coerced
+    end if
     if isCatalogRequest and type(json) <> "roArray" then
         m.top.response = {
             requestToken: token, requestType: reqType, categoryId: catId,
@@ -246,8 +254,9 @@ sub executeXtreamRequest()
     end if
 
     if reqType = "short_epg" then
+        epgCacheKey = scopeKey + "_" + targetId.ToStr()
         parsedEpg = ParseShortEpg(json)
-        SaveChannelEpgCache(targetId.ToStr(), parsedEpg)
+        SaveChannelEpgCache(epgCacheKey, parsedEpg)
         print "[EPG][CACHE_SAVED] streamId=" + targetId.ToStr() + " listings=" + parsedEpg.Count().ToStr()
         m.top.response = {
             requestToken: token, requestType: reqType, targetId: targetId,
@@ -310,11 +319,23 @@ end sub
 
 ' Executa requisição HTTP GET com suporte a redirecionamentos, headers padrão do Fire TV e timeout controlado
 function PerformHttpGetWithRedirects(initialUrl as string, timeoutMs as integer) as object
+    clockTotal = PerfStart()
     currentUrl = initialUrl
     maxHops = 5
     ua = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) PlayerTV/1.0"
 
     for hop = 0 to maxHops
+        remainingMs = timeoutMs
+        if clockTotal <> invalid then remainingMs = timeoutMs - clockTotal.TotalMilliseconds()
+        if remainingMs <= 0 then
+            return {
+                isOk: false,
+                httpCode: 0,
+                contentType: "",
+                errorStatus: "timeout",
+                errorMessage: "Tempo limite esgotado ao conectar em " + SanitizeUrl(currentUrl) + "."
+            }
+        end if
         sanitized = SanitizeUrl(currentUrl)
         ut = CreateObject("roUrlTransfer")
         if ut = invalid then
@@ -348,7 +369,7 @@ function PerformHttpGetWithRedirects(initialUrl as string, timeoutMs as integer)
             }
         end if
 
-        msg = wait(timeoutMs, port)
+        msg = wait(remainingMs, port)
         if msg = invalid then
             ut.AsyncCancel()
             return {
@@ -379,16 +400,11 @@ function PerformHttpGetWithRedirects(initialUrl as string, timeoutMs as integer)
                     errorMessage: ""
                 }
             else if code = 301 or code = 302 or code = 303 or code = 307 or code = 308 then
-                loc = ""
-                if headers <> invalid then
-                    if headers.DoesExist("location") then
-                        loc = headers["location"]
-                    else if headers.DoesExist("Location") then
-                        loc = headers["Location"]
-                    end if
-                end if
-                if loc <> "" and hop < maxHops then
-                    currentUrl = loc
+                loc = HeaderValue(headers, "location")
+                resolvedLoc = ""
+                if loc <> "" then resolvedLoc = ResolveStreamRedirect(currentUrl, loc)
+                if resolvedLoc <> "" and hop < maxHops then
+                    currentUrl = resolvedLoc
                 else
                     return {
                         isOk: false,
@@ -452,10 +468,10 @@ sub executeDiskCatalog(url as string, scope as string, reqType as string, catego
             DiskDelete(obsolete)
         end for
     end if
-    if type(m.pendingDiskPrefix) = "roString" or type(m.pendingDiskPrefix) = "String" then
-        if m.pendingDiskPrefix <> "" then
+    if type(m.pendingRawPrefix) = "roString" or type(m.pendingRawPrefix) = "String" then
+        if m.pendingRawPrefix <> "" then
             fs = CreateObject("roFileSystem")
-            leftovers = fs.Find("tmp:/", Mid(m.pendingDiskPrefix, 6) + "_")
+            leftovers = fs.Find("tmp:/", Mid(m.pendingRawPrefix, 6) + "_dl_")
             if leftovers <> invalid then
                 for each file in leftovers
                     fs.Delete("tmp:/" + file)
@@ -464,6 +480,7 @@ sub executeDiskCatalog(url as string, scope as string, reqType as string, catego
             print "[JESSFLIX_LOG][TASK_PAYLOAD_RELEASED] interrupted_files=true"
         end if
     end if
+    m.pendingRawPrefix = ""
     m.pendingDiskPrefix = ""
     ' Every RUN receives descriptors explicitly. Never purge another RUN's files.
     if type(m.top.diskDescriptors)="roArray" then
@@ -613,12 +630,13 @@ sub executeDiskCatalog(url as string, scope as string, reqType as string, catego
     end if
 
     m.pendingDiskPrefix = prefix
+    rawPrefix = prefix
+    if m.top.searchIndex = true then rawPrefix = "tmp:/jf_sidx_dl_" + BuildM3uScopeKey("https://cache.invalid/" + scope + kind + category)
+    m.pendingRawPrefix = rawPrefix
     CategoryTrace("CATEGORY_REQUEST_START", kind, category, -1, token)
     CategoryTrace("CATEGORY_REQUEST_STARTED", kind, category, -1, token)
     CategoryTrace("CATEGORY_DOWNLOAD", kind, category, -1, token)
     print "[JESSFLIX_LOG][CATEGORY_LOAD_START] kind=" + kind
-    rawPrefix = prefix
-    if m.top.searchIndex = true then rawPrefix = "tmp:/jf_sidx_dl_" + BuildM3uScopeKey("https://cache.invalid/" + scope + kind + category)
     rawPath = rawPrefix + "_dl_" + token.ToStr() + ".json"
     clockNetwork = PerfStart()
     print "[CATEGORY][NETWORK_BEGIN] kind=" + kind + " category=" + category
@@ -728,6 +746,7 @@ sub executeDiskCatalog(url as string, scope as string, reqType as string, catego
     end if
     CreateObject("roFileSystem").Delete(rawPath)
     m.pendingDiskPrefix = ""
+    m.pendingRawPrefix = ""
     print "[JESSFLIX_LOG][TASK_PAYLOAD_RELEASED] disk_descriptor_only=true"
     response.cancelled=m.top.cancelRequested=true
     m.top.response = response

@@ -70,8 +70,10 @@ function onKeyEvent(key as string, press as boolean) as boolean
         if key = "left" and m.tabIndex > 0 then m.tabIndex = m.tabIndex - 1
         if key = "right" and m.tabIndex < 3 then m.tabIndex = m.tabIndex + 1
         if key = "OK" then
+            scopeKey = "unconfigured_scope"
+            if m.top.categoryData <> invalid then scopeKey = SafeToString(m.top.categoryData.scopeKey, scopeKey)
             if m.tabIndex = 3 then
-                m.top.visibilityAction = {action: "restore", scopeKey: m.top.categoryData.scopeKey}
+                m.top.visibilityAction = {action: "restore", scopeKey: scopeKey}
             else
                 m.kindIndex = m.tabIndex
                 m.rowIndex = 0
@@ -91,7 +93,9 @@ function onKeyEvent(key as string, press as boolean) as boolean
         else if key = "OK" and m.rowIndex < m.categories.Count() then
             category = m.categories[m.rowIndex]
             id = SafeToString(category.categoryId, SafeToString(category.id, ""))
-            m.top.visibilityAction = {action: "toggle", scopeKey: m.top.categoryData.scopeKey, kind: m.kinds[m.kindIndex], categoryId: id}
+            scopeKey = "unconfigured_scope"
+            if m.top.categoryData <> invalid then scopeKey = SafeToString(m.top.categoryData.scopeKey, scopeKey)
+            m.top.visibilityAction = {action: "toggle", scopeKey: scopeKey, kind: m.kinds[m.kindIndex], categoryId: id}
         end if
         m.offset = Int(m.rowIndex / 8) * 8
     end if

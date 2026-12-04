@@ -37,6 +37,8 @@ sub executeM3uFetch()
     end if
 
     if not dlResult.isOk then
+        fsErr = CreateObject("roFileSystem")
+        if fsErr <> invalid and fsErr.Exists(tempFilePath) then fsErr.Delete(tempFilePath)
         m.top.response = {
             requestToken: token,
             isSuccess: false,
@@ -61,12 +63,32 @@ sub executeM3uFetch()
     if fs.Exists(tempFilePath) then
         fileStat = fs.Stat(tempFilePath)
         if fileStat <> invalid and fileStat.size <> invalid then
-            fileSize = fileStat.size
+            fileSize = SafeToInt(fileStat.size, 0)
         end if
+    end if
+    if fileSize > 16777216 then
+        fs.Delete(tempFilePath)
+        m.top.response = {
+            requestToken: token,
+            isSuccess: false,
+            httpCode: 200,
+            message: "Lista M3U muito grande para a memória do dispositivo (" + Int(fileSize / 1048576).ToStr() + " MB). Use uma fonte Xtream ou lista filtrada."
+        }
+        return
     end if
 
     body = ReadAsciiFile(tempFilePath)
     fs.Delete(tempFilePath)
+
+    if body = invalid or Len(body.Trim()) = 0 then
+        m.top.response = {
+            requestToken: token,
+            isSuccess: false,
+            httpCode: 200,
+            message: "O servidor em " + sanitized + " respondeu HTTP 200, mas enviou uma lista vazia (0 bytes)."
+        }
+        return
+    end if
 
     diag = InspectHttpResponsePayload(body, dlResult.httpCode, dlResult.contentType, fileSize.ToStr(), 4, "Recebimento M3U")
 
@@ -76,16 +98,6 @@ sub executeM3uFetch()
             isSuccess: false,
             httpCode: 200,
             message: "A URL informada respondeu HTTP 200 com página HTML (bloqueio ou erro de painel) em vez de lista M3U."
-        }
-        return
-    end if
-
-    if body = invalid or Len(body.Trim()) = 0 then
-        m.top.response = {
-            requestToken: token,
-            isSuccess: false,
-            httpCode: 200,
-            message: "O servidor em " + sanitized + " respondeu HTTP 200, mas enviou uma lista vazia (0 bytes)."
         }
         return
     end if
@@ -148,49 +160,27 @@ end sub
 
 ' Extrai URL de redirecionamento do cabeçalho Location (case-insensitive) e resolve caminhos relativos
 function ResolveRedirectLocation(currentUrl as string, headers as dynamic) as string
-    if headers = invalid or type(headers) <> "roAssociativeArray" then return ""
-    locValue = ""
-    for each hKey in headers
-        if LCase(hKey) = "location" then
-            locValue = SafeToString(headers[hKey], "")
-            exit for
-        end if
-    end for
+    locValue = HeaderValue(headers, "location")
     if locValue = "" then return ""
-
-    lowerLoc = LCase(locValue)
-    if Left(lowerLoc, 7) = "http://" or Left(lowerLoc, 8) = "https://" then
-        return locValue
-    end if
-
-    ' Resolve caminho relativo (/novo/caminho.m3u8) contra esquema+host da URL atual
-    lowerCur = LCase(currentUrl)
-    schemePrefix = "http://"
-    restUrl = currentUrl
-    if Left(lowerCur, 8) = "https://" then
-        schemePrefix = "https://"
-        restUrl = Mid(currentUrl, 9)
-    else if Left(lowerCur, 7) = "http://" then
-        schemePrefix = "http://"
-        restUrl = Mid(currentUrl, 8)
-    end if
-
-    slashIdx = Instr(1, restUrl, "/")
-    hostPart = restUrl
-    if slashIdx > 0 then hostPart = Left(restUrl, slashIdx - 1)
-
-    if Left(locValue, 1) = "/" then
-        return schemePrefix + hostPart + locValue
-    end if
-    return schemePrefix + hostPart + "/" + locValue
+    return ResolveStreamRedirect(currentUrl, locValue)
 end function
 
 ' Baixa a lista M3U diretamente para arquivo temporário seguindo até 5 redirecionamentos HTTP
 function DownloadM3uToFileWithRedirects(initialUrl as string, destFilePath as string, timeoutMs as integer, userAgent as string) as object
+    clockTotal = PerfStart()
     currentUrl = initialUrl
     maxHops = 5
 
     for hop = 0 to maxHops
+        remainingMs = timeoutMs
+        if clockTotal <> invalid then remainingMs = timeoutMs - clockTotal.TotalMilliseconds()
+        if remainingMs <= 0 then
+            return {
+                isOk: false,
+                httpCode: 0,
+                errorMessage: "Tempo limite esgotado (" + Int(timeoutMs / 1000).ToStr() + "s) ao baixar a lista M3U em " + SanitizeUrl(currentUrl) + "."
+            }
+        end if
         sanitized = SanitizeUrl(currentUrl)
         ut = CreateObject("roUrlTransfer")
         if ut = invalid then
@@ -219,7 +209,7 @@ function DownloadM3uToFileWithRedirects(initialUrl as string, destFilePath as st
             }
         end if
 
-        msg = wait(timeoutMs, port)
+        msg = wait(remainingMs, port)
         if msg = invalid then
             ut.AsyncCancel()
             return {
