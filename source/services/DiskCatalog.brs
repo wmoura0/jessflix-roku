@@ -231,6 +231,23 @@ sub DiskFeed(state as object, bytes as object)
     end for
 end sub
 
+function DiskCoerceJsonCatalogArray(parsed as dynamic) as dynamic
+    if type(parsed) = "roArray" then return parsed
+    if type(parsed) = "roAssociativeArray" and parsed.Count() > 0 then
+        extracted = []
+        for each k in parsed
+            v = parsed[k]
+            if type(v) = "roAssociativeArray" then
+                if v.DoesExist("stream_id") or v.DoesExist("series_id") or v.DoesExist("id") or v.DoesExist("name") or v.DoesExist("title") then
+                    extracted.Push(v)
+                end if
+            end if
+        end for
+        if extracted.Count() > 0 then return extracted
+    end if
+    return invalid
+end function
+
 function DiskBuildFile(path as string, prefix as string, kind as string, category as string, secrets = invalid as dynamic) as dynamic
     state = DiskParserState(prefix, kind, category)
     state.secrets = secrets
@@ -254,7 +271,7 @@ function DiskBuildFile(path as string, prefix as string, kind as string, categor
     if category <> "all" and (fileSize <= 786432 or fileSize <= 2621440) then
         rawJsonText = ReadAsciiFile(path)
         if rawJsonText <> invalid and Len(rawJsonText) > 0 then
-            parsedArr = ParseJson(rawJsonText)
+            parsedArr = DiskCoerceJsonCatalogArray(ParseJson(rawJsonText))
             rawJsonText = ""
             if type(parsedArr) = "roArray" then
                 usedFastParse = true
@@ -327,8 +344,10 @@ function DiskBuildFile(path as string, prefix as string, kind as string, categor
     if state.count > 5000 then print "[JESSFLIX_LOG][CATEGORY_RESPONSE_OVERSIZED] compact_disk_fallback=true"
     manifest = {version: 153, kind: kind, categoryId: category, prefix: prefix, pages: state.pages, totalAvailable: state.count, bytes: state.bytes, filterIgnored: state.mismatch, residentCount: 0}
     if state.policyStats<>invalid then
-        manifest.pageStats=state.policyStats
-        manifest.policyKey=state.policyKey
+        if not state.mismatch then
+            manifest.pageStats=state.policyStats
+            manifest.policyKey=state.policyKey
+        end if
         manifest.categoryRanges=state.categoryRanges
         manifest.rangePolicyKey=state.rangePolicyKey
     end if
@@ -1089,6 +1108,9 @@ function DiskRangePage(store as object,request as object) as dynamic
     if type(manifest.categoryRanges)<>"roAssociativeArray" or request.diskRangePolicyKey=invalid then return invalid
     if manifest.rangePolicyKey<>request.diskRangePolicyKey then return invalid
     range=manifest.categoryRanges[category]
+    if manifest.categoryId=category and manifest.filterIgnored<>true then
+        if range=invalid or (manifest.totalAvailable>0 and SafeToInt(range.count,0)=0) then return invalid
+    end if
     size=SafeToInt(request.pageSize,8)
     if size<1 or size>8 then size=8
     total=0
@@ -1107,7 +1129,7 @@ function DiskRangePage(store as object,request as object) as dynamic
             return result
         end if
         for each row in rows
-            if row[2]=category and DiskRowAllowed(store,row,request.kind,false) then
+            if (row[2]=category or (manifest.categoryId=category and manifest.filterIgnored<>true)) and DiskRowAllowed(store,row,request.kind,false) then
                 if skip>0 then
                     skip=skip-1
                 else
@@ -1651,7 +1673,7 @@ function SearchIndexBuildFromRawFile(path as string, scopeKey as string, kind as
         clockNative = PerfStart()
         rawJsonText = ReadAsciiFile(path)
         if rawJsonText <> invalid and Len(rawJsonText) > 0 then
-            parsedArr = ParseJson(rawJsonText)
+            parsedArr = DiskCoerceJsonCatalogArray(ParseJson(rawJsonText))
             rawJsonText = ""
             state.parseJsonMs = state.parseJsonMs + clockNative.TotalMilliseconds()
             if type(parsedArr) = "roArray" then
@@ -1672,26 +1694,23 @@ function SearchIndexBuildFromRawFile(path as string, scopeKey as string, kind as
                     end if
                     rawObj = parsedArr[idx]
                     parsedArr[idx] = invalid
-                    if type(rawObj) <> "roAssociativeArray" then
-                        state.failed = true
-                        exit for
+                    if type(rawObj) = "roAssociativeArray" then
+                        stableId = ResolveStableMediaId(rawObj, mediaType)
+                        if stableId <> "" then
+                            titleText = SafeToString(rawObj.name, SafeToString(rawObj.title, ""))
+                            rowCatId = SafeToString(rawObj.category_id, category)
+                            if category <> "" and category <> "all" and category <> "favorites" then
+                                if DiskMatchesRequestedCategory(rawObj, category) or rowCatId = "" or rowCatId = "0" then rowCatId = category
+                            end if
+                            rawPoster = SafeToString(rawObj.stream_icon, SafeToString(rawObj.cover, ""))
+                            extText = SafeToString(rawObj.container_extension, "")
+                            addedTs = SafeToInt(rawObj.added, 0)
+                            rawObj = invalid
+                            SearchIndexPushRecord(state, stableId, titleText, rowCatId, rawPoster, extText, addedTs)
+                            if state.failed then exit for
+                        end if
                     end if
-                    stableId = ResolveStableMediaId(rawObj, mediaType)
-                    if stableId = "" then
-                        state.failed = true
-                        exit for
-                    end if
-                    titleText = SafeToString(rawObj.name, SafeToString(rawObj.title, ""))
-                    rowCatId = SafeToString(rawObj.category_id, category)
-                    if category <> "" and category <> "all" and category <> "favorites" then
-                        if DiskMatchesRequestedCategory(rawObj, category) or rowCatId = "" or rowCatId = "0" then rowCatId = category
-                    end if
-                    rawPoster = SafeToString(rawObj.stream_icon, SafeToString(rawObj.cover, ""))
-                    extText = SafeToString(rawObj.container_extension, "")
-                    addedTs = SafeToInt(rawObj.added, 0)
                     rawObj = invalid
-                    SearchIndexPushRecord(state, stableId, titleText, rowCatId, rawPoster, extText, addedTs)
-                    if state.failed then exit for
                 end for
                 parsedArr = invalid
             end if
@@ -1869,8 +1888,10 @@ function SearchIndexMaterializeNavManifest(scopeKey as string, kind as string, c
     end if
     manifest = {version: 153, kind: kind, categoryId: category, prefix: navPrefix, pages: navState.pages, totalAvailable: navState.count, bytes: navState.bytes, filterIgnored: navState.mismatch, residentCount: 0}
     if navState.policyStats <> invalid then
-        manifest.pageStats = navState.policyStats
-        manifest.policyKey = navState.policyKey
+        if not navState.mismatch then
+            manifest.pageStats = navState.policyStats
+            manifest.policyKey = navState.policyKey
+        end if
         manifest.categoryRanges = navState.categoryRanges
         manifest.rangePolicyKey = navState.rangePolicyKey
     end if

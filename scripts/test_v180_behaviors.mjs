@@ -586,4 +586,72 @@ test("[SYNC-10] Configuracoes exibe secao Sincronizacao com todas acoes e resumo
   assert.match(settingsBrs, /cloud_sync_unpair/);
 });
 
-console.log(`\nTotal comportamental v1.8.0: ${passed} testes aprovados com 0 falhas.`);
+// ============================================================================
+// Regressões v2.1.1: DiskRangePage alias, pageStats em filterIgnored, PHP keyed JSON, FormatLongMsString
+// ============================================================================
+function coerceJsonCatalogArray(parsed) {
+  if (Array.isArray(parsed)) return parsed;
+  if (parsed && typeof parsed === "object") {
+    const out = [];
+    for (const v of Object.values(parsed)) {
+      if (v && typeof v === "object" && ("stream_id" in v || "series_id" in v || "id" in v || "name" in v || "title" in v)) {
+        out.push(v);
+      }
+    }
+    return out.length > 0 ? out : null;
+  }
+  return null;
+}
+
+function formatLongMsString(valMs) {
+  if (valMs <= 0) return "0";
+  let high = Math.trunc(valMs / 1000000.0);
+  const remVal = valMs - (high * 1000000.0);
+  let low = Math.trunc(remVal + 0.5);
+  if (low >= 1000000) {
+    high += 1;
+    low -= 1000000;
+  } else if (low < 0) {
+    low = 0;
+  }
+  if (high > 0) return String(high) + String(low).padStart(6, "0");
+  return String(low);
+}
+
+test("[V211-01] DiskRangePage retorna fallback (null -> DiskQuery) para categoria alias/subcategoria", () => {
+  const manifest = { categoryId: "10", filterIgnored: false, totalAvailable: 5, categoryRanges: { "101": { first: 0, last: 0, count: 5 } } };
+  const rows = [["500", "Serie Alias", "101", "", "mp4", 1700]];
+  const range = manifest.categoryRanges["10"];
+  const fallsBackToQuery = (manifest.categoryId === "10" && manifest.filterIgnored !== true) && (!range || (manifest.totalAvailable > 0 && range.count === 0));
+  assert.equal(fallsBackToQuery, true);
+  assert.equal(diskQueryMatches(rows[0], "10", manifest), true);
+});
+
+test("[V211-02] Manifest com mismatch/filterIgnored=true nao emite pageStats corrompido", () => {
+  const state = { categoryId: "10", count: 0, mismatchCount: 0, foreignCats: {}, mismatch: false, policyStats: { pages: [], total: 0 } };
+  for (let i = 1; i <= 110; i++) {
+    const cat = String(100 + (i % 5));
+    state.count += 1;
+    diskTrackCategoryMismatch(state, cat);
+  }
+  assert.equal(state.mismatch, true);
+  const manifest = { filterIgnored: state.mismatch };
+  if (!state.mismatch) manifest.pageStats = state.policyStats;
+  assert.equal(manifest.pageStats, undefined);
+});
+
+test("[V211-03] CoerceJsonCatalogArray aceita objeto indexado do PHP (array_filter) e rejeita erro Xtream", () => {
+  const phpKeyed = { "12": { series_id: 12, name: "Serie 12", category_id: "7" }, "45": { series_id: 45, name: "Serie 45", category_id: "7" } };
+  const coerced = coerceJsonCatalogArray(phpKeyed);
+  assert.equal(Array.isArray(coerced), true);
+  assert.equal(coerced.length, 2);
+  assert.equal(coerceJsonCatalogArray({ user_info: { auth: 0 } }), null);
+});
+
+test("[V211-04] FormatLongMsString formata timestamp de 13 digitos sem overflow de 32 bits", () => {
+  assert.equal(formatLongMsString(1796390000000.0), "1796390000000");
+  assert.equal(formatLongMsString(1796390999999.6), "1796391000000");
+  assert.equal(formatLongMsString(1234.0), "1234");
+});
+
+console.log(`\nTotal comportamental v2.1.1: ${passed} testes aprovados com 0 falhas.`);

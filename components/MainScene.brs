@@ -8,7 +8,7 @@
 sub init()
     m.bootTimer = PerfStart()
     print "[BOOT] MainScene initialized"
-    print "[HOME][BOOT_START] Iniciando boot do JessFlix Roku v2.1.0"
+    print "[HOME][BOOT_START] Iniciando boot do JessFlix Roku v2.1.1"
     m.figmaSidebar=m.top.findNode("globalSidebar")
     m.globalHeader=m.top.findNode("globalHeader")
     m.figmaSidebar.observeField("selectedIndex","onGlobalSidebarSelected")
@@ -703,6 +703,7 @@ sub onStorageTaskResponse()
         m.homeProjectionSnapshot = invalid
         m.homeSeeds = {}
         m.pendingSectionPage = invalid
+        m.lastSectionRequestKey = ""
         markCatalogDirty()
         processCatalogQueue()
         removed = SafeToInt(resp.removedCount, 0)
@@ -2036,7 +2037,10 @@ sub processNextXtreamQueueItem()
     if op.reqType = "vod_streams" or op.reqType = "series_list" then
         if m.catalogBusy = true then return
         if UCase(SafeToString(m.catalogTask.state, "DONE")) = "RUN" then return
-        if m.catalogQueue.Count() > 0 then return
+        if m.catalogQueue.Count() > 0 then
+            processCatalogQueue()
+            return
+        end if
     end if
     m.xtreamQueue.Delete(selected)
     if op = invalid then return
@@ -2199,10 +2203,19 @@ sub onXtreamTaskResponse()
             resumePendingSectionPage()
             processCatalogQueue()
             refreshHomeDynamicData()
+        else if activeOp.promotedInteractive = true or (m.activeView = "section" and m.pendingSectionPage <> invalid and m.pendingSectionPage.kind = kind and m.pendingSectionPage.categoryId = activeOp.catId) then
+            if resp.isSuccess = true then
+                ensureDiskCategory(kind, activeOp.catId)
+            else
+                if m.diskFailures = invalid then m.diskFailures = {}
+                m.diskFailures[resp.requestType + ":" + activeOp.catId] = true
+                if m.activeView = "section" then m.sectionScreen.callFunc("showCategoryError")
+            end if
         end if
         if m.activeView = "search" and resp.isSuccess = true then
             m.searchScreen.callFunc("refreshProgressiveQuery")
         end if
+        processCatalogQueue()
         processNextXtreamQueueItem()
         scheduleSearchIndexTick()
         return
@@ -2262,6 +2275,7 @@ sub onXtreamTaskResponse()
                 end if
             end if
             resumePendingSectionPage()
+            processCatalogQueue()
             processNextXtreamQueueItem()
             scheduleSearchIndexTick()
             return
@@ -2324,8 +2338,30 @@ sub onXtreamTaskResponse()
             m.diskCatalogs = resp.diskCatalogs
             scheduleSearchIndexTick()
             if m.diskFailures <> invalid then m.diskFailures.Delete(reqType + ":" + activeOp.catId)
+            if type(m.diskPageStatsCache) <> "roAssociativeArray" then m.diskPageStatsCache = {}
+            m.diskPageStatsCache.Delete(resp.diskManifest.prefix)
+            if resp.diskManifest.pageStats <> invalid then m.diskPageStatsCache[resp.diskManifest.prefix] = {policyKey: resp.diskManifest.policyKey, stats: resp.diskManifest.pageStats}
+            if type(m.homeSeeds) = "roAssociativeArray" then
+                seed = m.homeSeeds[navKind]
+                if seed <> invalid then
+                    if seed.pending = activeOp.catId then seed.pending = ""
+                end if
+            end if
+            needsHomeBuild = (activeOp.homeSeed = true)
+            if not needsHomeBuild and m.catalogViews <> invalid then
+                if navKind = "movies" and type(m.catalogViews.recentMovies) = "roArray" and m.catalogViews.recentMovies.Count() = 0 then needsHomeBuild = true
+                if navKind = "series" and type(m.catalogViews.recentSeries) = "roArray" and m.catalogViews.recentSeries.Count() = 0 then needsHomeBuild = true
+            end if
+            if needsHomeBuild then
+                markCatalogDirty(false)
+                m.catalogBuiltRevision = invalid
+            end if
+            if m.pendingSectionPage <> invalid then
+                if m.pendingSectionPage.kind = navKind and (m.pendingSectionPage.categoryId = activeOp.catId or activeOp.catId = "all" or resp.diskManifest.filterIgnored = true) then m.pendingSectionPage.requiredRevision = m.catalogRevision
+            end if
             resumePendingSectionPage()
             processCatalogQueue()
+            if needsHomeBuild then refreshHomeDynamicData()
             processNextXtreamQueueItem()
             return
         end if
@@ -2406,6 +2442,7 @@ sub onXtreamTaskResponse()
             m.homeProjectionSnapshot = invalid
             m.homeSeeds = {}
             m.pendingSectionPage = invalid
+            m.lastSectionRequestKey = ""
             m.catalogGeneration = SafeToInt(m.catalogGeneration, 0) + 1
             if m.sectionScreen <> invalid then m.sectionScreen.catalogGeneration = m.catalogGeneration
             markCatalogDirty()

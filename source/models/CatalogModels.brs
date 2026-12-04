@@ -69,11 +69,15 @@ end function
 ' Formata Double de milissegundos em inteiro decimal exato sem notacao cientifica
 function FormatLongMsString(valMs as double) as string
     if valMs <= 0.0# then return "0"
-    rounded = Int(valMs + 0.5#)
-    if rounded <= 0.0# then return "0"
-    high = Int(rounded / 1000000.0#)
-    low = Int(rounded - (high * 1000000.0#))
-    if low < 0 then low = 0
+    high = Int(valMs / 1000000.0#)
+    remVal = valMs - (cdbl(high) * 1000000.0#)
+    low = Int(remVal + 0.5#)
+    if low >= 1000000 then
+        high = high + 1
+        low = low - 1000000
+    else if low < 0 then
+        low = 0
+    end if
     if high > 0 then
         return high.ToStr() + Right("000000" + low.ToStr(), 6)
     end if
