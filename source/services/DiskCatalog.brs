@@ -55,8 +55,35 @@ function DiskCatalogDownload(url as string, path as string, timeoutMs as integer
     return {isOk: false, httpCode: 0}
 end function
 
+function DiskStripUtf8Bom(rawText as string) as string
+    if rawText = invalid or Len(rawText) < 3 then return SafeToString(rawText, "")
+    if Asc(Mid(rawText, 1, 1)) = 239 and Asc(Mid(rawText, 2, 1)) = 187 and Asc(Mid(rawText, 3, 1)) = 191 then
+        return Mid(rawText, 4)
+    end if
+    return rawText
+end function
+
+sub DiskRecordFingerprintRow(state as object, rowId as string)
+    if state = invalid or rowId = "" then return
+    if state.firstIds = invalid then state.firstIds = []
+    if state.firstIds.Count() < 5 then state.firstIds.Push(rowId)
+    state.lastId = rowId
+end sub
+
+function DiskBuildFingerprint(state as object) as string
+    if state = invalid or SafeToInt(state.count, 0) <= 0 then return ""
+    headStr = ""
+    if type(state.firstIds) = "roArray" then
+        for i = 0 to state.firstIds.Count() - 1
+            if i > 0 then headStr = headStr + ","
+            headStr = headStr + SafeToString(state.firstIds[i], "")
+        end for
+    end if
+    return headStr + "|" + SafeToString(state.lastId, "") + "#" + SafeToInt(state.count, 0).ToStr()
+end function
+
 function DiskParserState(prefix as string, kind as string, category as string) as object
-    return {prefix: prefix, kind: kind, categoryId: category, depth: 0, quoted: false, escaped: false, started: false, ended: false, bomDone: false, expect: "value", failed: false, record: DiskNewBytes(), batch: [], batchBytes: 0, pages: 0, count: 0, mismatch: false, mismatchCount: 0, foreignCats: {}, skippedInvalid: 0, bytes: 0, recent: []}
+    return {prefix: prefix, kind: kind, categoryId: category, depth: 0, quoted: false, escaped: false, started: false, ended: false, bomDone: false, expect: "value", failed: false, record: DiskNewBytes(), batch: [], batchBytes: 0, pages: 0, count: 0, mismatch: false, isGlobalDump: false, matchCount: 0, mismatchCount: 0, knownCategoryCount: 0, foreignCats: {}, firstIds: [], lastId: "", skippedInvalid: 0, bytes: 0, recent: []}
 end function
 
 function DiskMatchesRequestedCategory(raw as object, requestedCategory as string) as boolean
@@ -65,10 +92,23 @@ function DiskMatchesRequestedCategory(raw as object, requestedCategory as string
     if raw = invalid or type(raw) <> "roAssociativeArray" then return false
     primCat = SafeToString(raw.category_id, "").Trim()
     if primCat = reqCat then return true
-    if raw.category_ids <> invalid and type(raw.category_ids) = "roArray" then
-        for each cid in raw.category_ids
-            if SafeToString(cid, "").Trim() = reqCat then return true
-        end for
+    catIds = raw.category_ids
+    if catIds <> invalid then
+        catIdsType = type(catIds)
+        if catIdsType = "roArray" then
+            for each cid in catIds
+                if SafeToString(cid, "").Trim() = reqCat then return true
+            end for
+        else if catIdsType = "roAssociativeArray" then
+            for each ck in catIds
+                if SafeToString(catIds[ck], "").Trim() = reqCat then return true
+            end for
+        else if catIdsType = "roString" or catIdsType = "String" then
+            parts = catIds.Split(",")
+            for each part in parts
+                if SafeToString(part, "").Trim() = reqCat then return true
+            end for
+        end if
     end if
     return false
 end function
@@ -78,13 +118,31 @@ sub DiskTrackCategoryMismatch(state as object, rowCat as string)
     reqCat = SafeToString(state.categoryId, "all").Trim()
     if reqCat = "" or reqCat = "all" or reqCat = "favorites" then return
     cleanRowCat = SafeToString(rowCat, "0").Trim()
-    if cleanRowCat = reqCat then return
-    state.mismatchCount = SafeToInt(state.mismatchCount, 0) + 1
-    if state.foreignCats = invalid then state.foreignCats = {}
-    if cleanRowCat <> "" and cleanRowCat <> "0" then state.foreignCats[cleanRowCat] = true
-    ' Marca filterIgnored apenas quando o provedor claramente ignorou category_id e retornou multiplas categorias alheias
-    if state.foreignCats.Count() >= 3 and state.mismatchCount > 50 and state.count > 100 then
+    if cleanRowCat = reqCat then
+        state.matchCount = SafeToInt(state.matchCount, 0) + 1
+    else
+        state.mismatchCount = SafeToInt(state.mismatchCount, 0) + 1
+        if state.foreignCats = invalid then state.foreignCats = {}
+        if cleanRowCat <> "" and cleanRowCat <> "0" then state.foreignCats[cleanRowCat] = true
+    end if
+    fCount = 0
+    if state.foreignCats <> invalid then fCount = state.foreignCats.Count()
+    mCount = SafeToInt(state.mismatchCount, 0)
+    hCount = SafeToInt(state.matchCount, 0)
+    knownCats = SafeToInt(state.knownCategoryCount, 0)
+    ' Prova 1: resposta mistura itens da categoria pedida com >=2 categorias alheias majoritarias (catalogos pequenos/medios)
+    if hCount >= 1 and fCount >= 2 and mCount >= 5 and (mCount > hCount or fCount >= 3) then
         state.mismatch = true
+        state.isGlobalDump = true
+        return
+    end if
+    ' Prova 2: dump amplo de multiplas categorias alheias; quando conhecemos o total de categorias da conta,
+    ' exige cobertura ampla (>=1/3 das categorias ou >=250 itens) para nao dar falso positivo em categorias virtuais (Lancamentos/4K)
+    if fCount >= 3 and mCount > 50 and state.count > 100 then
+        if knownCats <= 0 or (fCount * 3) >= knownCats or mCount >= 250 then
+            state.mismatch = true
+            state.isGlobalDump = true
+        end if
     end if
 end sub
 
@@ -144,6 +202,10 @@ sub DiskFlush(state as object)
         return
     end if
     if state.policyContext<>invalid then
+        state.policyContext.trustedCategoryId = ""
+        if state.categoryId <> "all" and state.categoryId <> "favorites" and state.mismatch <> true then
+            state.policyContext.trustedCategoryId = state.categoryId
+        end if
         count=0
         for each row in state.batch
             if DiskRowAllowed(state.policyContext,row,state.kind,false) then
@@ -216,6 +278,7 @@ sub DiskFeed(state as object, bytes as object)
                     raw = invalid
                     if row <> invalid then
                         DiskTrackCategoryMismatch(state, row[2])
+                        DiskRecordFingerprintRow(state, row[0])
                         rowBytes = DiskUtf8Size(FormatJson(row))
                         if state.batch.Count() > 0 and state.batchBytes + rowBytes > 65536 then DiskFlush(state)
                         state.batch.Push(row)
@@ -257,6 +320,7 @@ function DiskBuildFile(path as string, prefix as string, kind as string, categor
     if m.top<>invalid then
         policy=m.top.compactPolicy
         if type(policy)="roAssociativeArray" then
+            state.knownCategoryCount = SafeToInt(policy.totalCategories, 0)
             if policy.kind=kind and policy.categoryId=category then
                 state.policyContext={hidden:policy.hidden,diskAdultMaps:{}}
                 state.policyContext.diskAdultMaps[kind]=policy.adult
@@ -272,7 +336,7 @@ function DiskBuildFile(path as string, prefix as string, kind as string, categor
     if fileSize <= 0 then return invalid
     usedFastParse = false
     if category <> "all" and (fileSize <= 786432 or fileSize <= 2621440) then
-        rawJsonText = ReadAsciiFile(path)
+        rawJsonText = DiskStripUtf8Bom(ReadAsciiFile(path))
         if rawJsonText <> invalid and Len(rawJsonText) > 0 then
             parsedArr = DiskCoerceJsonCatalogArray(ParseJson(rawJsonText))
             rawJsonText = ""
@@ -296,6 +360,7 @@ function DiskBuildFile(path as string, prefix as string, kind as string, categor
                         raw = invalid
                         if row <> invalid then
                             DiskTrackCategoryMismatch(state, row[2])
+                            DiskRecordFingerprintRow(state, row[0])
                             rowBytes = Len(row[0]) + Len(row[1]) + Len(row[2]) + Len(row[3]) + Len(row[4]) + 28
                             if state.batch.Count() > 0 and state.batchBytes + rowBytes > 65536 then DiskFlush(state)
                             state.batch.Push(row)
@@ -345,7 +410,7 @@ function DiskBuildFile(path as string, prefix as string, kind as string, categor
     end if
     if state.mismatch then print "[JESSFLIX_LOG][CATEGORY_FILTER_IGNORED] retained_on_disk_only=true"
     if state.count > 5000 then print "[JESSFLIX_LOG][CATEGORY_RESPONSE_OVERSIZED] compact_disk_fallback=true"
-    manifest = {version: 153, kind: kind, categoryId: category, prefix: prefix, pages: state.pages, totalAvailable: state.count, bytes: state.bytes, filterIgnored: state.mismatch, residentCount: 0}
+    manifest = {version: 153, schemaRev: 213, kind: kind, categoryId: category, prefix: prefix, pages: state.pages, totalAvailable: state.count, bytes: state.bytes, filterIgnored: (state.mismatch = true), isGlobalDump: (state.isGlobalDump = true), matchCount: SafeToInt(state.matchCount, 0), mismatchCount: SafeToInt(state.mismatchCount, 0), fingerprint: DiskBuildFingerprint(state), residentCount: 0}
     if state.policyStats<>invalid then
         if not state.mismatch then
             manifest.pageStats=state.policyStats
@@ -385,7 +450,7 @@ function DiskCachePut(cache as object, manifest as object) as object
     if Instr(1, SafeToString(manifest.prefix, ""), "jf_sidx_") > 0 then return cache
     nextCache = []
     for each entry in cache
-        if entry.kind = manifest.kind and (entry.categoryId = manifest.categoryId or (manifest.filterIgnored = true and entry.categoryId <> "all")) then
+        if entry.kind = manifest.kind and (entry.categoryId = manifest.categoryId or (manifest.filterIgnored = true and manifest.isGlobalDump = true and entry.categoryId <> "all")) then
             if SafeToString(entry.prefix, "") <> SafeToString(manifest.prefix, "") then DiskDelete(entry)
         else
             nextCache.Push(entry)
@@ -424,7 +489,7 @@ function DiskPreferredFiles(manifests as object, kind as string, category as str
         if entry.kind = kind then
             if entry.categoryId = "all" then return [entry]
             if entry.categoryId = category then exact = entry
-            if entry.filterIgnored = true then broad = entry
+            if entry.filterIgnored = true and entry.isGlobalDump = true then broad = entry
             result.Push(entry)
         end if
     end for
@@ -434,11 +499,18 @@ function DiskPreferredFiles(manifests as object, kind as string, category as str
 end function
 
 function DiskRowAllowed(store as object, row as object, kind as string, personal as boolean) as boolean
-    classification = store.diskAdultMaps[kind][row[2]]
+    adultMap = store.diskAdultMaps[kind]
+    classification = invalid
+    if adultMap <> invalid then classification = adultMap[row[2]]
     if type(classification) = "roBoolean" or type(classification) = "Boolean" then
         if classification then return false
     else
-        if IsAdultMediaItem({categoryId: row[2], title: row[1]}, store.diskAdultMaps[kind]) then return false
+        trustedCat = SafeToString(store.trustedCategoryId, "")
+        if trustedCat <> "" and adultMap <> invalid and adultMap[trustedCat] = false then
+            if IsAdultCategoryText(row[1]) then return false
+        else
+            if IsAdultMediaItem({categoryId: row[2], title: row[1]}, adultMap) then return false
+        end if
     end if
     if not personal and CategoryIsHidden(store.hidden, kind, row[2]) then return false
     return true
@@ -864,8 +936,14 @@ function DiskResolvePage(request as object) as object
     hidden = request.hidden
     if type(hidden) <> "roAssociativeArray" then hidden = {}
     adult = CatalogCategoryMap(categories)
-    context = {disk: manifests, hidden: hidden, diskAdultMaps: {}, favoriteIds: {}}
+    context = {disk: manifests, hidden: hidden, diskAdultMaps: {}, favoriteIds: {}, trustedCategoryId: ""}
     context.diskAdultMaps[request.kind] = adult
+    reqCatTrusted = SafeToString(request.categoryId, "all")
+    if manifests.Count() = 1 and reqCatTrusted <> "all" and reqCatTrusted <> "favorites" then
+        if manifests[0].categoryId = reqCatTrusted and manifests[0].filterIgnored <> true then
+            context.trustedCategoryId = reqCatTrusted
+        end if
+    end if
     if type(request.favoriteIds) = "roAssociativeArray" then context.favoriteIds = request.favoriteIds
     ' Counts belong to this exact manifest prefix/category/policy, not to m.store.
     context.generatedPageStats = {}
@@ -1042,6 +1120,9 @@ end function
 
 ' Descriptor validity includes every compact block, not just the manifest marker.
 function DiskManifestValid(entry as object) as boolean
+    if entry = invalid or type(entry) <> "roAssociativeArray" then return false
+    if SafeToInt(entry.schemaRev, 0) < 213 then return false
+    if SafeToString(entry.categoryId, "") = "" or SafeToString(entry.prefix, "") = "" then return false
     if entry.pages=0 and entry.totalAvailable>0 then return false
     fs=CreateObject("roFileSystem")
     if not fs.Exists(entry.prefix+"_manifest.json") then return false
@@ -1124,7 +1205,8 @@ function DiskRangePage(store as object,request as object) as dynamic
     if manifest.rangePolicyKey<>request.diskRangePolicyKey then return invalid
     range=manifest.categoryRanges[category]
     if manifest.categoryId=category and manifest.filterIgnored<>true then
-        if range=invalid or (manifest.totalAvailable>0 and SafeToInt(range.count,0)=0) then return invalid
+        if range=invalid or SafeToInt(manifest.mismatchCount,0)>0 then return invalid
+        if manifest.totalAvailable>0 and SafeToInt(range.count,0)=0 then return invalid
     end if
     size=SafeToInt(request.pageSize,8)
     if size<1 or size>8 then size=8
@@ -1271,6 +1353,7 @@ function SearchIndexParseValidMeta(rawText as string, scopeHash as string, kind 
     parsed = ParseJson(rawText)
     if type(parsed) <> "roAssociativeArray" then return invalid
     if SafeToInt(parsed.version, 0) <> 1 then return invalid
+    if SafeToInt(parsed.schemaRev, 0) < 213 then return invalid
     if SafeToString(parsed.scopeHash, "") <> scopeHash then return invalid
     if SafeToString(parsed.kind, "") <> kind then return invalid
     if type(parsed.segments) <> "roAssociativeArray" then return invalid
@@ -1299,7 +1382,7 @@ function SearchIndexReadMeta(scopeKey as string, kind as string) as object
     return {
         root: SearchIndexPrimaryRoot(),
         scopeHash: scopeHash,
-        meta: {version: 1, scopeHash: scopeHash, kind: kind, updatedAt: 0, segments: freshSegments},
+        meta: {version: 1, schemaRev: 213, scopeHash: scopeHash, kind: kind, updatedAt: 0, segments: freshSegments},
         existed: false
     }
 end function
@@ -1460,6 +1543,14 @@ function SearchIndexNewSegmentState(root as string, scopeHash as string, kind as
         chunkSizes: [],
         count: 0,
         bytes: 0,
+        mismatch: false,
+        isGlobalDump: false,
+        matchCount: 0,
+        mismatchCount: 0,
+        knownCategoryCount: 0,
+        foreignCats: {},
+        firstIds: [],
+        lastId: "",
         rawPosterBytes: 0,
         storedPosterBytes: 0,
         parseMode: "stream_64k",
@@ -1607,6 +1698,8 @@ sub SearchIndexFeedBytes(state as object, bytes as object)
                         extText = SafeToString(rawObj.container_extension, "")
                         addedTs = SafeToInt(rawObj.added, 0)
                         rawObj = invalid
+                        DiskTrackCategoryMismatch(state, rowCatId)
+                        DiskRecordFingerprintRow(state, stableId)
                         SearchIndexPushRecord(state, stableId, titleText, rowCatId, rawPoster, extText, addedTs)
                     end if
                 end if
@@ -1629,6 +1722,19 @@ function SearchIndexCommitSegment(metaCtx as object, state as object, oldSeg as 
         return invalid
     end if
     clockMeta = PerfStart()
+    segFingerprint = DiskBuildFingerprint(state)
+    if state.mismatch <> true and SafeToInt(state.count, 0) > 0 and segFingerprint <> "" and type(metaCtx.meta.segments) = "roAssociativeArray" then
+        for each otherKey in metaCtx.meta.segments
+            otherSeg = metaCtx.meta.segments[otherKey]
+            if type(otherSeg) = "roAssociativeArray" and SafeToString(otherSeg.categoryId, "") <> state.categoryId then
+                if SafeToString(otherSeg.fingerprint, "") = segFingerprint and (SafeToInt(state.mismatchCount, 0) > 0 or SafeToInt(otherSeg.mismatchCount, 0) > 0) then
+                    state.mismatch = true
+                    state.isGlobalDump = true
+                    exit for
+                end if
+            end if
+        end for
+    end if
     segEntry = {
         categoryId: state.categoryId,
         catHash: state.catHash,
@@ -1638,10 +1744,16 @@ function SearchIndexCommitSegment(metaCtx as object, state as object, oldSeg as 
         chunkSizes: state.chunkSizes,
         count: state.count,
         bytes: state.bytes,
+        filterIgnored: (state.mismatch = true),
+        isGlobalDump: (state.isGlobalDump = true),
+        matchCount: SafeToInt(state.matchCount, 0),
+        mismatchCount: SafeToInt(state.mismatchCount, 0),
+        fingerprint: segFingerprint,
         rawPosterBytes: state.rawPosterBytes,
         storedPosterBytes: state.storedPosterBytes,
         updatedAt: CreateObject("roDateTime").AsSeconds()
     }
+    metaCtx.meta.schemaRev = 213
     metaCtx.meta.segments[state.catHash] = segEntry
     metaCtx.meta.updatedAt = segEntry.updatedAt
     metaPath = SearchIndexMetaPath(state.root, state.scopeHash, state.kind)
@@ -1686,10 +1798,13 @@ function SearchIndexBuildFromRawFile(path as string, scopeKey as string, kind as
     nextGen = 1
     if type(oldSeg) = "roAssociativeArray" then nextGen = SafeToInt(oldSeg.gen, 0) + 1
     state = SearchIndexNewSegmentState(metaCtx.root, metaCtx.scopeHash, kind, category, catHash, nextGen, secrets)
+    if m.top <> invalid and type(m.top.compactPolicy) = "roAssociativeArray" then
+        state.knownCategoryCount = SafeToInt(m.top.compactPolicy.totalCategories, 0)
+    end if
     usedFastNative = false
     if fileSize > 0 and (fileSize <= 786432 or fileSize <= 2621440) then
         clockNative = PerfStart()
-        rawJsonText = ReadAsciiFile(path)
+        rawJsonText = DiskStripUtf8Bom(ReadAsciiFile(path))
         if rawJsonText <> invalid and Len(rawJsonText) > 0 then
             parsedArr = DiskCoerceJsonCatalogArray(ParseJson(rawJsonText))
             rawJsonText = ""
@@ -1724,6 +1839,8 @@ function SearchIndexBuildFromRawFile(path as string, scopeKey as string, kind as
                             extText = SafeToString(rawObj.container_extension, "")
                             addedTs = SafeToInt(rawObj.added, 0)
                             rawObj = invalid
+                            DiskTrackCategoryMismatch(state, rowCatId)
+                            DiskRecordFingerprintRow(state, stableId)
                             SearchIndexPushRecord(state, stableId, titleText, rowCatId, rawPoster, extText, addedTs)
                             if state.failed then exit for
                         end if
@@ -1860,7 +1977,12 @@ function SearchIndexMaterializeNavManifest(scopeKey as string, kind as string, c
     seg = metaCtx.meta.segments[catHash]
     if type(seg) <> "roAssociativeArray" then return invalid
     navState = DiskParserState(navPrefix, kind, category)
+    if seg.filterIgnored = true then
+        navState.mismatch = true
+        navState.isGlobalDump = (seg.isGlobalDump = true)
+    end if
     if type(compactPolicy) = "roAssociativeArray" then
+        navState.knownCategoryCount = SafeToInt(compactPolicy.totalCategories, 0)
         if compactPolicy.kind = kind and compactPolicy.categoryId = category then
             navState.policyContext = {hidden: compactPolicy.hidden, diskAdultMaps: {}}
             navState.policyContext.diskAdultMaps[kind] = compactPolicy.adult
@@ -1887,6 +2009,7 @@ function SearchIndexMaterializeNavManifest(scopeKey as string, kind as string, c
             if sRow.Count() >= 7 then addedTs = SafeToInt(sRow[6], 0)
             compactRow = [SafeToString(sRow[0], ""), SafeToString(sRow[1], ""), SafeToString(sRow[3], category), hydratedPoster, SafeToString(sRow[5], ""), addedTs]
             DiskTrackCategoryMismatch(navState, compactRow[2])
+            DiskRecordFingerprintRow(navState, compactRow[0])
             rowBytes = Len(compactRow[0]) + Len(compactRow[1]) + Len(compactRow[2]) + Len(compactRow[3]) + Len(compactRow[4]) + 28
             if navState.batch.Count() > 0 and navState.batchBytes + rowBytes > 65536 then DiskFlush(navState)
             navState.batch.Push(compactRow)
@@ -1904,7 +2027,7 @@ function SearchIndexMaterializeNavManifest(scopeKey as string, kind as string, c
         DiskDelete({prefix: navPrefix, pages: navState.pages})
         return invalid
     end if
-    manifest = {version: 153, kind: kind, categoryId: category, prefix: navPrefix, pages: navState.pages, totalAvailable: navState.count, bytes: navState.bytes, filterIgnored: navState.mismatch, residentCount: 0}
+    manifest = {version: 153, schemaRev: 213, kind: kind, categoryId: category, prefix: navPrefix, pages: navState.pages, totalAvailable: navState.count, bytes: navState.bytes, filterIgnored: (navState.mismatch = true), isGlobalDump: (navState.isGlobalDump = true), matchCount: SafeToInt(navState.matchCount, 0), mismatchCount: SafeToInt(navState.mismatchCount, 0), fingerprint: DiskBuildFingerprint(navState), residentCount: 0}
     if navState.policyStats <> invalid then
         if not navState.mismatch then
             manifest.pageStats = navState.policyStats

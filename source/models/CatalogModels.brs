@@ -356,8 +356,10 @@ end function
 ' Parseia uma categoria XtreamCategory
 function ParseXtreamCategory(json as object) as object
     if json = invalid or type(json) <> "roAssociativeArray" then return invalid
-    catId = SafeToString(json.category_id, "0")
-    catName = SafeToString(json.category_name, "Sem categoria")
+    catId = SafeToString(json.category_id, SafeToString(json.id, "0")).Trim()
+    if catId = "" then catId = "0"
+    catName = SafeToString(json.category_name, SafeToString(json.name, "Sem categoria")).Trim()
+    if catName = "" then catName = "Sem categoria"
     parentId = SafeToInt(json.parent_id, 0)
     return {
         isAdult: (json.is_adult = true or SafeToString(json.is_adult, "0") = "1"),

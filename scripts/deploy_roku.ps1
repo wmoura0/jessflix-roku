@@ -9,7 +9,7 @@ param(
     [Parameter(Mandatory=$true)]
     [string]$DevPassword,
 
-    [string]$OutputZipName = "jessflix_roku_v2.1.2.zip"
+    [string]$OutputZipName = "jessflix_roku_v2.1.3.zip"
 )
 
 $ErrorActionPreference = "Stop"

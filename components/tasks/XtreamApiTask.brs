@@ -515,7 +515,7 @@ sub executeDiskCatalog(url as string, scope as string, reqType as string, catego
             end for
             if existingNav = invalid and fs <> invalid and fs.Exists(prefix + "_manifest.json") then
                 candNav = ParseJson(ReadAsciiFile(prefix + "_manifest.json"))
-                if candNav <> invalid and DiskManifestValid(candNav) then existingNav = candNav
+                if candNav <> invalid and DiskManifestValid(candNav) and candNav.kind = kind and candNav.categoryId = category then existingNav = candNav
             end if
             if existingNav <> invalid then
                 sidxSeg = invalid
@@ -591,7 +591,7 @@ sub executeDiskCatalog(url as string, scope as string, reqType as string, catego
             end for
             if fs <> invalid and fs.Exists(prefix + "_manifest.json") then
                 cachedManifest = ParseJson(ReadAsciiFile(prefix + "_manifest.json"))
-                if cachedManifest <> invalid and DiskManifestValid(cachedManifest) then
+                if cachedManifest <> invalid and DiskManifestValid(cachedManifest) and cachedManifest.kind = kind and cachedManifest.categoryId = category then
                     m.diskCache = DiskCachePut(m.diskCache, cachedManifest)
                     if category <> "all" and cachedManifest.filterIgnored <> true and not SearchIndexHasValidSegment(sidxScopeKey, kind, category) then
                         SearchIndexWriteFromNavManifest(sidxScopeKey, kind, category, cachedManifest, secrets)
@@ -613,6 +613,21 @@ sub executeDiskCatalog(url as string, scope as string, reqType as string, catego
             if category <> "all" and SearchIndexHasValidSegment(sidxScopeKey, kind, category) then
                 materialized = SearchIndexMaterializeNavManifest(sidxScopeKey, kind, category, prefix, m.top.compactPolicy)
                 if materialized <> invalid then
+                    if materialized.filterIgnored <> true and SafeToInt(materialized.totalAvailable, 0) > 0 and SafeToString(materialized.fingerprint, "") <> "" then
+                        for each prevEntry in m.diskCache
+                            if prevEntry.kind = kind and prevEntry.categoryId <> category and prevEntry.categoryId <> "all" then
+                                if SafeToString(prevEntry.fingerprint, "") = materialized.fingerprint and (SafeToInt(materialized.mismatchCount, 0) > 0 or SafeToInt(prevEntry.mismatchCount, 0) > 0) then
+                                    materialized.filterIgnored = true
+                                    materialized.isGlobalDump = true
+                                    materialized.Delete("pageStats")
+                                    materialized.Delete("policyKey")
+                                    materialized.Delete("categoryRanges")
+                                    DiskWrite(prefix + "_manifest.json", FormatJson(materialized))
+                                    exit for
+                                end if
+                            end if
+                        end for
+                    end if
                     m.diskCache = DiskCachePut(m.diskCache, materialized)
                     elapsedSidxHit = clockLookup.TotalMilliseconds()
                     print "[CATEGORY][CACHE_HIT] kind=" + kind + " category=" + category + " elapsedMs=" + elapsedSidxHit.ToStr() + " source=sidx"
@@ -664,6 +679,24 @@ sub executeDiskCatalog(url as string, scope as string, reqType as string, catego
                 manifest = invalid
             end if
             if manifest <> invalid then
+                ' Prova matematica entre categorias distintas: se o servidor devolveu o mesmo payload (fingerprint identico)
+                ' para outra categoria, ele ignorou &category_id= -> ativa filtro estrito por row[2] para nao repetir categoria.
+                if manifest.filterIgnored <> true and category <> "all" and SafeToInt(manifest.totalAvailable, 0) > 0 and SafeToString(manifest.fingerprint, "") <> "" then
+                    for each prevEntry in m.diskCache
+                        if prevEntry.kind = kind and prevEntry.categoryId <> category and prevEntry.categoryId <> "all" then
+                            if SafeToString(prevEntry.fingerprint, "") = manifest.fingerprint and (SafeToInt(manifest.mismatchCount, 0) > 0 or SafeToInt(prevEntry.mismatchCount, 0) > 0) then
+                                print "[JESSFLIX_LOG][CATEGORY_FILTER_IGNORED] proof=duplicate_fingerprint kind=" + kind + " category=" + category + " matched=" + prevEntry.categoryId
+                                manifest.filterIgnored = true
+                                manifest.isGlobalDump = true
+                                manifest.Delete("pageStats")
+                                manifest.Delete("policyKey")
+                                manifest.Delete("categoryRanges")
+                                DiskWrite(prefix + "_manifest.json", FormatJson(manifest))
+                                exit for
+                            end if
+                        end if
+                    end for
+                end if
                 CategoryTrace("CATEGORY_PARSE_COMPLETED", kind, category, itemCount, token)
                 m.diskCache = DiskCachePut(m.diskCache, manifest)
                 response.isSuccess = true

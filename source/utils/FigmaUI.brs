@@ -166,18 +166,22 @@ function UiSectionKey(key as string) as boolean
     end if
     if m.focusZone = "epg" then
         if key = "back" then
+            m.focusZone = "grid"
             m.top.previewFocused = false
+            updateVisualFocus()
             m.top.findNode("epgTitle").color = "0xFAFAFFFF"
-            return false
+            return true
         end if
-        if key = "left" then
+        if key = "left" or key = "up" or key = "down" then
             m.focusZone = "grid"
             m.top.previewFocused = false
             updateVisualFocus()
             m.top.findNode("epgTitle").color = "0xFAFAFFFF"
         else if key = "OK" or key = "play" then
-            if SafeToString(m.livePreviewItemId, "") <> "" and SafeToString(m.livePreviewState, "") <> "stopped" then
+            if SafeToString(m.livePreviewItemId, "") <> "" then
                 m.top.expandPreviewRequest = { id: m.livePreviewItemId, item: m.liveFocusedItem }
+            else if m.liveFocusedItem <> invalid then
+                m.top.selectedItem = m.liveFocusedItem
             end if
         end if
         return true

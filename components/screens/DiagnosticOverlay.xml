@@ -43,7 +43,7 @@
                 height="45"
                 font="font:LargeBoldSystemFont"
                 color="0xFFFFFFFF"
-                text="JESSFLIX ROKU — PAINEL DE DIAGNÓSTICO v2.1.2" />
+                text="JESSFLIX ROKU — PAINEL DE DIAGNÓSTICO v2.1.3" />
 
             <Label
                 id="lblTimer"

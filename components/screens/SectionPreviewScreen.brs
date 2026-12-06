@@ -915,15 +915,25 @@ sub restoreFocus()
     if not m.top.visible or m.sectionFocusCatcher = invalid then return
     m.sectionFocusCatcher.setFocus(true)
     if m.currentSectionKey="favorites" and m.focusZone="sidebar" then m.preserveFilterFocus=true
+    if m.focusZone = "epg" then
+        m.focusZone = "grid"
+        m.top.previewFocused = false
+        epgTitleNode = m.top.findNode("epgTitle")
+        if epgTitleNode <> invalid then epgTitleNode.color = "0xFAFAFFFF"
+    end if
+    updateVisualFocus()
     if m.paged = true then requestCurrentPage()
     if m.currentSectionKey = "live" and m.liveFocusedItem <> invalid then
+        m.epgDebounce.control = "stop"
         m.epgDebounce.control = "start"
+        m.epgRefresh.control = "stop"
         m.epgRefresh.control = "start"
     end if
 end sub
 
 sub suspendPreview()
     m.top.previewFocused = false
+    if m.focusZone = "epg" then m.focusZone = "grid"
     epgTitleNode = m.top.findNode("epgTitle")
     if epgTitleNode <> invalid then epgTitleNode.color = "0xFAFAFFFF"
     if type(m.posterSlots) = "roArray" then
@@ -1034,6 +1044,9 @@ end sub
 sub applyPagedSectionData(data as object)
     timer = PerfStart()
     same = (m.currentSectionKey = data.section and m.sectionScope = data.scopeKey)
+    prevCatCount = 0
+    if type(m.allCategories) = "roArray" then prevCatCount = m.allCategories.Count()
+    prevCatOffset = SafeToInt(m.catOffset, 0)
     oldCategory = SafeToString(m.activeFilterCatObj.id, "all")
     if m.categoryExplicit <> true and data.defaultCategoryId <> invalid then oldCategory = data.defaultCategoryId
     m.paged = true
@@ -1091,11 +1104,20 @@ sub applyPagedSectionData(data as object)
             m.categoryContext = SafeToInt(m.categoryContext, 0) + 1
         end if
     end if
-    m.catOffset = Int(m.catIndex / SectionCategoryCapacity()) * SectionCategoryCapacity()
-    m.totalItems = data.totalCount
+    catCap = SectionCategoryCapacity()
+    if same and m.catIndex >= prevCatOffset and m.catIndex < (prevCatOffset + catCap) then
+        m.catOffset = prevCatOffset
+    else
+        m.catOffset = Int(m.catIndex / catCap) * catCap
+    end if
+    activeCatIdNow = SafeToString(m.activeFilterCatObj.id, "all")
+    if not same or activeCatIdNow = "all" or (m.currentSectionKey <> "movies" and m.currentSectionKey <> "series") then
+        m.totalItems = data.totalCount
+    end if
     syncGridModeDimensions()
     renderSidebar()
-    requestCurrentPage()
+    skipRedundantPage = (same and activeCatIdNow = oldCategory and m.allCategories.Count() = prevCatCount and type(m.visibleItems) = "roArray" and m.visibleItems.Count() > 0 and m.isCategoryLoading <> true)
+    if not skipRedundantPage then requestCurrentPage()
     PerfEnd("PERF_SECTION_OPEN", timer)
 end sub
 

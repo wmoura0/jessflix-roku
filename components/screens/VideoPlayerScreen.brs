@@ -45,6 +45,8 @@ sub init()
     m.reconnectPending = false
     m.reconnectSessionId = 0
     m.liveReconnectAttempts = 0
+    m.playbackActive = false
+    m.liveSessionStartSecs = 0
 
     m.currentRequest = invalid
     m.channelList = []
@@ -333,20 +335,31 @@ sub startCandidateStream(index as integer)
     m.rokuVideo.control = "play"
     if not m.top.previewMode then m.rokuVideo.setFocus(true)
 
-    m.openWatchdogTimer.control = "start"
-    m.progressSaveTimer.control = "start"
+    if m.openWatchdogTimer <> invalid then
+        m.openWatchdogTimer.control = "stop"
+        if m.top.previewMode then
+            m.openWatchdogTimer.duration = 12
+        else
+            m.openWatchdogTimer.duration = 25
+        end if
+        m.openWatchdogTimer.control = "start"
+    end if
+    if m.progressSaveTimer <> invalid then
+        m.progressSaveTimer.control = "stop"
+        m.progressSaveTimer.control = "start"
+    end if
 end sub
 
 sub onVideoStateChanged()
     if m.currentRequest = invalid then return
     if m.reconnectPending = true then return
-    if m.top.visible = false or m.playbackActive = false then return
+    if m.top.visible = false or m.playbackActive <> true then return
     state = m.rokuVideo.state
     isLiveItem = (m.currentRequest <> invalid and (m.currentRequest.itemType = "live" or m.currentRequest.contentType = "live"))
     if isLiveItem then
         dt = CreateObject("roDateTime")
         sessionAge = 0
-        if m.liveSessionStartSecs > 0 then sessionAge = dt.AsSeconds() - m.liveSessionStartSecs
+        if SafeToInt(m.liveSessionStartSecs, 0) > 0 then sessionAge = dt.AsSeconds() - SafeToInt(m.liveSessionStartSecs, 0)
         print "[LIVE][PLAY_STATE] state=" + state + " sessionAge=" + sessionAge.ToStr() + "s"
     end if
     print "[PLAYER][STATE_CHANGE] state=" + state
@@ -427,6 +440,7 @@ sub onVideoStateChanged()
             m.osdOverlay.visible = false
         else
             m.osdSubtitleLabel.text = "Reproduzindo • [Setas/Play] Controles • [Voltar] Sair"
+            m.osdHideTimer.control = "stop"
             m.osdHideTimer.control = "start"
         end if
     else if state = "paused" then
@@ -463,7 +477,7 @@ sub handlePlaybackError()
     if isLive then
         dt = CreateObject("roDateTime")
         sessionAge = 0
-        if m.liveSessionStartSecs > 0 then sessionAge = dt.AsSeconds() - m.liveSessionStartSecs
+        if SafeToInt(m.liveSessionStartSecs, 0) > 0 then sessionAge = dt.AsSeconds() - SafeToInt(m.liveSessionStartSecs, 0)
         errCat = "NETWORK_OR_TIMEOUT"
         if errCode = -3 or errCode = -5 then errCat = "DECODER_FORMAT"
         print "[LIVE][PLAY_ERROR] code=" + errCode.ToStr() + " category=" + errCat
@@ -471,15 +485,20 @@ sub handlePlaybackError()
         print "[LIVE][ERROR_CATEGORY] " + errCat
         print "[LIVE][SESSION_AGE] " + sessionAge.ToStr() + "s"
 
+        ' Em erro de formato/codec (-3/-5) ou se nunca iniciou e existe candidato alternativo (.m3u8/.ts),
+        ' avanca imediatamente para o proximo formato sem prender o usuario em 3 tentativas no mesmo URL morto.
+        hasAltCandidate = (findNextValidCandidateIndex(m.candidateIndex + 1) >= 0)
+        skipBackoffToAlt = (hasAltCandidate and (errCode = -3 or errCode = -5 or m.hasStartedPlaying <> true))
+
         ' Tentativa de reconexão automática assíncrona com backoff real (até 3 tentativas: 1s, 2s, 4s em tela cheia)
-        if not m.top.previewMode and m.liveReconnectAttempts < 3 and m.candidates.Count() > 0 then
+        if not m.top.previewMode and not skipBackoffToAlt and m.liveReconnectAttempts < 3 and m.candidates.Count() > 0 then
             m.liveReconnectAttempts = m.liveReconnectAttempts + 1
             backoffDelays = [1, 2, 4]
             delaySecs = 1
             if m.liveReconnectAttempts <= backoffDelays.Count() then
                 delaySecs = backoffDelays[m.liveReconnectAttempts - 1]
             end if
-                        backoffSeconds = delaySecs
+            backoffSeconds = delaySecs
             print "[LIVE][RECONNECT_ATTEMPT] attempt=" + m.liveReconnectAttempts.ToStr() + "/3 delaySecs=" + backoffSeconds.ToStr()
             print "[LIVE][RECONNECT_SCHEDULED] attempt=" + m.liveReconnectAttempts.ToStr() + "/3 delaySecs=" + backoffSeconds.ToStr() + " session=" + SafeToInt(m.currentRequest.sessionId, 0).ToStr()
             m.rokuVideo.control = "stop"
@@ -491,6 +510,7 @@ sub handlePlaybackError()
                 m.osdSubtitleLabel.text = "Sinal instável. Reconectando em " + delaySecs.ToStr() + "s (tentativa " + m.liveReconnectAttempts.ToStr() + "/3)..."
             end if
             if m.reconnectTimer <> invalid then
+                m.reconnectTimer.control = "stop"
                 m.reconnectTimer.duration = backoffSeconds
                 m.reconnectTimer.control = "start"
             else
@@ -563,7 +583,7 @@ sub onReconnectTimerFired()
         print "[LIVE][RECONNECT_IGNORED] reason=session_mismatch"
         return
     end if
-    if not m.top.visible or m.playbackActive = false then
+    if not m.top.visible or m.playbackActive <> true then
         print "[LIVE][RECONNECT_IGNORED] reason=playback_inactive"
         return
     end if
@@ -573,14 +593,14 @@ end sub
 
 sub onOpenWatchdogFired()
     print "[JESSFLIX_LOG][TIMER_EVENT] owner=VideoPlayerScreen callback=onOpenWatchdogFired"
-    if m.top.visible = false or m.playbackActive = false then return
+    if m.top.visible = false or m.playbackActive <> true then return
     if not m.hasStartedPlaying and m.rokuVideo.state <> "playing" then
         handlePlaybackError()
     end if
 end sub
 
 sub onVideoPositionChanged()
-    if m.top.visible = false or m.playbackActive = false then return
+    if m.top.visible = false or m.playbackActive <> true then return
     posSecs = int(m.rokuVideo.position)
     if posSecs > 0 then
         m.currentPositionSecs = posSecs
@@ -595,7 +615,7 @@ sub onVideoPositionChanged()
 end sub
 
 sub onPostPlaySeekTimerFired()
-    if m.top.visible = false or m.playbackActive = false or m.top.previewMode then return
+    if m.top.visible = false or m.playbackActive <> true or m.top.previewMode then return
     if m.pendingSeekPos < 10 then return
     if m.rokuVideo = invalid or m.rokuVideo.state <> "playing" then return
     actualNow = int(m.rokuVideo.position)
@@ -735,7 +755,7 @@ sub demoteToPreview()
         curTitle = SafeToString(m.currentRequest.title, "")
         if m.previewChannelLabel <> invalid then m.previewChannelLabel.text = curTitle
         st = "stopped"
-        if m.playbackActive and m.rokuVideo <> invalid and m.rokuVideo.content <> invalid then st = SafeToString(m.rokuVideo.state, "playing")
+        if m.playbackActive = true and m.rokuVideo <> invalid and m.rokuVideo.content <> invalid then st = SafeToString(m.rokuVideo.state, "playing")
         m.top.previewStatus = {id: SafeToString(m.currentRequest.id, ""), state: st, title: curTitle}
         updatePreviewOverlayText(st)
     end if
@@ -823,10 +843,30 @@ function onKeyEvent(key as string, press as boolean) as boolean
     isLiveItem = (m.currentRequest <> invalid and (m.currentRequest.itemType = "live" or m.currentRequest.contentType = "live"))
     isSeriesItem = (m.currentRequest <> invalid and NormalizeMediaTypeKey(SafeToString(m.currentRequest.itemType, SafeToString(m.currentRequest.contentType, "movie"))) = "series")
     if not m.top.previewMode and isLiveItem and (key = "up" or key = "down") then
-        if key = "up" then
-            zapToChannel(m.channelIndex - 1)
+        if m.channelList <> invalid and m.channelList.Count() > 1 then
+            if key = "up" then
+                zapToChannel(m.channelIndex - 1)
+            else
+                zapToChannel(m.channelIndex + 1)
+            end if
         else
-            zapToChannel(m.channelIndex + 1)
+            zapDir = 1
+            if key = "up" then zapDir = -1
+            if m.zappingOverlay <> invalid then
+                if m.zappingNameLabel <> invalid then m.zappingNameLabel.text = SafeToString(m.currentRequest.title, "TV ao vivo")
+                if m.zappingStatusLabel <> invalid then m.zappingStatusLabel.text = "Trocando canal..."
+                m.zappingOverlay.visible = true
+                if m.zappingHideTimer <> invalid then
+                    m.zappingHideTimer.control = "stop"
+                    m.zappingHideTimer.control = "start"
+                end if
+            end if
+            m.top.zapRequest = {
+                direction: zapDir,
+                sessionId: SafeToInt(m.currentRequest.sessionId, 0),
+                currentId: SafeToString(m.currentRequest.id, ""),
+                categoryId: SafeToString(m.currentRequest.categoryId, "")
+            }
         end if
         return true
     end if
@@ -841,6 +881,7 @@ function onKeyEvent(key as string, press as boolean) as boolean
         return true
     else if key = "OK" or key = "up" or key = "down" then
         m.osdOverlay.visible = true
+        m.osdHideTimer.control = "stop"
         m.osdHideTimer.control = "start"
         return false
     end if
@@ -876,7 +917,7 @@ sub onPreviewFocusChanged()
         end for
     end if
     curSt = "playing"
-    if not m.playbackActive or m.rokuVideo = invalid or m.rokuVideo.content = invalid then curSt = "stopped"
+    if m.playbackActive <> true or m.rokuVideo = invalid or m.rokuVideo.content = invalid then curSt = "stopped"
     if m.rokuVideo <> invalid and m.rokuVideo.state = "error" then curSt = "error"
     updatePreviewOverlayText(curSt)
 end sub
@@ -1382,6 +1423,7 @@ sub zapToChannel(targetIndex as integer)
     m.currentRequest = newCh
     m.osdTitleLabel.text = chName
     if m.previewChannelLabel <> invalid then m.previewChannelLabel.text = chName
+    m.top.previewStatus = {id: SafeToString(newCh.id, ""), state: "buffering", title: chName}
     m.candidates = normalizeCandidatesList(newCh.candidates, newCh.streamUrl, newCh.streamFormat, true)
     m.candidateIndex = findNextValidCandidateIndex(0)
     if m.candidateIndex >= 0 then

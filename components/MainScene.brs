@@ -90,6 +90,8 @@ sub init()
     m.navigationEpoch = 0
     m.navigationGeneration = 0
     m.activePlaybackSession = 0
+    m.liveZapCategoryId = ""
+    m.liveZapCurrentId = ""
     m.activeDetailId = 0
     m.navTransitionBusy = false
     m.xtreamWatchdog = m.top.findNode("xtreamWatchdog")
@@ -234,6 +236,7 @@ sub init()
     m.videoPlayerScreen.observeField("nextEpisodeRequest", "onNextEpisodeRequested")
     m.videoPlayerScreen.observeField("episodeSwitchRequest", "onEpisodeSwitchRequested")
     m.videoPlayerScreen.observeField("episodeListNeeded", "onPlayerEpisodeListNeeded")
+    m.videoPlayerScreen.observeField("zapRequest", "onPlayerZapRequested")
 
     ' Observadores das Tasks Assíncronas
     m.storageTask.observeField("response", "onStorageTaskResponse")
@@ -941,10 +944,11 @@ end function
 ' =============================================================================
 ' GERENCIADOR DE PILHA DE NAVEGAÇÃO ENTRE TELAS
 ' =============================================================================
-sub hideAllScreens()
-    for each screen in [m.splashScreen, m.diagnosticOverlay, m.homeScreen, m.sectionScreen, m.loginScreen, m.detailScreen, m.searchScreen, m.settingsScreen, m.videoPlayerScreen, m.categoryManager]
+sub hideAllScreens(keepVideoVisible = false as boolean)
+    for each screen in [m.splashScreen, m.diagnosticOverlay, m.homeScreen, m.sectionScreen, m.loginScreen, m.detailScreen, m.searchScreen, m.settingsScreen, m.categoryManager]
         if screen <> invalid then screen.visible = false
     end for
+    if not keepVideoVisible and m.videoPlayerScreen <> invalid then m.videoPlayerScreen.visible = false
 end sub
 
 sub navigateToView(viewName as string, pushCurrent = true as boolean)
@@ -977,9 +981,11 @@ sub navigateToView(viewName as string, pushCurrent = true as boolean)
         m.navStack.Push(m.activeView)
     end if
 
+    keepVideoVisible = (viewName = "player" and m.videoPlayerScreen <> invalid and m.videoPlayerScreen.visible = true)
     if (m.videoPlayerScreen.previewMode = true or m.activeView = "player") and viewName <> "player" then
         isReturningToLive = (viewName = "section" and m.currentSectionKey = "live")
         if isReturningToLive then
+            keepVideoVisible = true
             m.videoPlayerScreen.callFunc("demoteToPreview")
             m.videoPlayerScreen.visible = true
             m.videoPlayerScreen.previewFocused = (m.sectionScreen <> invalid and m.sectionScreen.previewFocused = true)
@@ -990,7 +996,7 @@ sub navigateToView(viewName as string, pushCurrent = true as boolean)
             m.videoPlayerScreen.previewMode = false
         end if
     end if
-    hideAllScreens()
+    hideAllScreens(keepVideoVisible)
     navCheckpoint("SCREEN_HIDE_COMPLETE", viewName)
     m.activeView = viewName
     updateFigmaChrome()
@@ -1017,7 +1023,10 @@ sub navigateToView(viewName as string, pushCurrent = true as boolean)
             print "[PERF][HOME_NAVIGABLE] ms=" + bootMs.ToStr()
         end if
     else if viewName = "section" then
-        if m.currentSectionKey = "live" and m.videoPlayerScreen.previewMode = true then m.videoPlayerScreen.visible = true
+        if m.currentSectionKey = "live" and m.videoPlayerScreen.previewMode = true then
+            m.videoPlayerScreen.visible = true
+            if m.videoPlayerScreen.previewStatus <> invalid then m.sectionScreen.previewStatus = m.videoPlayerScreen.previewStatus
+        end if
         m.sectionScreen.scopeKey = m.scopeKey
         m.sectionScreen.favoriteItems = m.favoritesList
         m.sectionScreen.navigationGeneration = m.navigationEpoch
@@ -1313,7 +1322,14 @@ sub refreshOpenSectionIfVisible()
         m.sectionScreen.catalogGeneration = SafeToInt(m.catalogGeneration, 0)
         m.sectionScreen.favoriteItems = m.favoritesList
         payload = buildSectionPayload(m.currentSectionKey, m.currentSectionTitle)
-        if FormatJson(m.sectionScreen.sectionData) <> FormatJson(payload) then m.sectionScreen.sectionData = payload
+        prevData = m.sectionScreen.sectionData
+        if m.activeSourceMode = "xtream" and (m.currentSectionKey = "movies" or m.currentSectionKey = "series") and prevData <> invalid then
+            prevSig = FormatJson({section: prevData.section, scopeKey: prevData.scopeKey, categories: prevData.categories, isLoading: prevData.isLoading, errorMessage: prevData.errorMessage, defaultCategoryId: prevData.defaultCategoryId})
+            nextSig = FormatJson({section: payload.section, scopeKey: payload.scopeKey, categories: payload.categories, isLoading: payload.isLoading, errorMessage: payload.errorMessage, defaultCategoryId: payload.defaultCategoryId})
+            if prevSig <> nextSig then m.sectionScreen.sectionData = payload
+        else
+            if FormatJson(prevData) <> FormatJson(payload) then m.sectionScreen.sectionData = payload
+        end if
     end if
 end sub
 
@@ -1330,7 +1346,7 @@ sub onSectionItemSelected()
         if m.videoPlayerScreen.previewMode and existing <> invalid then same = (SafeToString(existing.id, "") = SafeToString(item.id, ""))
         status = m.videoPlayerScreen.previewStatus
         if status <> invalid then
-            if SafeToString(status.id, "") = SafeToString(item.id, "") and status.state = "error" then same = false
+            if SafeToString(status.id, "") = SafeToString(item.id, "") and (status.state = "error" or status.state = "stopped") then same = false
         end if
         openMediaItem(item, not same)
     else
@@ -1352,7 +1368,7 @@ sub onLiveFocusRequest()
     streamId = SafeToInt(item.streamId, SafeToInt(item.id, 0))
     if streamId > 0 then
         print "[JESSFLIX_LOG][EPG_REQUEST] streamId=" + streamId.ToStr()
-        queueXtreamRequest("short_epg", "all", streamId, true)
+        queueXtreamRequest("short_epg", "all", streamId, false)
     end if
 end sub
 
@@ -1389,10 +1405,23 @@ end sub
 
 sub syncLiveZappingContext(targetItem as object)
     if m.videoPlayerScreen = invalid or targetItem = invalid then return
+    m.liveZapCategoryId = SafeToString(targetItem.categoryId, "")
+    m.liveZapCurrentId = SafeToString(targetItem.id, "")
+    ' Zapping sob demanda via zapRequest evita construir 120 listas de candidatos na Render Thread ao abrir canal ao vivo.
+    m.videoPlayerScreen.channelList = []
+    m.videoPlayerScreen.channelIndex = 0
+end sub
+
+sub onPlayerZapRequested()
+    zapReq = m.videoPlayerScreen.zapRequest
+    if zapReq = invalid or m.activeView <> "player" then return
+    if SafeToInt(zapReq.sessionId, -1) <> SafeToInt(m.activePlaybackSession, 0) then return
     sourcePool = m.liveStreams
-    if type(sourcePool) <> "roArray" or sourcePool.Count() = 0 then return
-    targetId = SafeToString(targetItem.id, "")
-    targetCat = SafeToString(targetItem.categoryId, "")
+    if type(sourcePool) <> "roArray" or sourcePool.Count() <= 1 then return
+    zapDir = SafeToInt(zapReq.direction, 1)
+    if zapDir = 0 then zapDir = 1
+    curId = SafeToString(zapReq.currentId, SafeToString(m.liveZapCurrentId, ""))
+    targetCat = SafeToString(zapReq.categoryId, SafeToString(m.liveZapCategoryId, ""))
     catPool = []
     for each ch in sourcePool
         if type(ch) = "roAssociativeArray" then
@@ -1401,10 +1430,10 @@ sub syncLiveZappingContext(targetItem as object)
             end if
         end if
     end for
-    if catPool.Count() = 0 then catPool = sourcePool
+    if catPool.Count() <= 1 then catPool = sourcePool
     matchIdx = -1
     for i = 0 to catPool.Count() - 1
-        if SafeToString(catPool[i].id, "") = targetId then
+        if SafeToString(catPool[i].id, "") = curId then
             matchIdx = i
             exit for
         end if
@@ -1412,58 +1441,20 @@ sub syncLiveZappingContext(targetItem as object)
     if matchIdx < 0 then
         catPool = sourcePool
         for i = 0 to catPool.Count() - 1
-            if SafeToString(catPool[i].id, "") = targetId then
+            if SafeToString(catPool[i].id, "") = curId then
                 matchIdx = i
                 exit for
             end if
         end for
     end if
     if matchIdx < 0 then matchIdx = 0
-    startIdx = 0
-    endIdx = catPool.Count() - 1
-    if catPool.Count() > 120 then
-        startIdx = matchIdx - 60
-        if startIdx < 0 then startIdx = 0
-        endIdx = startIdx + 119
-        if endIdx >= catPool.Count() then
-            endIdx = catPool.Count() - 1
-            startIdx = endIdx - 119
-            if startIdx < 0 then startIdx = 0
-        end if
-    end if
-    zapList = []
-    zapIdx = 0
-    for i = startIdx to endIdx
-        ch = catPool[i]
-        chCands = []
-        if ch.candidates <> invalid and type(ch.candidates) = "roArray" and ch.candidates.Count() > 0 then
-            chCands = ch.candidates
-        else if m.activeSourceMode = "xtream" and m.currentAccount.isAuthenticated = true and m.currentAccount.serverUrl <> "" then
-            sId = SafeToInt(ch.streamId, SafeToInt(ch.id, 0))
-            if sId > 0 then chCands = BuildRokuLiveStreamCandidates(m.currentAccount.serverUrl, m.currentAccount.username, m.currentAccount.password, sId, SafeToString(ch.directSource, ""), m.currentAccount.allowedOutputFormats)
-        else if SafeToString(ch.streamUrl, "") <> "" then
-            chCands = BuildM3uPlaybackCandidates(SafeToString(ch.streamUrl, ""), SafeToString(ch.streamFormat, "hls"), true)
-        end if
-        zapEntry = {
-            id: SafeToString(ch.id, ""),
-            streamId: SafeToInt(ch.streamId, SafeToInt(ch.id, 0)),
-            title: SafeToString(ch.title, "Canal"),
-            subtitle: SafeToString(ch.subtitle, ""),
-            categoryId: SafeToString(ch.categoryId, ""),
-            itemType: "live",
-            contentType: "live",
-            iconUrl: SafeToString(ch.iconUrl, ""),
-            streamUrl: SafeToString(ch.streamUrl, ""),
-            streamFormat: SafeToString(ch.streamFormat, "hls"),
-            candidates: chCands,
-            initialPositionSecs: 0,
-            isDemo: false
-        }
-        if i = matchIdx then zapIdx = zapList.Count()
-        zapList.Push(zapEntry)
-    end for
-    m.videoPlayerScreen.channelList = zapList
-    m.videoPlayerScreen.channelIndex = zapIdx
+    nextIdx = matchIdx + zapDir
+    if nextIdx < 0 then nextIdx = catPool.Count() - 1
+    if nextIdx >= catPool.Count() then nextIdx = 0
+    targetCh = catPool[nextIdx]
+    if targetCh = invalid then return
+    print "[ZAPPING][CHANNEL_CHANGED] index=" + nextIdx.ToStr() + " id=" + SafeToString(targetCh.id, "") + " name=" + SafeToString(targetCh.title, "")
+    openMediaItem(targetCh, false)
 end sub
 
 sub onSearchResultSelected()
@@ -1549,7 +1540,7 @@ sub openMediaItem(rawItem as object, asPreview = false as boolean)
         if m.videoPlayerScreen.previewMode and existing <> invalid then
             samePreview = (SafeToString(existing.id, "") = SafeToString(item.id, ""))
             if status <> invalid then
-                if SafeToString(status.id, "") = SafeToString(item.id, "") and status.state = "error" then samePreview = false
+                if SafeToString(status.id, "") = SafeToString(item.id, "") and (status.state = "error" or status.state = "stopped") then samePreview = false
             end if
         end if
         if samePreview then
@@ -1591,7 +1582,9 @@ sub openMediaItem(rawItem as object, asPreview = false as boolean)
             initialPositionSecs: 0,
             isDemo: false
         }
-        m.videoPlayerScreen.keepPreviewOnLiveBack = (m.activeView = "section" and m.currentSectionKey = "live")
+        if m.activeView <> "player" then
+            m.videoPlayerScreen.keepPreviewOnLiveBack = (m.activeView = "section" and m.currentSectionKey = "live")
+        end if
         syncLiveZappingContext(item)
         beginPlayback(request, asPreview)
         return
@@ -2211,7 +2204,7 @@ sub processNextXtreamQueueItem()
         adult=CatalogCategoryMap(cats)
         policyKey=BuildM3uScopeKey("https://policy.invalid/"+FormatJson({category:op.catId,adult:adult,hidden:m.hiddenCategories[kind]}))
         rangeKey=BuildM3uScopeKey("https://range.invalid/"+FormatJson({adult:adult,hidden:m.hiddenCategories[kind]}))
-        m.xtreamTask.compactPolicy={kind:kind,categoryId:op.catId,adult:adult,hidden:m.hiddenCategories,key:policyKey,rangeKey:rangeKey}
+        m.xtreamTask.compactPolicy={kind:kind,categoryId:op.catId,adult:adult,hidden:m.hiddenCategories,key:policyKey,rangeKey:rangeKey,totalCategories:CatalogCategoryCount(cats)}
     end if
     m.xtreamTask.catalogGeneration = SafeToInt(m.catalogGeneration, 0)
     m.xtreamTask.requestType = op.reqType
@@ -2487,7 +2480,7 @@ sub onXtreamTaskResponse()
                 m.catalogBuiltRevision = invalid
             end if
             if m.pendingSectionPage <> invalid then
-                if m.pendingSectionPage.kind = navKind and (m.pendingSectionPage.categoryId = activeOp.catId or activeOp.catId = "all" or resp.diskManifest.filterIgnored = true) then m.pendingSectionPage.requiredRevision = m.catalogRevision
+                if m.pendingSectionPage.kind = navKind and (m.pendingSectionPage.categoryId = activeOp.catId or activeOp.catId = "all" or (resp.diskManifest.filterIgnored = true and resp.diskManifest.isGlobalDump = true)) then m.pendingSectionPage.requiredRevision = m.catalogRevision
             end if
             resumePendingSectionPage()
             processCatalogQueue()
@@ -2512,7 +2505,7 @@ sub onXtreamTaskResponse()
         markCatalogDirty(false)
         m.catalogBuiltRevision = invalid
         if m.pendingSectionPage <> invalid then
-            if m.pendingSectionPage.kind = kind and (m.pendingSectionPage.categoryId = activeOp.catId or activeOp.catId = "all" or resp.diskManifest.filterIgnored = true) then m.pendingSectionPage.requiredRevision = m.catalogRevision
+            if m.pendingSectionPage.kind = kind and (m.pendingSectionPage.categoryId = activeOp.catId or activeOp.catId = "all" or (resp.diskManifest.filterIgnored = true and resp.diskManifest.isGlobalDump = true)) then m.pendingSectionPage.requiredRevision = m.catalogRevision
         end if
         resumePendingSectionPage()
         processCatalogQueue()
@@ -2814,7 +2807,7 @@ sub onSectionCategorySelected()
     if sel = invalid or m.activeView <> "section" then return
     CategoryTrace("CATEGORY_SELECTED", sel.section, sel.categoryId, -1, SafeToInt(sel.selectionId, 0))
     if sel.section = "live" then CategoryTrace("LIVE_CATEGORY_SELECTED", sel.section, sel.categoryId)
-    if sel.section<>"live" and m.sectionScreen.pageRequest<>invalid then
+    if sel.section <> "live" then
         if sel.section<>m.currentSectionKey then return
         m.lastSectionRequestKey = ""
         if (sel.section = "movies" or sel.section = "series") and m.diskFailures <> invalid then
@@ -2859,7 +2852,7 @@ sub onSectionCategorySelected()
         cached = false
         if type(m.diskCatalogs) = "roArray" then
             for each entry in m.diskCatalogs
-                if entry.kind = sel.section and (entry.categoryId = sel.categoryId or (sel.categoryId = "all" and entry.categoryId = "all") or entry.filterIgnored = true) then cached = true
+                if entry.kind = sel.section and (entry.categoryId = sel.categoryId or (sel.categoryId = "all" and entry.categoryId = "all") or (entry.filterIgnored = true and entry.isGlobalDump = true)) then cached = true
             end for
         end if
         if cached and retry then
@@ -3719,7 +3712,7 @@ sub onCatalogResponse()
             if pageKind = "series" then errorType = "series_list"
             if m.diskFailures <> invalid then data.categoryError = m.diskFailures[errorType + ":" + SafeToString(operation.categoryId, "all")] = true
             data.isLoading = (m.isCatalogLoading = true) or diskCategoryPending(SafeToString(operation.kind, ""), SafeToString(operation.categoryId, "all"))
-            if (pageKind = "movies" or pageKind = "series") and pageCategory = "all" and not data.isLoading then
+            if m.activeSourceMode = "xtream" and (pageKind = "movies" or pageKind = "series") and pageCategory = "all" and not data.isLoading then
                 globalReady = false
                 if type(m.diskCatalogs) = "roArray" then
                     for each entry in m.diskCatalogs
@@ -4373,7 +4366,7 @@ sub ensureDiskCategory(kind as string, category as string)
     clockCatLookup = PerfStart()
     print "[CATEGORY][CACHE_LOOKUP] kind=" + kind + " category=" + category
     for each entry in m.diskCatalogs
-        if entry.kind = kind and (entry.categoryId = category or (category = "all" and entry.categoryId = "all") or entry.filterIgnored = true) then
+        if entry.kind = kind and (entry.categoryId = category or (category = "all" and entry.categoryId = "all") or (entry.filterIgnored = true and entry.isGlobalDump = true)) then
             elapsedHit = clockCatLookup.TotalMilliseconds()
             print "[CATEGORY][CACHE_HIT] kind=" + kind + " category=" + category + " elapsedMs=" + elapsedHit.ToStr()
             print "[JESSFLIX_LOG][CATEGORY_CACHE_HIT] kind=" + kind
@@ -4410,7 +4403,7 @@ function diskCategoryPending(kind as string, category as string) as boolean
         if m.diskFailures[reqType + ":" + category] = true then return false
     end if
     for each entry in m.diskCatalogs
-        if entry.kind = kind and (entry.categoryId = category or entry.categoryId = "all" or entry.filterIgnored=true) then return false
+        if entry.kind = kind and (entry.categoryId = category or entry.categoryId = "all" or (entry.filterIgnored = true and entry.isGlobalDump = true)) then return false
     end for
     if category = "all" then
         if m.activeXtreamOp <> invalid then
@@ -4438,7 +4431,7 @@ function catalogPageManifests(kind as string, category as string) as object
         if entry.kind = kind then
             if entry.categoryId = category then exact = entry
             if entry.categoryId = "all" and (category = "all" or category = "") then return [entry]
-            if entry.filterIgnored = true then broad = entry
+            if entry.filterIgnored = true and entry.isGlobalDump = true then broad = entry
             manifests.Push(entry)
         end if
     end for

@@ -30,9 +30,18 @@ function diskMatchesRequestedCategory(raw, requestedCategory) {
   if (!reqCat || reqCat === "all" || reqCat === "favorites") return true;
   if (!raw || typeof raw !== "object") return false;
   if (String(raw.category_id ?? "").trim() === reqCat) return true;
-  if (Array.isArray(raw.category_ids)) {
-    for (const cid of raw.category_ids) {
+  const catIds = raw.category_ids;
+  if (Array.isArray(catIds)) {
+    for (const cid of catIds) {
       if (String(cid ?? "").trim() === reqCat) return true;
+    }
+  } else if (catIds && typeof catIds === "object") {
+    for (const cid of Object.values(catIds)) {
+      if (String(cid ?? "").trim() === reqCat) return true;
+    }
+  } else if (typeof catIds === "string") {
+    for (const part of catIds.split(",")) {
+      if (part.trim() === reqCat) return true;
     }
   }
   return false;
@@ -42,14 +51,29 @@ function diskTrackCategoryMismatch(state, rowCat) {
   const reqCat = String(state.categoryId ?? "all").trim();
   if (!reqCat || reqCat === "all" || reqCat === "favorites") return;
   const cleanRowCat = String(rowCat ?? "0").trim() || "0";
-  if (cleanRowCat === reqCat) return;
-  state.mismatchCount = (state.mismatchCount || 0) + 1;
-  state.foreignCats = state.foreignCats || {};
-  if (cleanRowCat !== "" && cleanRowCat !== "0") {
-    state.foreignCats[cleanRowCat] = true;
+  if (cleanRowCat === reqCat) {
+    state.matchCount = (state.matchCount || 0) + 1;
+  } else {
+    state.mismatchCount = (state.mismatchCount || 0) + 1;
+    state.foreignCats = state.foreignCats || {};
+    if (cleanRowCat !== "" && cleanRowCat !== "0") {
+      state.foreignCats[cleanRowCat] = true;
+    }
   }
-  if (Object.keys(state.foreignCats).length >= 3 && state.mismatchCount > 50 && state.count > 100) {
+  const fCount = Object.keys(state.foreignCats || {}).length;
+  const mCount = state.mismatchCount || 0;
+  const hCount = state.matchCount || 0;
+  const knownCats = state.knownCategoryCount || 0;
+  if (hCount >= 1 && fCount >= 2 && mCount >= 5 && (mCount > hCount || fCount >= 3)) {
     state.mismatch = true;
+    state.isGlobalDump = true;
+    return;
+  }
+  if (fCount >= 3 && mCount > 50 && state.count > 100) {
+    if (knownCats <= 0 || fCount * 3 >= knownCats || mCount >= 250) {
+      state.mismatch = true;
+      state.isGlobalDump = true;
+    }
   }
 }
 
@@ -720,4 +744,83 @@ test("[V212-06] Corrige crashes de LoginScreen currentText, onCatalogResponse pu
   assert.match(m3uTask, /if\s+body\s*=\s*invalid[\s\S]{1,350}?InspectHttpResponsePayload\(/);
 });
 
-console.log(`\nTotal comportamental v2.1.2: ${passed} testes aprovados com 0 falhas.`);
+// ============================================================================
+// Regressões v2.1.3: Travamento Live TV (&h18 / Render Thread / EPG / Foco)
+// e Repeticao/Falha de Categorias em Filmes e Series (Mismatch / Fingerprint / Schema)
+// ============================================================================
+test("[V213-01] VideoPlayerScreen inicializa playbackActive e liveSessionStartSecs evitando crash &h18 na TV ao vivo", () => {
+  const playerBrs = readRepoFile("components/screens/VideoPlayerScreen.brs");
+  const playerXml = readRepoFile("components/screens/VideoPlayerScreen.xml");
+  assert.match(playerBrs, /m\.playbackActive\s*=\s*false/);
+  assert.match(playerBrs, /m\.liveSessionStartSecs\s*=\s*0/);
+  assert.doesNotMatch(playerBrs, /if\s+not\s+m\.playbackActive\b/);
+  assert.doesNotMatch(playerBrs, /if\s+m\.liveSessionStartSecs\s*>\s*0/);
+  assert.match(playerBrs, /skipBackoffToAlt/);
+  assert.match(playerXml, /id="zapRequest"/);
+});
+
+test("[V213-02] MainScene faz zapping sob demanda sem travar Render Thread, preserva Video visivel e respeita cache EPG", () => {
+  const mainBrs = readRepoFile("components/MainScene.brs");
+  assert.match(mainBrs, /observeField\("zapRequest",\s*"onPlayerZapRequested"\)/);
+  assert.match(mainBrs, /sub\s+onPlayerZapRequested\(\)/);
+  assert.match(mainBrs, /sub\s+hideAllScreens\(keepVideoVisible\s*=\s*false\s+as\s+boolean\)/);
+  assert.match(mainBrs, /queueXtreamRequest\("short_epg",\s*"all",\s*streamId,\s*false\)/);
+  assert.match(mainBrs, /status\.state\s*=\s*"error"\s+or\s+status\.state\s*=\s*"stopped"/);
+  const syncBlock = mainBrs.slice(mainBrs.indexOf("sub syncLiveZappingContext("), mainBrs.indexOf("sub onPlayerZapRequested()"));
+  assert.doesNotMatch(syncBlock, /BuildRokuLiveStreamCandidates/);
+});
+
+test("[V213-03] Foco na zona epg da TV ao vivo nao prende o usuario e applyPagedSectionData preserva categoria ativa", () => {
+  const sectionBrs = readRepoFile("components/screens/SectionPreviewScreen.brs");
+  const figmaBrs = readRepoFile("source/utils/FigmaUI.brs");
+  assert.match(sectionBrs, /if\s+m\.focusZone\s*=\s*"epg"\s+then\s+m\.focusZone\s*=\s*"grid"/);
+  assert.match(figmaBrs, /if\s+key\s*=\s*"left"\s+or\s+key\s*=\s*"up"\s+or\s+key\s*=\s*"down"\s+then/);
+  assert.match(sectionBrs, /skipRedundantPage\s*=/);
+});
+
+test("[V213-04] DiskTrackCategoryMismatch detecta dump pequeno (<=100 itens) e protege categoria virtual legitima", () => {
+  // Catalogo pequeno (60 series em 5 categorias) onde o servidor ignorou &category_id=10
+  const smallDump = { categoryId: "10", count: 0, matchCount: 0, mismatchCount: 0, knownCategoryCount: 5, foreignCats: {}, mismatch: false, isGlobalDump: false };
+  for (let i = 0; i < 60; i++) {
+    smallDump.count += 1;
+    diskTrackCategoryMismatch(smallDump, String((i % 5 + 1) * 10));
+  }
+  assert.equal(smallDump.mismatch, true);
+  assert.equal(smallDump.isGlobalDump, true);
+
+  // Categoria virtual "Lancamentos" (150 filmes de 4 generos dentro de uma conta com 60 categorias)
+  const virtualCat = { categoryId: "99", count: 0, matchCount: 0, mismatchCount: 0, knownCategoryCount: 60, foreignCats: {}, mismatch: false, isGlobalDump: false };
+  for (let i = 0; i < 150; i++) {
+    virtualCat.count += 1;
+    diskTrackCategoryMismatch(virtualCat, String(1 + (i % 4)));
+  }
+  assert.equal(virtualCat.mismatch, false);
+  assert.equal(virtualCat.isGlobalDump, false);
+});
+
+test("[V213-05] Detector de fingerprint duplicado promove filterIgnored+isGlobalDump evitando repeticao de categoria", () => {
+  const xtreamBrs = readRepoFile("components/tasks/XtreamApiTask.brs");
+  const diskBrs = readRepoFile("source/services/DiskCatalog.brs");
+  const mainBrs = readRepoFile("components/MainScene.brs");
+  assert.match(xtreamBrs, /proof=duplicate_fingerprint/);
+  assert.match(xtreamBrs, /manifest\.isGlobalDump\s*=\s*true/);
+  assert.match(xtreamBrs, /manifest\.Delete\("categoryRanges"\)/);
+  assert.match(diskBrs, /function\s+DiskBuildFingerprint\(/);
+  assert.match(mainBrs, /entry\.filterIgnored\s*=\s*true\s+and\s+entry\.isGlobalDump\s*=\s*true/);
+});
+
+test("[V213-06] Invalida cache antigo (schemaRev>=213), aceita category_ids objeto/CSV e protege M3U 'all'", () => {
+  const diskBrs = readRepoFile("source/services/DiskCatalog.brs");
+  const mainBrs = readRepoFile("components/MainScene.brs");
+  const modelsBrs = readRepoFile("source/models/CatalogModels.brs");
+  assert.match(diskBrs, /SafeToInt\(entry\.schemaRev,\s*0\)\s*<\s*213/);
+  assert.match(diskBrs, /SafeToInt\(parsed\.schemaRev,\s*0\)\s*<\s*213/);
+  assert.match(diskBrs, /function\s+DiskStripUtf8Bom\(/);
+  assert.match(mainBrs, /if\s+m\.activeSourceMode\s*=\s*"xtream"\s+and\s+\(pageKind\s*=\s*"movies"\s+or\s+pageKind\s*=\s*"series"\)\s+and\s+pageCategory\s*=\s*"all"/);
+  assert.match(modelsBrs, /SafeToString\(json\.category_id,\s*SafeToString\(json\.id,\s*"0"\)\)/);
+  assert.equal(diskMatchesRequestedCategory({ category_id: "1", category_ids: { "0": "1", "2": "42" } }, "42"), true);
+  assert.equal(diskMatchesRequestedCategory({ category_id: "1", category_ids: "1, 42, 99" }, "42"), true);
+  assert.equal(diskMatchesRequestedCategory({ category_id: "1", category_ids: "1, 99" }, "42"), false);
+});
+
+console.log(`\nTotal comportamental v2.1.3: ${passed} testes aprovados com 0 falhas.`);
