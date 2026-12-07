@@ -32,6 +32,7 @@ sub init()
     m.osdRemainingLabel = m.top.findNode("osdRemainingLabel")
     m.osdBtnBack = m.top.findNode("osdBtnBack")
     m.osdBtnBackBorder = m.top.findNode("osdBtnBackBorder")
+    m.osdBtnBackLabel = m.top.findNode("osdBtnBackLabel")
     m.ctrlBtnPrev = m.top.findNode("ctrlBtnPrev")
     m.ctrlBtnPrevBorder = m.top.findNode("ctrlBtnPrevBorder")
     m.ctrlBtnRew = m.top.findNode("ctrlBtnRew")
@@ -49,6 +50,7 @@ sub init()
     m.osdControlIndex = 2
     m.osdVisibleButtons = [0, 1, 2, 3, 4, 5]
     m.lastValidPlayIcon = "⏸"
+    m.backZoneConfirmed = false
 
     m.errorOverlay = m.top.findNode("errorOverlay")
     m.errorFocusCatcher = m.top.findNode("errorFocusCatcher")
@@ -905,9 +907,20 @@ sub updateOsdFocusVisual()
     end if
     if m.osdBtnBackBorder <> invalid then
         if m.osdFocusedZone = "back" then
-            m.osdBtnBackBorder.color = "0x38D9A9FF"
+            if m.backZoneConfirmed = true then
+                m.osdBtnBackBorder.color = "0xFFB300FF"
+            else
+                m.osdBtnBackBorder.color = "0x38D9A9FF"
+            end if
         else
             m.osdBtnBackBorder.color = "0x433F70FF"
+        end if
+    end if
+    if m.osdBtnBackLabel <> invalid then
+        if m.osdFocusedZone = "back" and m.backZoneConfirmed = true then
+            m.osdBtnBackLabel.text = "OK p/ SAIR"
+        else
+            m.osdBtnBackLabel.text = "←  VOLTAR"
         end if
     end if
     if m.ctrlBtnPrevBorder <> invalid then
@@ -932,6 +945,7 @@ end sub
 
 sub resetOsdFocusToPlay()
     m.osdFocusedZone = "transport"
+    m.backZoneConfirmed = false
     if m.osdVisibleButtons <> invalid then
         for i = 0 to m.osdVisibleButtons.Count() - 1
             if m.osdVisibleButtons[i] = 2 then
@@ -1057,12 +1071,27 @@ sub togglePlayPauseAction()
 end sub
 
 sub executeFocusedOsdAction()
+    ' Mapa de zonas do OSD (P0-5):
+    ' - "transport": botoes 0..5 (Anterior, -30s, Play/Pause, +30s, Proximo, Episodios)
+    ' - "back": botao Voltar no topo; exige 2x OK na zona "back" (1o OK arma confirmacao visual)
+    '   para impedir que um up acidental + OK feche o player sem querer. Tecla fisica Back fecha direto.
     if m.osdFocusedZone = "back" then
+        if m.backZoneConfirmed <> true then
+            m.backZoneConfirmed = true
+            updateOsdFocusVisual()
+            print "[PLAYER_TRACE] action=back_zone_armed zone=back"
+            showOsdOverlay(false, true)
+            return
+        end if
+        m.backZoneConfirmed = false
+        print "[PLAYER_TRACE] action=back_zone_confirmed_exit zone=back"
         closePlayerSafely()
         return
     end if
+    m.backZoneConfirmed = false
     if m.osdVisibleButtons = invalid or m.osdControlIndex < 0 or m.osdControlIndex >= m.osdVisibleButtons.Count() then return
     btnId = m.osdVisibleButtons[m.osdControlIndex]
+    print "[PLAYER_TRACE] action=execute_osd zone=transport idx=" + m.osdControlIndex.ToStr() + " btnId=" + btnId.ToStr()
     if btnId = 0 then
         triggerPrevEpisode()
     else if btnId = 1 then
@@ -1082,6 +1111,7 @@ sub onOsdHideTimerFired()
     print "[JESSFLIX_LOG][TIMER_EVENT] owner=VideoPlayerScreen callback=onOsdHideTimerFired"
     if m.playbackActive = false or not m.top.visible then return
     if m.rokuVideo.state = "playing" then
+        m.backZoneConfirmed = false
         m.osdOverlay.visible = false
     end if
 end sub
@@ -1354,6 +1384,7 @@ function onKeyEvent(key as string, press as boolean) as boolean
     else if key = "up" then
         if m.osdFocusedZone = "transport" then
             m.osdFocusedZone = "back"
+            m.backZoneConfirmed = false
             updateOsdFocusVisual()
         end if
         showOsdOverlay(false, true)
@@ -1361,6 +1392,7 @@ function onKeyEvent(key as string, press as boolean) as boolean
     else if key = "down" then
         if m.osdFocusedZone = "back" then
             m.osdFocusedZone = "transport"
+            m.backZoneConfirmed = false
             updateOsdFocusVisual()
         end if
         showOsdOverlay(false, true)
