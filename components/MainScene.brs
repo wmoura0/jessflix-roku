@@ -874,6 +874,7 @@ function buildHomeAccountSnapshot() as object
         playlistUrl: SanitizeUrl(m.activeM3uUrl),
         isAuthenticated: (m.currentAccount.isAuthenticated = true),
         username: SafeToString(m.currentAccount.username, ""),
+        expirationDateFormatted: SafeToString(m.currentAccount.expirationDateFormatted, ""),
         serverUrl: SanitizeUrl(SafeToString(m.currentAccount.serverUrl, "")),
         liveCount: m.catalogViews.counts.live,
         vodCount: m.catalogViews.counts.movies,

@@ -28,58 +28,58 @@
     <Timer id="heroRotateTimer" repeat="true" duration="8" />
 
     <!-- Fundo cinematográfico escuro JessFlix FHD 1920x1080 -->
-    <Rectangle width="1920" height="1080" color="0x030304FF" />
-    <Rectangle width="1920" height="1080" color="0x06060EFF" />
+    <Rectangle width="1920" height="1080" color="0x05050BFF" />
+    <Rectangle width="1920" height="1080" color="0x080716FF" />
 
     <!-- Viewport com rolagem suave (Hero Banner + Trilhos Horizontais) -->
     <Group id="scrollViewportGroup" translation="[0, 0]">
-      <!-- HERO MAIN BANNER (Foto 1) -->
+      <!-- HERO MAIN BANNER (Foto 1 — JessFlix Cinema v3.1.0) -->
       <Group id="heroBannerGroup" translation="[0, 0]" visible="true">
-        <Poster id="heroBackdrop" translation="[520, 0]" width="1400" height="620" loadDisplayMode="scaleToZoom" loadWidth="1280" loadHeight="560" />
-        <Rectangle translation="[0, 0]" width="620" height="620" color="0x05050CE8" />
-        <Poster uri="pkg:/images/vignette_hero_left.png" translation="[420, 0]" width="1100" height="620" loadDisplayMode="scaleToFill" />
-        <Poster uri="pkg:/images/vignette_bottom.png" translation="[0, 350]" width="1920" height="270" loadDisplayMode="scaleToFill" />
+        <Poster id="heroBackdrop" translation="[540, 0]" width="1380" height="630" loadDisplayMode="scaleToZoom" loadWidth="640" loadHeight="360" />
+        <Rectangle translation="[0, 0]" width="660" height="630" color="0x070613EE" />
+        <Poster uri="pkg:/images/vignette_hero_left.png" translation="[420, 0]" width="1100" height="630" loadDisplayMode="scaleToFill" loadWidth="640" loadHeight="360" />
+        <Poster uri="pkg:/images/vignette_bottom.png" translation="[0, 350]" width="1920" height="280" loadDisplayMode="scaleToFill" loadWidth="640" loadHeight="160" />
 
-        <!-- Badge + Metadados (Tipo • Ano • Gênero • Avaliação) -->
-        <Rectangle id="heroTagBg" translation="[56, 128]" width="176" height="32" color="0x2B2848E8" />
-        <Label id="heroTagLabel" translation="[56, 128]" width="176" height="32" horizAlign="center" vertAlign="center" font="font:SmallBoldSystemFont" color="0xF7F7FAFF" text="DESTAQUE" />
-        <Label id="heroMetaLabel" translation="[248, 128]" width="760" height="32" vertAlign="center" font="font:SmallBoldSystemFont" color="0xD6DAE8FF" text="Catálogo JessFlix" />
+        <!-- Badge Pílula Arredondada + Metadados (Tipo • Ano • Categoria • Avaliação) -->
+        <RoundedPanel id="heroTagBg" translation="[56, 124]" panelWidth="212" panelHeight="34" radius="17" fillColor="0x5A4C9EE8" />
+        <Label id="heroTagLabel" translation="[56, 124]" width="212" height="34" horizAlign="center" vertAlign="center" font="font:SmallBoldSystemFont" color="0xF7F7FAFF" text="DESTAQUE" />
+        <Label id="heroMetaLabel" translation="[284, 124]" width="840" height="34" vertAlign="center" font="font:SmallBoldSystemFont" color="0xD6DAE8FF" text="Catálogo JessFlix" />
 
         <!-- Título Hero Grande -->
-        <Label id="heroTitleLabel" translation="[56, 172]" width="780" height="114" wrap="true" maxLines="2" font="font:LargeBoldSystemFont" color="0xF7F7FAFF" text="JESSFLIX" />
+        <Label id="heroTitleLabel" translation="[56, 168]" width="820" height="118" wrap="true" maxLines="2" font="font:LargeBoldSystemFont" color="0xFFFFFFFF" text="JESSFLIX" />
 
-        <!-- Descrição -->
-        <Label id="heroDescLabel" translation="[56, 294]" width="750" height="72" wrap="true" maxLines="2" font="font:SmallSystemFont" color="0xCFD4E4FF" text="Explore filmes, séries e canais ao vivo no seu dispositivo Roku TV." />
+        <!-- Sinopse em até 2 linhas -->
+        <Label id="heroDescLabel" translation="[56, 294]" width="780" height="72" wrap="true" maxLines="2" font="font:SmallSystemFont" color="0xCFD4E4FF" text="Explore filmes, séries e canais ao vivo no seu dispositivo Roku TV." />
 
-        <!-- Botões Hero (Assistir, Favoritar, Info) + Indicadores -->
+        <!-- Botões Hero em Pílulas Arredondadas (Assistir vermelho, Favoritar, Info circular) + Carrossel -->
         <Group id="heroBtnPlay" translation="[56, 386]">
-          <Rectangle id="heroBtnPlayBorder" width="186" height="58" color="0xFFFFFFFF" />
-          <Rectangle id="heroBtnPlayBg" translation="[3, 3]" width="180" height="52" color="0xEB3B46FF" />
-          <Label id="heroBtnPlayLbl" width="186" height="58" horizAlign="center" vertAlign="center" font="font:SmallBoldSystemFont" color="0xFFFFFFFF" text="▶  Assistir" />
+          <RoundedPanel id="heroBtnPlayBorder" panelWidth="196" panelHeight="58" radius="29" fillColor="0xFFFFFFFF" />
+          <RoundedPanel id="heroBtnPlayBg" translation="[3, 3]" panelWidth="190" panelHeight="52" radius="26" fillColor="0xE83B48FF" />
+          <Label id="heroBtnPlayLbl" width="196" height="58" horizAlign="center" vertAlign="center" font="font:SmallBoldSystemFont" color="0xFFFFFFFF" text="▶  Assistir" />
         </Group>
 
-        <Group id="heroBtnFav" translation="[258, 386]">
-          <Rectangle id="heroBtnFavBorder" width="196" height="58" color="0x424064FF" />
-          <Rectangle id="heroBtnFavBg" translation="[3, 3]" width="190" height="52" color="0x151428DD" />
-          <Label id="heroBtnFavLbl" width="196" height="58" horizAlign="center" vertAlign="center" font="font:SmallBoldSystemFont" color="0xF7F7FAFF" text="☆  Favoritar" />
+        <Group id="heroBtnFav" translation="[268, 386]">
+          <RoundedPanel id="heroBtnFavBorder" panelWidth="204" panelHeight="58" radius="29" fillColor="0x4B4774FF" />
+          <RoundedPanel id="heroBtnFavBg" translation="[3, 3]" panelWidth="198" panelHeight="52" radius="26" fillColor="0x16142CE6" />
+          <Label id="heroBtnFavLbl" width="204" height="58" horizAlign="center" vertAlign="center" font="font:SmallBoldSystemFont" color="0xF7F7FAFF" text="☆  Favoritar" />
         </Group>
 
-        <Group id="heroBtnInfo" translation="[470, 386]">
-          <Rectangle id="heroBtnInfoBorder" width="58" height="58" color="0x424064FF" />
-          <Rectangle id="heroBtnInfoBg" translation="[3, 3]" width="52" height="52" color="0x151428DD" />
+        <Group id="heroBtnInfo" translation="[488, 386]">
+          <RoundedPanel id="heroBtnInfoBorder" panelWidth="58" panelHeight="58" radius="29" fillColor="0x4B4774FF" />
+          <RoundedPanel id="heroBtnInfoBg" translation="[3, 3]" panelWidth="52" panelHeight="52" radius="26" fillColor="0x16142CE6" />
           <Label width="58" height="58" horizAlign="center" vertAlign="center" font="font:MediumBoldSystemFont" color="0xF7F7FAFF" text="i" />
         </Group>
 
-        <!-- Indicadores do Carrossel de Destaques -->
-        <Group id="heroDotsGroup" translation="[548, 411]">
-          <Rectangle id="heroDot0" translation="[0, 0]" width="26" height="8" color="0xFFFFFFFF" />
-          <Rectangle id="heroDot1" translation="[34, 0]" width="10" height="8" color="0xFFFFFF55" />
-          <Rectangle id="heroDot2" translation="[52, 0]" width="10" height="8" color="0xFFFFFF55" />
-          <Rectangle id="heroDot3" translation="[70, 0]" width="10" height="8" color="0xFFFFFF55" />
-          <Rectangle id="heroDot4" translation="[88, 0]" width="10" height="8" color="0xFFFFFF55" />
-          <Rectangle id="heroDot5" translation="[106, 0]" width="10" height="8" color="0xFFFFFF55" />
-          <Rectangle id="heroDot6" translation="[124, 0]" width="10" height="8" color="0xFFFFFF55" />
-          <Rectangle id="heroDot7" translation="[142, 0]" width="10" height="8" color="0xFFFFFF55" />
+        <!-- Indicadores do Carrossel de Destaques (bolinhas arredondadas) -->
+        <Group id="heroDotsGroup" translation="[566, 411]">
+          <RoundedPanel id="heroDot0" translation="[0, 0]" panelWidth="28" panelHeight="8" radius="4" fillColor="0xFFFFFFFF" />
+          <RoundedPanel id="heroDot1" translation="[36, 0]" panelWidth="8" panelHeight="8" radius="4" fillColor="0xFFFFFF55" />
+          <RoundedPanel id="heroDot2" translation="[52, 0]" panelWidth="8" panelHeight="8" radius="4" fillColor="0xFFFFFF55" />
+          <RoundedPanel id="heroDot3" translation="[68, 0]" panelWidth="8" panelHeight="8" radius="4" fillColor="0xFFFFFF55" />
+          <RoundedPanel id="heroDot4" translation="[84, 0]" panelWidth="8" panelHeight="8" radius="4" fillColor="0xFFFFFF55" />
+          <RoundedPanel id="heroDot5" translation="[100, 0]" panelWidth="8" panelHeight="8" radius="4" fillColor="0xFFFFFF55" />
+          <RoundedPanel id="heroDot6" translation="[116, 0]" panelWidth="8" panelHeight="8" radius="4" fillColor="0xFFFFFF55" />
+          <RoundedPanel id="heroDot7" translation="[132, 0]" panelWidth="8" panelHeight="8" radius="4" fillColor="0xFFFFFF55" />
         </Group>
       </Group>
 
@@ -167,56 +167,56 @@
       </Group>
     </Group>
 
-    <!-- MENU SUPERIOR FIXO INTEGRADO NA HOME (Foto 1) -->
+    <!-- MENU SUPERIOR FIXO INTEGRADO NA HOME (Foto 1 — JessFlix v3.1.0) -->
     <Group id="topNavGroup" translation="[0, 0]">
-      <Rectangle id="topNavScrim" width="1920" height="92" color="0x05050CC8" />
-      <Poster translation="[54, 22]" width="154" height="44" uri="pkg:/images/jessflix_logo.png" loadDisplayMode="scaleToFit" />
+      <Rectangle id="topNavScrim" width="1920" height="92" color="0x070613CC" />
+      <Poster translation="[54, 22]" width="154" height="44" uri="pkg:/images/jessflix_logo.png" loadDisplayMode="scaleToFit" loadWidth="200" loadHeight="60" />
 
-      <!-- Abas de Navegação Dinâmicas -->
+      <!-- Abas de Navegação Dinâmicas com pílulas arredondadas -->
       <Group id="topNavBtn0" translation="[244, 20]">
-        <Rectangle id="topNavBorder0" width="112" height="46" color="0x00000000" />
-        <Rectangle id="topNavBg0" translation="[2, 2]" width="108" height="42" color="0x2B2848E8" />
+        <RoundedPanel id="topNavBorder0" panelWidth="112" panelHeight="46" radius="23" fillColor="0x00000000" />
+        <RoundedPanel id="topNavBg0" translation="[2, 2]" panelWidth="108" panelHeight="42" radius="21" fillColor="0x332A60E8" />
         <Label id="topNavLbl0" width="112" height="46" horizAlign="center" vertAlign="center" font="font:SmallBoldSystemFont" color="0xFFFFFFFF" text="Início" />
       </Group>
       <Group id="topNavBtn1" translation="[366, 20]">
-        <Rectangle id="topNavBorder1" width="124" height="46" color="0x00000000" />
-        <Rectangle id="topNavBg1" translation="[2, 2]" width="120" height="42" color="0x00000000" />
+        <RoundedPanel id="topNavBorder1" panelWidth="124" panelHeight="46" radius="23" fillColor="0x00000000" />
+        <RoundedPanel id="topNavBg1" translation="[2, 2]" panelWidth="120" panelHeight="42" radius="21" fillColor="0x00000000" />
         <Label id="topNavLbl1" width="124" height="46" horizAlign="center" vertAlign="center" font="font:SmallBoldSystemFont" color="0xCFD4E4FF" text="Ao vivo" />
       </Group>
       <Group id="topNavBtn2" translation="[500, 20]">
-        <Rectangle id="topNavBorder2" width="118" height="46" color="0x00000000" />
-        <Rectangle id="topNavBg2" translation="[2, 2]" width="114" height="42" color="0x00000000" />
+        <RoundedPanel id="topNavBorder2" panelWidth="118" panelHeight="46" radius="23" fillColor="0x00000000" />
+        <RoundedPanel id="topNavBg2" translation="[2, 2]" panelWidth="114" panelHeight="42" radius="21" fillColor="0x00000000" />
         <Label id="topNavLbl2" width="118" height="46" horizAlign="center" vertAlign="center" font="font:SmallBoldSystemFont" color="0xCFD4E4FF" text="Filmes" />
       </Group>
       <Group id="topNavBtn3" translation="[628, 20]">
-        <Rectangle id="topNavBorder3" width="116" height="46" color="0x00000000" />
-        <Rectangle id="topNavBg3" translation="[2, 2]" width="112" height="42" color="0x00000000" />
+        <RoundedPanel id="topNavBorder3" panelWidth="116" panelHeight="46" radius="23" fillColor="0x00000000" />
+        <RoundedPanel id="topNavBg3" translation="[2, 2]" panelWidth="112" panelHeight="42" radius="21" fillColor="0x00000000" />
         <Label id="topNavLbl3" width="116" height="46" horizAlign="center" vertAlign="center" font="font:SmallBoldSystemFont" color="0xCFD4E4FF" text="Séries" />
       </Group>
       <Group id="topNavBtn4" translation="[754, 20]" visible="false">
-        <Rectangle id="topNavBorder4" width="126" height="46" color="0x00000000" />
-        <Rectangle id="topNavBg4" translation="[2, 2]" width="122" height="42" color="0x00000000" />
+        <RoundedPanel id="topNavBorder4" panelWidth="126" panelHeight="46" radius="23" fillColor="0x00000000" />
+        <RoundedPanel id="topNavBg4" translation="[2, 2]" panelWidth="122" panelHeight="42" radius="21" fillColor="0x00000000" />
         <Label id="topNavLbl4" width="126" height="46" horizAlign="center" vertAlign="center" font="font:SmallBoldSystemFont" color="0xCFD4E4FF" text="Futebol" />
       </Group>
       <Group id="topNavBtn5" translation="[890, 20]">
-        <Rectangle id="topNavBorder5" width="118" height="46" color="0x00000000" />
-        <Rectangle id="topNavBg5" translation="[2, 2]" width="114" height="42" color="0x00000000" />
+        <RoundedPanel id="topNavBorder5" panelWidth="118" panelHeight="46" radius="23" fillColor="0x00000000" />
+        <RoundedPanel id="topNavBg5" translation="[2, 2]" panelWidth="114" panelHeight="42" radius="21" fillColor="0x00000000" />
         <Label id="topNavLbl5" width="118" height="46" horizAlign="center" vertAlign="center" font="font:SmallBoldSystemFont" color="0xCFD4E4FF" text="Buscar" />
       </Group>
       <Group id="topNavBtn6" translation="[1018, 20]">
-        <Rectangle id="topNavBorder6" width="136" height="46" color="0x00000000" />
-        <Rectangle id="topNavBg6" translation="[2, 2]" width="132" height="42" color="0x00000000" />
+        <RoundedPanel id="topNavBorder6" panelWidth="136" panelHeight="46" radius="23" fillColor="0x00000000" />
+        <RoundedPanel id="topNavBg6" translation="[2, 2]" panelWidth="132" panelHeight="42" radius="21" fillColor="0x00000000" />
         <Label id="topNavLbl6" width="136" height="46" horizAlign="center" vertAlign="center" font="font:SmallBoldSystemFont" color="0xCFD4E4FF" text="Favoritos" />
       </Group>
       <Group id="topNavBtn7" translation="[1164, 20]">
-        <Rectangle id="topNavBorder7" width="124" height="46" color="0x00000000" />
-        <Rectangle id="topNavBg7" translation="[2, 2]" width="120" height="42" color="0x00000000" />
+        <RoundedPanel id="topNavBorder7" panelWidth="124" panelHeight="46" radius="23" fillColor="0x00000000" />
+        <RoundedPanel id="topNavBg7" translation="[2, 2]" panelWidth="120" panelHeight="42" radius="21" fillColor="0x00000000" />
         <Label id="topNavLbl7" width="124" height="46" horizAlign="center" vertAlign="center" font="font:SmallBoldSystemFont" color="0xCFD4E4FF" text="Ajustes" />
       </Group>
 
-      <!-- Status da Conta + Relógio -->
-      <Rectangle translation="[1414, 23]" width="332" height="40" color="0x1B1830C8" />
-      <Label id="topStatusLabel" translation="[1424, 23]" width="312" height="40" horizAlign="center" vertAlign="center" font="font:SmallBoldSystemFont" color="0xD6DAE8FF" text="Sincronizando..." />
+      <!-- Validade da Conta em Pílula Arredondada + Relógio -->
+      <RoundedPanel id="topStatusPill" translation="[1414, 23]" panelWidth="332" panelHeight="40" radius="20" fillColor="0x4B3D86CC" />
+      <Label id="topStatusLabel" translation="[1424, 23]" width="312" height="40" horizAlign="center" vertAlign="center" font="font:SmallBoldSystemFont" color="0xF2F3FAFF" text="Sincronizando..." />
       <Label id="topClockLabel" translation="[1760, 22]" width="106" height="42" horizAlign="right" vertAlign="center" font="font:MediumBoldSystemFont" color="0xF7F7FAFF" text="--:--" />
     </Group>
 

@@ -653,7 +653,14 @@ sub UiPosterLayout()
     w = m.top.cardWidth
     h = m.top.cardHeight
     landscape = (m.top.figmaStyle = "landscape")
-    UiCardSurface(w, h, "0x0E0A11FF", m.top.isFocused)
+    UiCardSurface(w, h, "0x110F22FF", m.top.isFocused)
+    outlineNode = m.top.findNode("figmaOutline")
+    surfaceNode = m.top.findNode("figmaSurface")
+    if surfaceNode <> invalid then surfaceNode.radius = 16
+    if outlineNode <> invalid then
+        outlineNode.radius = 19
+        outlineNode.fillColor = "0xE83B48FF"
+    end if
     m.bgRect.visible = false
     m.scrimPoster.visible = false
     m.focusFrame.visible = false
@@ -661,20 +668,21 @@ sub UiPosterLayout()
     m.focusFrame.uri = ""
 
     artwork = m.top.findNode("figmaArtwork")
-    imageH = Int(w * 1.48)
+    imageH = Int(w * 1.44)
     if h - imageH < 76 then imageH = h - 76
     if landscape then imageH = h - 72
     if imageH < 60 then imageH = 60
     artwork.visible = true
-    artwork.width = w
-    artwork.height = imageH
-    artwork.color = "0x141018FF"
+    artwork.translation = [4, 4]
+    artwork.width = w - 8
+    artwork.height = imageH - 4
+    artwork.color = "0x18152DFF"
 
-    m.coverPoster.translation = [0, 0]
-    m.coverPoster.width = w
-    m.coverPoster.height = imageH
-    m.coverPoster.loadWidth = Int(w)
-    m.coverPoster.loadHeight = Int(imageH)
+    m.coverPoster.translation = [4, 4]
+    m.coverPoster.width = w - 8
+    m.coverPoster.height = imageH - 4
+    m.coverPoster.loadWidth = Int(w - 8)
+    m.coverPoster.loadHeight = Int(imageH - 4)
     if landscape then
         m.coverPoster.loadDisplayMode = "scaleToFit"
     else

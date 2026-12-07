@@ -88,7 +88,7 @@ sub onCardChanged()
     if u <> m.lastUri then
         m.lastUri = u
         if u <> invalid and (Left(LCase(u.Trim()), 7) = "http://" or Left(LCase(u.Trim()), 8) = "https://") then
-            m.coverPoster.uri = u.Trim()
+            m.coverPoster.uri = OptimizeTmdbImageUrl(u.Trim(), false)
             m.coverPoster.visible = true
             m.placeholderGlyph.visible = false
         else

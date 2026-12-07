@@ -99,7 +99,7 @@ sub init()
     m.top.observeField("favoriteItems", "onFavoriteItemsChanged")
 
     typo = GetTypography()
-    if m.heroTitleLabel <> invalid then UiFont(m.heroTitleLabel, 48, true)
+    if m.heroTitleLabel <> invalid then UiFont(m.heroTitleLabel, 54, true)
     if m.heroDescLabel <> invalid then UiFont(m.heroDescLabel, typo.body, false)
 
     updateClockText()
@@ -234,8 +234,15 @@ sub updateHeaderCounters()
         else if m.catalogError <> "" then
             m.headerBar.syncStatusText = "Atenção na conexão"
         else
-            m.headerBar.syncStatusText = liveCount.ToStr() + " canais • " + vodCount.ToStr() + " filmes • " + seriesCount.ToStr() + " séries"
-            if info.catalogOnDemand = true then m.headerBar.syncStatusText = liveCount.ToStr() + " canais • catálogo ativo"
+            expDateStr = SafeToString(info.expirationDateFormatted, "").Trim()
+            if expDateStr <> "" and LCase(expDateStr) <> "ilimitado" and LCase(expDateStr) <> "indisponível" then
+                shortExp = expDateStr
+                if Len(shortExp) >= 5 then shortExp = Left(shortExp, 5)
+                m.headerBar.syncStatusText = "Ativo até " + shortExp
+            else
+                m.headerBar.syncStatusText = liveCount.ToStr() + " canais • " + vodCount.ToStr() + " filmes • " + seriesCount.ToStr() + " séries"
+                if info.catalogOnDemand = true then m.headerBar.syncStatusText = liveCount.ToStr() + " canais • catálogo ativo"
+            end if
         end if
     else
         if m.isLoadingCatalog then
@@ -266,13 +273,13 @@ sub updateHeaderCounters()
     if m.topStatusLabel <> invalid then m.topStatusLabel.text = SafeToString(m.headerBar.syncStatusText, "JessFlix")
 end sub
 
-function extractSafePosterUrl(rawUrl as dynamic) as string
+function extractSafePosterUrl(rawUrl as dynamic, isBackdrop = false as boolean) as string
     u = SafeToString(rawUrl, "").Trim()
     if u = "" then return ""
     lu = LCase(u)
     if Left(lu, 7) <> "http://" and Left(lu, 8) <> "https://" then return ""
     if SanitizeUrl(u) <> u then return ""
-    return u
+    return OptimizeTmdbImageUrl(u, isBackdrop)
 end function
 
 sub refreshHeroContent()
@@ -328,9 +335,9 @@ sub refreshHeroContent()
 
     if m.heroBackdrop <> invalid then
         if m.top.visible then
-            bUrl = extractSafePosterUrl(item.backdropPath)
-            if bUrl = "" then bUrl = extractSafePosterUrl(item.iconUrl)
-            if bUrl = "" then bUrl = extractSafePosterUrl(item.cover)
+            bUrl = extractSafePosterUrl(item.backdropPath, true)
+            if bUrl = "" then bUrl = extractSafePosterUrl(item.iconUrl, true)
+            if bUrl = "" then bUrl = extractSafePosterUrl(item.cover, true)
             m.heroBackdrop.uri = bUrl
         else
             m.heroBackdrop.uri = ""
@@ -366,13 +373,13 @@ sub updateHeroDots(totalCount as integer, activeIdx as integer)
             if showDot then
                 dot.translation = [curX, 0]
                 if i = activeIdx then
-                    dot.width = 26
-                    dot.color = "0xFFFFFFFF"
-                    curX = curX + 34
+                    dot.panelWidth = 28
+                    dot.fillColor = "0xFFFFFFFF"
+                    curX = curX + 36
                 else
-                    dot.width = 10
-                    dot.color = "0xFFFFFF55"
-                    curX = curX + 18
+                    dot.panelWidth = 8
+                    dot.fillColor = "0xFFFFFF55"
+                    curX = curX + 16
                 end if
             end if
         end if
@@ -588,15 +595,15 @@ sub refreshFocusVisuals()
         bgRect = m.topNavBgs[realIdx]
         lbl = m.topNavLbls[realIdx]
         if bRect <> invalid then
-            if isFocusedBtn then bRect.color = "0x38D9A9FF" else bRect.color = "0x00000000"
+            if isFocusedBtn then bRect.fillColor = "0xFFFFFFFF" else bRect.fillColor = "0x00000000"
         end if
         if bgRect <> invalid then
             if isFocusedBtn then
-                bgRect.color = "0xEB3B46FF"
+                bgRect.fillColor = "0xE83B48FF"
             else if isCurrentTab then
-                bgRect.color = "0x2B2848E8"
+                bgRect.fillColor = "0x332A60E8"
             else
-                bgRect.color = "0x00000000"
+                bgRect.fillColor = "0x00000000"
             end if
         end if
         if lbl <> invalid then
@@ -606,13 +613,13 @@ sub refreshFocusVisuals()
 
     ' Row 1: Hero Buttons
     if m.heroBtnPlayBorder <> invalid then
-        if not sidebarTaken and m.focusRow = 1 and m.focusCol = 0 then m.heroBtnPlayBorder.color = "0xFFFFFFFF" else m.heroBtnPlayBorder.color = "0xEB3B46FF"
+        if not sidebarTaken and m.focusRow = 1 and m.focusCol = 0 then m.heroBtnPlayBorder.fillColor = "0xFFFFFFFF" else m.heroBtnPlayBorder.fillColor = "0xE83B48FF"
     end if
     if m.heroBtnFavBorder <> invalid then
-        if not sidebarTaken and m.focusRow = 1 and m.focusCol = 1 then m.heroBtnFavBorder.color = "0xFFFFFFFF" else m.heroBtnFavBorder.color = "0x424064FF"
+        if not sidebarTaken and m.focusRow = 1 and m.focusCol = 1 then m.heroBtnFavBorder.fillColor = "0xFFFFFFFF" else m.heroBtnFavBorder.fillColor = "0x4B4774FF"
     end if
     if m.heroBtnInfoBorder <> invalid then
-        if not sidebarTaken and m.focusRow = 1 and m.focusCol = 2 then m.heroBtnInfoBorder.color = "0xFFFFFFFF" else m.heroBtnInfoBorder.color = "0x424064FF"
+        if not sidebarTaken and m.focusRow = 1 and m.focusCol = 2 then m.heroBtnInfoBorder.fillColor = "0xFFFFFFFF" else m.heroBtnInfoBorder.fillColor = "0x4B4774FF"
     end if
 
     ' Row >= 2: Trilhos horizontais

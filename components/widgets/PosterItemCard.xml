@@ -13,6 +13,7 @@
     <field id="progressRatio" type="float" value="-1" onChange="onCardChanged" />
   </interface>
   <script type="text/brightscript" uri="pkg:/source/utils/AppTheme.brs" />
+  <script type="text/brightscript" uri="pkg:/source/utils/UrlSanitizer.brs" />
   <script type="text/brightscript" uri="pkg:/components/widgets/PosterItemCard.brs" />
   <children>
     <RoundedPanel id="figmaOutline" visible="false" fillColor="0xEB040BFF" />

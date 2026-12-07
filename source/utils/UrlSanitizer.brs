@@ -244,3 +244,19 @@ function SanitizePlaybackMessage(message as string, request as dynamic) as strin
     clean = CreateObject("roRegex", "(token|password|username|secret)[ :=]+[^\s,;]+", "i").ReplaceAll(clean, "[dado protegido]")
     return clean
 end function
+
+' Redimensiona URLs TMDB para caber com folga na resolucao UI 1280x720 / FHD sem estourar VRAM
+' nem disparar sg.scene.bitmap.big (ex.: substitui w780, original, w1280, w600_and_h900_bestv2 por w342).
+function OptimizeTmdbImageUrl(rawUrl as dynamic, isBackdrop = false as boolean) as string
+    u = SafeToString(rawUrl, "").Trim()
+    if u = "" then return ""
+    lu = LCase(u)
+    if Instr(1, lu, "image.tmdb.org/t/p/") = 0 then return u
+    targetSize = "w342"
+    if isBackdrop and Instr(1, lu, "h900") = 0 and Instr(1, lu, "w600") = 0 then
+        ' Para backdrops/posters em 1280x720, w342 garante altura <= 513px mesmo em artes portrait
+        targetSize = "w342"
+    end if
+    re = CreateObject("roRegex", "/t/p/(original|w1280|w780|w600_and_h900_bestv2|w500)/", "i")
+    return re.ReplaceAll(u, "/t/p/" + targetSize + "/")
+end function
