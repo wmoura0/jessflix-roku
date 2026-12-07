@@ -232,6 +232,9 @@ sub onPlaybackRequestChanged()
     m.osdFocusedZone = "transport"
     m.osdControlIndex = 2
     updateOsdControlsLayout()
+    ' Posiciona foco inicial sempre no botao Play (btnId=2) para filmes (idx=1), series (idx=2) e live (idx=0)
+    resetOsdFocusToPlay()
+    updateOsdFocusVisual()
     updateTimeLabel()
 
     m.errorOverlay.visible = false
@@ -488,6 +491,7 @@ sub onVideoStateChanged()
                 m.osdSubtitleLabel.text = SafeToString(m.currentRequest.subtitle, "Reproduzindo no JessFlix")
             end if
             m.osdHideTimer.control = "stop"
+            m.osdHideTimer.duration = 5
             m.osdHideTimer.control = "start"
         end if
     else if state = "paused" then
@@ -826,24 +830,36 @@ sub updateOsdFocusVisual()
     end if
 end sub
 
-sub showOsdOverlay(resetFocus = false as boolean)
+sub resetOsdFocusToPlay()
+    m.osdFocusedZone = "transport"
+    if m.osdVisibleButtons <> invalid then
+        for i = 0 to m.osdVisibleButtons.Count() - 1
+            if m.osdVisibleButtons[i] = 2 then
+                m.osdControlIndex = i
+                exit for
+            end if
+        end for
+    end if
+end sub
+
+' Decisao de timer do OSD (P0-1):
+' - navMode=true (acordar/navegar no OSD): 10s para permitir chegar a Episodios (3x right + OK) sem sumir no meio.
+' - navMode=false (inicio/retomada passiva): 5s para liberar a tela rapidamente durante reproducao normal.
+sub showOsdOverlay(resetFocus = false as boolean, navMode = false as boolean)
     if m.top.previewMode then return
     if resetFocus then
-        m.osdFocusedZone = "transport"
-        if m.osdVisibleButtons <> invalid then
-            for i = 0 to m.osdVisibleButtons.Count() - 1
-                if m.osdVisibleButtons[i] = 2 then
-                    m.osdControlIndex = i
-                    exit for
-                end if
-            end for
-        end if
+        resetOsdFocusToPlay()
     end if
     updateOsdControlsLayout()
     updateTimeLabel()
     m.osdOverlay.visible = true
     if m.osdHideTimer <> invalid then
         m.osdHideTimer.control = "stop"
+        if navMode then
+            m.osdHideTimer.duration = 10
+        else
+            m.osdHideTimer.duration = 5
+        end if
         m.osdHideTimer.control = "start"
     end if
 end sub
@@ -1117,6 +1133,8 @@ function onKeyEvent(key as string, press as boolean) as boolean
         return true
     end if
 
+    if m.top.previewMode = true then return false
+
     if key = "back" then
         closePlayerSafely()
         return true
@@ -1135,10 +1153,30 @@ function onKeyEvent(key as string, press as boolean) as boolean
         return false
     end if
 
-    ' Se controles estão ocultos: setas ou OK APENAS acordam o overlay e posicionam o foco em Play/Pause.
+    ' P0-1: Se controles estao ocultos, NUNCA resetar foco para Play:
+    ' - OK acorda o OSD mantendo foco anterior sem executar acao nesse primeiro OK.
+    ' - left/right acordam o OSD e ja movem o foco uma posicao na direcao apertada.
+    ' - up/down acordam o OSD mantendo a zona anterior.
     if not m.osdOverlay.visible then
-        if key = "OK" or key = "left" or key = "right" or key = "up" or key = "down" then
-            showOsdOverlay(true)
+        if key = "OK" then
+            showOsdOverlay(false, true)
+            return true
+        else if key = "left" then
+            showOsdOverlay(false, true)
+            if m.osdFocusedZone = "transport" and m.osdVisibleButtons <> invalid and m.osdVisibleButtons.Count() > 0 then
+                if m.osdControlIndex > 0 then m.osdControlIndex = m.osdControlIndex - 1
+                updateOsdFocusVisual()
+            end if
+            return true
+        else if key = "right" then
+            showOsdOverlay(false, true)
+            if m.osdFocusedZone = "transport" and m.osdVisibleButtons <> invalid and m.osdVisibleButtons.Count() > 0 then
+                if m.osdControlIndex + 1 < m.osdVisibleButtons.Count() then m.osdControlIndex = m.osdControlIndex + 1
+                updateOsdFocusVisual()
+            end if
+            return true
+        else if key = "up" or key = "down" then
+            showOsdOverlay(false, true)
             return true
         end if
         return false
@@ -1150,28 +1188,28 @@ function onKeyEvent(key as string, press as boolean) as boolean
             if m.osdControlIndex > 0 then m.osdControlIndex = m.osdControlIndex - 1
             updateOsdFocusVisual()
         end if
-        showOsdOverlay(false)
+        showOsdOverlay(false, true)
         return true
     else if key = "right" then
         if m.osdFocusedZone = "transport" and m.osdVisibleButtons <> invalid and m.osdVisibleButtons.Count() > 0 then
             if m.osdControlIndex + 1 < m.osdVisibleButtons.Count() then m.osdControlIndex = m.osdControlIndex + 1
             updateOsdFocusVisual()
         end if
-        showOsdOverlay(false)
+        showOsdOverlay(false, true)
         return true
     else if key = "up" then
         if m.osdFocusedZone = "transport" then
             m.osdFocusedZone = "back"
             updateOsdFocusVisual()
         end if
-        showOsdOverlay(false)
+        showOsdOverlay(false, true)
         return true
     else if key = "down" then
         if m.osdFocusedZone = "back" then
             m.osdFocusedZone = "transport"
             updateOsdFocusVisual()
         end if
-        showOsdOverlay(false)
+        showOsdOverlay(false, true)
         return true
     else if key = "OK" then
         executeFocusedOsdAction()
