@@ -8,7 +8,7 @@
 sub init()
     m.bootTimer = PerfStart()
     print "[BOOT] MainScene initialized"
-    print "[HOME][BOOT_START] Iniciando boot do JessFlix Roku v3.0.0"
+    print "[HOME][BOOT_START] Iniciando boot do JessFlix Roku v3.0.2"
     m.figmaSidebar=m.top.findNode("globalSidebar")
     m.globalHeader=m.top.findNode("globalHeader")
     m.figmaSidebar.observeField("selectedIndex","onGlobalSidebarSelected")
@@ -153,6 +153,8 @@ sub init()
     m.catalogDiagnostics = {}
     m.catalogUncategorized = {movies: 0, series: 0}
     m.fullCatalogQueued = {movies: false, series: false}
+    m.fullCatalogRetries = {movies: 0, series: 0}
+    m.enqueueFullCatalogBg = false
     m.savedPlaylists = []
     m.deviceInfoSummary = {
         modelName: "Roku TV",
@@ -247,6 +249,18 @@ sub init()
     m.storageTask.observeField("state", "onStorageTaskStateChanged")
     m.xtreamTask.observeField("response", "onXtreamTaskResponse")
     m.xtreamTask.observeField("state", "onXtreamTaskStateChanged")
+    m.epgTask = m.top.findNode("epgTask")
+    m.epgBusy = false
+    m.epgTokenCounter = 50000
+    m.epgActiveToken = 0
+    m.epgActiveReq = invalid
+    m.epgPendingReq = invalid
+    m.epgMemCache = {}
+    m.epgMemOrder = []
+    if m.epgTask <> invalid then
+        m.epgTask.observeField("response", "onEpgTaskResponse")
+        m.epgTask.observeField("state", "onEpgTaskStateChanged")
+    end if
     m.m3uTask.observeField("response", "onM3uTaskResponse")
     m.inputTask.observeField("receivedPayload", "onExternalInputReceived")
 
@@ -1167,7 +1181,10 @@ sub navigateToView(viewName as string, pushCurrent = true as boolean)
     navCheckpoint("NAV_COMPLETE", viewName)
     print "[JESSFLIX_LOG][FOCUS_RESTORE] view=" + viewName
     m.navTransitionBusy = false
-    if viewName <> "player" then scheduleSearchIndexTick()
+    if viewName <> "player" then
+        processNextXtreamQueueItem()
+        scheduleSearchIndexTick()
+    end if
 end sub
 
 sub onScreenNavigateBack(event = invalid as dynamic)
@@ -1415,6 +1432,10 @@ function buildSectionPayload(secKey as string, secTitle as string, overrideCateg
 end function
 
 sub openCatalogSection(secKey as string, secTitle as string, initialCategoryId = "" as string)
+    if secKey = "live" then
+        preemptBackgroundTasksForLive("open_live_section")
+        print "[LIVE_TRACE] stage=open_section liveCount=" + m.liveStreams.Count().ToStr()
+    end if
     m.currentSectionKey = secKey
     m.currentSectionTitle = secTitle
     m.sectionScreen.scopeKey = m.scopeKey
@@ -1464,20 +1485,158 @@ sub onSectionItemSelected()
     end if
 end sub
 
+sub preemptBackgroundTasksForLive(reason as string)
+    if m.activeXtreamOp <> invalid then
+        if m.activeXtreamOp.fullCatalogBg = true or m.activeXtreamOp.searchIndex = true or m.activeXtreamOp.homeSeed = true then
+            m.xtreamTask.cancelRequested = true
+            print "[QUEUE_TRACE] stage=preempt_for_live reason=" + reason + " cancelledType=" + SafeToString(m.activeXtreamOp.reqType, "") + " cat=" + SafeToString(m.activeXtreamOp.catId, "")
+        end if
+    end if
+end sub
+
+sub cacheEpgInMemory(streamIdStr as string, epgList as object)
+    if streamIdStr = "" or epgList = invalid then return
+    if m.epgMemCache = invalid then m.epgMemCache = {}
+    if m.epgMemOrder = invalid then m.epgMemOrder = []
+    nowSecs = CreateObject("roDateTime").AsSeconds()
+    m.epgMemCache[streamIdStr] = { epg: epgList, cachedAt: nowSecs }
+    for i = 0 to m.epgMemOrder.Count() - 1
+        if m.epgMemOrder[i] = streamIdStr then
+            m.epgMemOrder.Delete(i)
+            exit for
+        end if
+    end for
+    m.epgMemOrder.Push(streamIdStr)
+    while m.epgMemOrder.Count() > 64
+        evictId = m.epgMemOrder.Shift()
+        if evictId <> invalid then m.epgMemCache.Delete(evictId)
+    end while
+end sub
+
+function readEpgFromMemory(streamIdStr as string) as dynamic
+    if streamIdStr = "" or m.epgMemCache = invalid then return invalid
+    entry = m.epgMemCache[streamIdStr]
+    if entry = invalid or type(entry) <> "roAssociativeArray" then return invalid
+    nowSecs = CreateObject("roDateTime").AsSeconds()
+    age = nowSecs - SafeToInt(entry.cachedAt, 0)
+    if age < 0 then return invalid
+    if type(entry.epg) = "roArray" then
+        if entry.epg.Count() > 0 and age <= 900 and EpgHasCurrentOrUpcoming(entry.epg, nowSecs) then
+            return entry.epg
+        else if entry.epg.Count() = 0 and age <= 300 then
+            return entry.epg
+        end if
+    end if
+    return invalid
+end function
+
+sub dispatchDedicatedEpgRequest(streamId as integer)
+    if streamId <= 0 or m.epgTask = invalid then return
+    if m.currentAccount.serverUrl = "" or m.currentAccount.username = "" or m.currentAccount.password = "" then return
+    m.epgPendingReq = { streamId: streamId, navEpoch: m.navigationEpoch, clock: PerfStart() }
+    if m.epgBusy or UCase(SafeToString(m.epgTask.state, "DONE")) = "RUN" then
+        if m.epgActiveReq <> invalid and SafeToInt(m.epgActiveReq.streamId, 0) = streamId then
+            m.epgPendingReq = invalid
+            return
+        end if
+        m.epgTask.cancelRequested = true
+        print "[EPG_TRACE] stage=cancel_stale oldStream=" + SafeToString(m.epgActiveReq.streamId, "0") + " newStream=" + streamId.ToStr()
+        return
+    end if
+    startNextDedicatedEpgRequest()
+end sub
+
+sub startNextDedicatedEpgRequest()
+    if m.epgTask = invalid or m.epgPendingReq = invalid then return
+    if m.epgBusy or UCase(SafeToString(m.epgTask.state, "DONE")) = "RUN" then return
+    req = m.epgPendingReq
+    m.epgPendingReq = invalid
+    if m.activeView <> "section" or m.currentSectionKey <> "live" or req.navEpoch <> m.navigationEpoch then return
+    m.epgTokenCounter = SafeToInt(m.epgTokenCounter, 50000) + 1
+    m.epgActiveToken = m.epgTokenCounter
+    m.epgActiveReq = req
+    m.epgBusy = true
+    m.epgTask.cancelRequested = false
+    m.epgTask.requestToken = m.epgActiveToken
+    m.epgTask.requestType = "short_epg"
+    m.epgTask.serverUrl = m.currentAccount.serverUrl
+    m.epgTask.username = m.currentAccount.username
+    m.epgTask.password = m.currentAccount.password
+    m.epgTask.categoryId = "all"
+    m.epgTask.targetId = req.streamId
+    m.epgTask.timeoutMs = 6000
+    m.epgTask.forceRefresh = false
+    print "[EPG_TRACE] stage=dispatch_dedicated streamId=" + req.streamId.ToStr() + " token=" + m.epgActiveToken.ToStr()
+    m.epgTask.control = "RUN"
+end sub
+
+sub onEpgTaskStateChanged()
+    if m.epgTask = invalid then return
+    st = UCase(SafeToString(m.epgTask.state, ""))
+    if st = "STOP" and m.epgBusy = true and m.epgTask.response = invalid then
+        m.epgBusy = false
+        m.epgActiveReq = invalid
+    end if
+    if st <> "RUN" then startNextDedicatedEpgRequest()
+end sub
+
+sub onEpgTaskResponse()
+    if m.epgTask = invalid then return
+    resp = m.epgTask.response
+    if resp = invalid then return
+    m.epgTask.response = invalid
+    m.epgBusy = false
+    activeReq = m.epgActiveReq
+    m.epgActiveReq = invalid
+    if activeReq = invalid or SafeToInt(resp.requestToken, 0) <> m.epgActiveToken then
+        startNextDedicatedEpgRequest()
+        return
+    end if
+    sIdStr = SafeToInt(resp.targetId, activeReq.streamId).ToStr()
+    elapsedMs = 0
+    if activeReq.clock <> invalid then elapsedMs = activeReq.clock.TotalMilliseconds()
+    if resp.isSuccess = true and type(resp.epg) = "roArray" then
+        cacheEpgInMemory(sIdStr, resp.epg)
+        srcLabel = "network"
+        if resp.fromCache = true then srcLabel = "disk_cache"
+        print "[EPG_TRACE] stage=ready source=" + srcLabel + " streamId=" + sIdStr + " listings=" + resp.epg.Count().ToStr() + " ms=" + elapsedMs.ToStr()
+        if m.activeView = "section" and m.currentSectionKey = "live" and activeReq.navEpoch = m.navigationEpoch then
+            print "[JESSFLIX_LOG][EPG_READY]"
+            m.sectionScreen.epgData = {id: sIdStr, epg: resp.epg}
+        end if
+    else
+        print "[EPG_TRACE] stage=failed streamId=" + sIdStr + " cancelled=" + (resp.errorStatus = "cancelled").ToStr() + " ms=" + elapsedMs.ToStr()
+        if resp.errorStatus <> "cancelled" and m.activeView = "section" and m.currentSectionKey = "live" and activeReq.navEpoch = m.navigationEpoch then
+            m.sectionScreen.epgData = {id: sIdStr, epg: []}
+        end if
+    end if
+    startNextDedicatedEpgRequest()
+end sub
+
 sub onLiveFocusRequest()
     request = m.sectionScreen.liveFocusRequest
     if request = invalid or m.activeView <> "section" or m.currentSectionKey <> "live" then return
     item = request.item
     if item = invalid then return
     if m.activeSourceMode <> "xtream" or not m.currentAccount.isAuthenticated then return
-    pending = []
-    for each op in m.xtreamQueue
-        if op.reqType <> "short_epg" then pending.Push(op)
-    end for
-    m.xtreamQueue = pending
     streamId = SafeToInt(item.streamId, SafeToInt(item.id, 0))
-    if streamId > 0 then
-        print "[JESSFLIX_LOG][EPG_REQUEST] streamId=" + streamId.ToStr()
+    if streamId <= 0 then return
+    sIdStr = streamId.ToStr()
+    memHit = readEpgFromMemory(sIdStr)
+    if memHit <> invalid then
+        print "[EPG_TRACE] stage=mem_cache_hit streamId=" + sIdStr + " listings=" + memHit.Count().ToStr() + " ms=0"
+        m.sectionScreen.epgData = {id: sIdStr, epg: memHit}
+        return
+    end if
+    print "[JESSFLIX_LOG][EPG_REQUEST] streamId=" + sIdStr
+    if m.epgTask <> invalid then
+        dispatchDedicatedEpgRequest(streamId)
+    else
+        pending = []
+        for each op in m.xtreamQueue
+            if op.reqType <> "short_epg" then pending.Push(op)
+        end for
+        m.xtreamQueue = pending
         queueXtreamRequest("short_epg", "all", streamId, false)
     end if
 end sub
@@ -2121,6 +2280,11 @@ sub clearAllActiveSessionState()
     m.catalogDiagnostics = {}
     m.catalogUncategorized = {movies: 0, series: 0}
     m.fullCatalogQueued = {movies: false, series: false}
+    m.fullCatalogRetries = {movies: 0, series: 0}
+    m.enqueueFullCatalogBg = false
+    m.epgMemCache = {}
+    m.epgMemOrder = []
+    m.epgPendingReq = invalid
     m.loginScreen.hasActiveCatalog = false
     syncInMemoryPersistenceToScreens()
     refreshHomeDynamicData()
@@ -2168,6 +2332,7 @@ sub queueXtreamRequest(reqType as string, catId = "all" as string, targetId = 0 
         forceRefresh: forceRefresh,
         favoriteHydration: (catId = "favorite"),
         homeSeed: m.enqueueHomeSeed = true,
+        fullCatalogBg: m.enqueueFullCatalogBg = true,
         searchIndex: m.enqueueSearchIndex = true,
         navEpoch: m.navigationEpoch
     }
@@ -2225,10 +2390,11 @@ sub processNextXtreamQueueItem()
             end for
         end if
     end if
-    ' Priority 1: interactive requests (auth, categories, live, details, EPG, user-selected categories)
+    ' Priority 1: interactive requests (auth, categories, live_streams fora da Home, details, EPG, user-selected categories)
+    ' TV ao vivo nunca fica bloqueada atras de fullCatalogBg (filmes/series completos).
     for i = 0 to m.xtreamQueue.Count() - 1
         if selected>=0 then exit for
-        if m.xtreamQueue[i].homeSeed <> true and m.xtreamQueue[i].searchIndex <> true and m.xtreamQueue[i].favoriteHydration <> true then
+        if m.xtreamQueue[i].homeSeed <> true and m.xtreamQueue[i].searchIndex <> true and m.xtreamQueue[i].favoriteHydration <> true and m.xtreamQueue[i].fullCatalogBg <> true then
             isBgLiveAll = (m.activeView = "home" and m.xtreamQueue[i].reqType = "live_streams" and m.xtreamQueue[i].catId = "all")
             if not isBgLiveAll then
                 selected = i
@@ -2249,6 +2415,15 @@ sub processNextXtreamQueueItem()
             if pendingItem.homeSeed = true then print "[JESSFLIX_LOG][HOME_SEED_DEFERRED] queue=true"
         end for
     end if
+    ' Priority 2.5: Live TV 'all' logo apos homeSeed (sempre ANTES de fullCatalogBg e SearchIndex)
+    if selected < 0 and m.activeView = "home" then
+        for i = 0 to m.xtreamQueue.Count() - 1
+            if m.xtreamQueue[i].reqType = "live_streams" and m.xtreamQueue[i].catId = "all" and m.xtreamQueue[i].searchIndex <> true then
+                selected = i
+                exit for
+            end if
+        end for
+    end if
     ' Priority 3: Favorite hydration requests (background, does not starve interactive)
     if selected < 0 then
         for i = 0 to m.xtreamQueue.Count() - 1
@@ -2258,10 +2433,11 @@ sub processNextXtreamQueueItem()
             end if
         end for
     end if
-    ' Priority 3.5: Deferred background live_streams "all" when on Home
-    if selected < 0 and m.activeView = "home" then
+    ' Priority 3.5: Background full-catalog ingestion ('all') when not in Player / Live TV preview and after Live TV sync
+    isPlayerBusy = (m.activeView = "player") or (m.videoPlayerScreen <> invalid and m.videoPlayerScreen.visible = true)
+    if selected < 0 and not isPlayerBusy and m.isCatalogLoading <> true then
         for i = 0 to m.xtreamQueue.Count() - 1
-            if m.xtreamQueue[i].reqType = "live_streams" and m.xtreamQueue[i].catId = "all" and m.xtreamQueue[i].searchIndex <> true then
+            if m.xtreamQueue[i].fullCatalogBg = true then
                 selected = i
                 exit for
             end if
@@ -2339,6 +2515,7 @@ sub processNextXtreamQueueItem()
     m.xtreamTask.favoriteScopeKey = m.scopeKey
     m.xtreamTask.forceRefresh = op.forceRefresh
     print "[JESSFLIX_LOG][XTREAM_REQUEST_DISPATCHED] requestId=" + token.ToStr() + " type=" + op.reqType
+    print "[QUEUE_TRACE] stage=dispatch token=" + token.ToStr() + " type=" + op.reqType + " cat=" + SafeToString(op.catId, "all") + " bg=" + (op.fullCatalogBg = true).ToStr() + " seed=" + (op.homeSeed = true).ToStr() + " sidx=" + (op.searchIndex = true).ToStr() + " remaining=" + m.xtreamQueue.Count().ToStr()
     refreshHomeDynamicData()
     if m.xtreamWatchdog <> invalid then
         m.xtreamOperationClock = CreateObject("roTimespan")
@@ -2372,6 +2549,19 @@ sub onXtreamWatchdogFired()
 end sub
 
 sub onXtreamTaskStateChanged()
+    st = UCase(SafeToString(m.xtreamTask.state, ""))
+    if st = "STOP" and m.isXtreamTaskBusy = true and m.activeXtreamOp <> invalid and m.xtreamTask.response = invalid then
+        print "[JESSFLIX_LOG][XTREAM_ABNORMAL_STOP] requestId=" + m.activeXtreamToken.ToStr() + " type=" + SafeToString(m.activeXtreamOp.reqType, "")
+        m.xtreamTask.response = {
+            requestToken: m.activeXtreamToken,
+            requestType: m.activeXtreamOp.reqType,
+            categoryId: m.activeXtreamOp.catId,
+            isSuccess: false,
+            httpCode: 0,
+            message: "Operação Xtream interrompida inesperadamente. A fila continuará automaticamente."
+        }
+        return
+    end if
     processNextXtreamQueueItem()
 end sub
 
@@ -2414,6 +2604,13 @@ sub onXtreamTaskResponse()
                     if type(seed.tried)="roAssociativeArray" then seed.tried.Delete(activeOp.catId)
                 end if
             end if
+        end if
+        if activeOp.fullCatalogBg = true then
+            bgKind = "movies"
+            if activeOp.reqType = "series_list" then bgKind = "series"
+            if type(m.fullCatalogQueued) <> "roAssociativeArray" then m.fullCatalogQueued = {movies: false, series: false}
+            m.fullCatalogQueued[bgKind] = false
+            queueFullCatalogBackground(bgKind)
         end if
         if activeOp.searchIndex = true then
             cancelledKind = "movies"
@@ -2495,10 +2692,23 @@ sub onXtreamTaskResponse()
     end if
     if resp.isSuccess <> true then
         if reqType = "vod_streams" or reqType = "series_list" then
-            if m.diskFailures = invalid then m.diskFailures = {}
-            m.diskFailures[reqType + ":" + activeOp.catId] = true
             failKind = "movies"
             if reqType = "series_list" then failKind = "series"
+            if activeOp.fullCatalogBg = true and activeOp.catId = "all" then
+                if type(m.fullCatalogRetries) <> "roAssociativeArray" then m.fullCatalogRetries = {movies: 0, series: 0}
+                tries = SafeToInt(m.fullCatalogRetries[failKind], 0) + 1
+                m.fullCatalogRetries[failKind] = tries
+                if tries < 2 then
+                    if type(m.fullCatalogQueued) <> "roAssociativeArray" then m.fullCatalogQueued = {movies: false, series: false}
+                    m.fullCatalogQueued[failKind] = false
+                else
+                    if m.diskFailures = invalid then m.diskFailures = {}
+                    m.diskFailures[reqType + ":all"] = true
+                end if
+            else
+                if m.diskFailures = invalid then m.diskFailures = {}
+                m.diskFailures[reqType + ":" + activeOp.catId] = true
+            end if
             CategoryTrace("CATEGORY_LOAD_FAILED", failKind, activeOp.catId, httpCode, respToken)
             print "[JESSFLIX_LOG][CATEGORY_LOAD_FAILED] HTTP_STATUS=" + httpCode.ToStr() + " type=" + reqType
             if m.activeView = "section" then
@@ -2591,7 +2801,7 @@ sub onXtreamTaskResponse()
         end if
         if resp.sidxIndexed = true then
             if activeOp.catId = "all" then
-                markSearchAllIndexed(navKind)
+                markSearchAllIndexed(navKind, resp.diskManifest)
             else
                 markSearchCategoryIndexedFromNav(navKind, activeOp.catId)
             end if
@@ -2701,6 +2911,11 @@ sub onXtreamTaskResponse()
             end if
             m.diskCatalogs = []
             m.diskFailures = {}
+            m.epgMemCache = {}
+            m.epgMemOrder = []
+            m.epgPendingReq = invalid
+            m.fullCatalogQueued = {movies: false, series: false}
+            m.fullCatalogRetries = {movies: 0, series: 0}
             m.homeProjectionSnapshot = invalid
             m.homeSeeds = {}
             m.pendingSectionPage = invalid
@@ -2782,7 +2997,11 @@ sub onXtreamTaskResponse()
                 }
             end if
         else
-            m.liveStreams = streamItems
+            if streamItems.Count() > 0 or m.liveStreams.Count() = 0 then
+                m.liveStreams = streamItems
+            else
+                print "[JESSFLIX_LOG][LIVE_SYNC_PRESERVED_PREVIOUS] prevCount=" + m.liveStreams.Count().ToStr()
+            end if
             print "[JESSFLIX_LOG][LIVE_SYNC_COMPLETE] type=live_streams count=" + m.liveStreams.Count().ToStr()
             print "[JESSFLIX_LOG][LIVE_STREAMS_SUCCESS] HTTP " + httpCode.ToStr() + " - " + m.liveStreams.Count().ToStr() + " canais armazenados"
             processCatalogQueue()
@@ -3235,7 +3454,9 @@ function buildSettingsStateSnapshot() as object
         localIp: SafeToString(m.deviceInfoSummary.localIp, ""),
         lastHttpStatus: m.lastHttpStatus,
         catalogDiagnostics: m.catalogDiagnostics,
-        catalogUncategorized: m.catalogUncategorized
+        catalogUncategorized: m.catalogUncategorized,
+        diskManifestCount: m.diskCatalogs.Count(),
+        searchIndexSummary: searchIndexProgressText("all")
     }
 end function
 
@@ -4108,6 +4329,7 @@ function buildSeriesProgressMap(seriesId as string) as object
 end function
 
 sub beginPlayback(request as object, preview as boolean)
+    preemptBackgroundTasksForLive("begin_playback")
     if m.videoPlayerScreen.visible = true then
         m.videoPlayerScreen.callFunc("stopPlayback")
         onPlayerProgressReported()
@@ -4398,7 +4620,7 @@ sub seedDiskHome(kind as string, categories as object)
                 state.tried[id] = true
                 cached = false
                 for each entry in m.diskCatalogs
-                    if entry.kind = kind and (entry.categoryId = id or entry.categoryId = "all") then cached = true
+                    if entry.kind = kind and (entry.categoryId = id or (entry.categoryId = "all" and diskAllManifestCoversCategory(entry, id))) then cached = true
                 end for
                 if cached then
                     print "[HOME][CACHE_HIT] kind=" + kind + " id=" + id
@@ -4458,18 +4680,38 @@ sub queueFullCatalogBackground(kind as string)
     m.fullCatalogQueued[kind] = true
     reqType = "vod_streams"
     if kind = "series" then reqType = "series_list"
+    m.enqueueFullCatalogBg = true
     queueXtreamRequest(reqType, "all", 0, false)
+    m.enqueueFullCatalogBg = false
 end sub
 
-sub markSearchAllIndexed(kind as string)
+function diskAllManifestCoversCategory(allEntry as object, normCat as string) as boolean
+    if allEntry = invalid or type(allEntry) <> "roAssociativeArray" then return false
+    if normCat = "" or normCat = "all" or normCat = "favorites" then return true
+    if type(allEntry.categoryRanges) = "roAssociativeArray" then
+        r = allEntry.categoryRanges[normCat]
+        if r <> invalid and SafeToInt(r.count, 0) > 0 then return true
+    end if
+    return false
+end function
+
+sub markSearchAllIndexed(kind as string, diskManifest = invalid as dynamic)
     if m.searchIndexState = invalid or m.searchIndexState[kind] = invalid then return
     st = m.searchIndexState[kind]
+    coveredCount = 0
+    remainingQueue = []
     for each cid in st.allIds
-        st.indexed[cid] = true
+        if st.indexed[cid] = true or diskAllManifestCoversCategory(diskManifest, cid) then
+            st.indexed[cid] = true
+            coveredCount = coveredCount + 1
+        else
+            remainingQueue.Push(cid)
+        end if
     end for
-    st.queue = []
+    st.queue = remainingQueue
     st.inFlight = ""
-    st.complete = true
+    st.complete = (st.queue.Count() = 0)
+    print "[SEARCH_TRACE] stage=all_indexed kind=" + kind + " covered=" + coveredCount.ToStr() + "/" + st.allIds.Count().ToStr() + " pending=" + st.queue.Count().ToStr() + " complete=" + st.complete.ToStr()
     updateSearchIndexUiIndicator()
 end sub
 
@@ -4479,7 +4721,10 @@ sub ensureDiskCategory(kind as string, category as string)
     if m.enqueueHomeSeed <> true then
         for each queued in m.xtreamQueue
             if queued.catId = category then
-                if (kind = "movies" and queued.reqType = "vod_streams") or (kind = "series" and queued.reqType = "series_list") then queued.homeSeed = false
+                if (kind = "movies" and queued.reqType = "vod_streams") or (kind = "series" and queued.reqType = "series_list") then
+                    queued.homeSeed = false
+                    if category = "all" then queued.fullCatalogBg = false
+                end if
             end if
         end for
     end if
@@ -4487,24 +4732,34 @@ sub ensureDiskCategory(kind as string, category as string)
     categories = m.vodCategories
     if kind = "series" then categories = m.seriesCategories
     if CatalogCategoryCount(categories) = 0 then return
-    if category <> "all" then
+    normTargetCat = NormalizeCategoryId(category, category)
+    if normTargetCat <> "all" then
         permitted = false
         for each cat in CatalogVisibleCategories(categories)
-            if SafeToString(cat.categoryId, SafeToString(cat.id, "")) = category then permitted = true
+            if NormalizeCategoryId(cat.categoryId, NormalizeCategoryId(cat.id, "")) = normTargetCat then permitted = true
         end for
-        if category = "0" and type(m.catalogUncategorized) = "roAssociativeArray" and SafeToInt(m.catalogUncategorized[kind], 0) > 0 then permitted = true
-        if not permitted or CategoryIsHidden(m.hiddenCategories, kind, category) then return
+        if normTargetCat = "0" and type(m.catalogUncategorized) = "roAssociativeArray" and SafeToInt(m.catalogUncategorized[kind], 0) > 0 then permitted = true
+        if not permitted or CategoryIsHidden(m.hiddenCategories, kind, normTargetCat) then return
     end if
     clockCatLookup = PerfStart()
     print "[CATEGORY][CACHE_LOOKUP] kind=" + kind + " category=" + category
     for each entry in m.diskCatalogs
-        if entry.kind = kind and (entry.categoryId = category or entry.categoryId = "all") then
-            elapsedHit = clockCatLookup.TotalMilliseconds()
-            print "[CATEGORY][CACHE_HIT] kind=" + kind + " category=" + category + " elapsedMs=" + elapsedHit.ToStr()
-            print "[JESSFLIX_LOG][CATEGORY_CACHE_HIT] kind=" + kind
-            return
+        if entry.kind = kind then
+            entryCat = NormalizeCategoryId(entry.categoryId, "")
+            isExactHit = (entryCat = normTargetCat)
+            isAllHit = (entryCat = "all" and (normTargetCat = "all" or diskAllManifestCoversCategory(entry, normTargetCat)))
+            if isExactHit or isAllHit then
+                elapsedHit = clockCatLookup.TotalMilliseconds()
+                hitSrc = "exact"
+                if not isExactHit then hitSrc = "all_covered"
+                print "[CATEGORY_TRACE] stage=cache_hit source=" + hitSrc + " kind=" + kind + " cat=" + normTargetCat + " ms=" + elapsedHit.ToStr()
+                print "[CATEGORY][CACHE_HIT] kind=" + kind + " category=" + category + " elapsedMs=" + elapsedHit.ToStr()
+                print "[JESSFLIX_LOG][CATEGORY_CACHE_HIT] kind=" + kind
+                return
+            end if
         end if
     end for
+    print "[CATEGORY_TRACE] stage=cache_miss_fetch kind=" + kind + " cat=" + normTargetCat + " diskManifests=" + m.diskCatalogs.Count().ToStr()
     reqType = "vod_streams"
     if kind = "series" then reqType = "series_list"
     if m.diskFailures <> invalid then
@@ -4512,7 +4767,7 @@ sub ensureDiskCategory(kind as string, category as string)
     end if
     pending = []
     for each operation in m.xtreamQueue
-        if operation.reqType <> reqType or operation.catId = "all" or operation.homeSeed = true or operation.searchIndex = true then pending.Push(operation)
+        if operation.reqType <> reqType or operation.catId = "all" or operation.homeSeed = true or operation.fullCatalogBg = true or operation.searchIndex = true then pending.Push(operation)
     end for
     m.xtreamQueue = pending
     if m.activeView = "section" then m.sectionScreen.callFunc("showCategoryLoading")
@@ -4534,8 +4789,14 @@ function diskCategoryPending(kind as string, category as string) as boolean
     if m.diskFailures <> invalid then
         if m.diskFailures[reqType + ":" + category] = true then return false
     end if
+    normPendCat = NormalizeCategoryId(category, category)
     for each entry in m.diskCatalogs
-        if entry.kind = kind and (entry.categoryId = category or entry.categoryId = "all" or (entry.filterIgnored = true and entry.isGlobalDump = true)) then return false
+        if entry.kind = kind then
+            eCat = NormalizeCategoryId(entry.categoryId, "")
+            if eCat = normPendCat then return false
+            if eCat = "all" and (normPendCat = "all" or diskAllManifestCoversCategory(entry, normPendCat)) then return false
+            if entry.filterIgnored = true and entry.isGlobalDump = true and diskAllManifestCoversCategory(entry, normPendCat) then return false
+        end if
     end for
     if category = "all" then
         if m.activeXtreamOp <> invalid then
@@ -4558,19 +4819,29 @@ end sub
 function catalogPageManifests(kind as string, category as string) as object
     manifests = []
     exact = invalid
+    allEntry = invalid
     broad = invalid
+    normCat = NormalizeCategoryId(category, "all")
     for each entry in m.diskCatalogs
         if entry.kind = kind then
-            if entry.categoryId = category then exact = entry
-            if entry.categoryId = "all" and (category = "all" or category = "") then return [entry]
+            entryCat = NormalizeCategoryId(entry.categoryId, "")
+            if entryCat = "all" then allEntry = entry
+            if entryCat = normCat then exact = entry
             if entry.filterIgnored = true and entry.isGlobalDump = true then broad = entry
             manifests.Push(entry)
         end if
     end for
+    if normCat = "all" or normCat = "" then
+        if allEntry <> invalid then return [allEntry]
+        if broad <> invalid then return [broad]
+        return manifests
+    end if
+    if normCat = "favorites" then return manifests
+    if exact <> invalid and exact.filterIgnored <> true then return [exact]
+    if allEntry <> invalid and diskAllManifestCoversCategory(allEntry, normCat) then return [allEntry]
     if exact <> invalid then return [exact]
-    if broad <> invalid then return [broad]
-    if category <> "all" and category <> "favorites" and category <> "" then return []
-    return manifests
+    if broad <> invalid and diskAllManifestCoversCategory(broad, normCat) then return [broad]
+    return []
 end function
 
 sub updateFigmaChrome()
@@ -4644,14 +4915,15 @@ sub prioritizeInteractiveCategory(kind as string, category as string)
     if active<>invalid then
         needed=(active.catId=category and ((kind="movies" and active.reqType="vod_streams") or (kind="series" and active.reqType="series_list")))
         if needed then m.xtreamTask.cancelRequested = false
-        if needed and (active.homeSeed=true or active.searchIndex=true) then
+        if needed and (active.homeSeed=true or active.fullCatalogBg=true or active.searchIndex=true) then
             active.homeSeed=false
+            active.fullCatalogBg=false
             if active.searchIndex=true then
                 active.promotedInteractive=true
                 m.xtreamTask.promoteInteractive=true
                 print "[SEARCH][PREEMPTED] reason=promoted_interactive kind=" + kind + " category=" + category
             end if
-        else if active.homeSeed=true or active.searchIndex=true or ((active.reqType="vod_streams" or active.reqType="series_list") and not needed) then
+        else if active.homeSeed=true or active.fullCatalogBg=true or active.searchIndex=true or ((active.reqType="vod_streams" or active.reqType="series_list") and not needed) then
             if active.searchIndex=true then
                 print "[SEARCH][PREEMPTED] reason=interactive_category kind=" + kind + " category=" + category
             end if
@@ -4864,7 +5136,7 @@ sub applySearchWarmInspection(warm as object)
             end for
         end if
         st.queue = []
-        hasAllCovered = (validMap["all"] = true)
+        hasAllCovered = (validMap["all"] = true or st.complete = true)
         for each catId in st.allIds
             if hasAllCovered or validMap[catId] = true then
                 st.indexed[catId] = true

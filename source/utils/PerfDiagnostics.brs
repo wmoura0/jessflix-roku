@@ -81,35 +81,86 @@ function SampleRokuMemory() as object
     snap = {
         available: false,
         level: "unknown",
-        usedBytes: 0,
-        limitBytes: 0,
-        usedMB: 0,
-        limitMB: 0,
-        usedPct: 0,
+        usedBytes: -1,
+        limitBytes: -1,
+        usedKB: -1,
+        availableKB: -1,
+        limitKB: -1,
+        usedMB: -1,
+        availableMB: -1,
+        limitMB: -1,
+        usedPct: -1,
         model: "Roku"
     }
-    dev = CreateObject("roDeviceInfo")
-    if dev <> invalid then
-        snap.model = dev.GetModel()
-    end if
-    mon = CreateObject("roAppMemoryMonitor")
-    if mon <> invalid then
-        snap.available = true
-        usedB = mon.GetChannelMemoryUsage()
-        limB = mon.GetMemoryLimitPercent()
-        snap.usedBytes = usedB
-        snap.usedMB = Int(usedB / 1048576)
-        pct = Int(limB)
-        if pct < 0 then pct = 0
-        if pct > 100 then pct = 100
-        snap.usedPct = pct
-        if pct >= 85 then
-            snap.level = "critical"
-        else if pct >= 65 then
-            snap.level = "warning"
-        else
-            snap.level = "normal"
+    try
+        dev = CreateObject("roDeviceInfo")
+        if dev <> invalid then
+            snap.model = dev.GetModel()
         end if
+    catch e
+    end try
+
+    mon = invalid
+    try
+        mon = CreateObject("roAppMemoryMonitor")
+    catch e
+        mon = invalid
+    end try
+
+    if mon <> invalid then
+        try
+            pctRaw = mon.GetMemoryLimitPercent()
+            if pctRaw <> invalid then
+                pct = Int(pctRaw)
+                if pct < 0 then pct = 0
+                if pct > 100 then pct = 100
+                snap.available = true
+                snap.usedPct = pct
+                if pct >= 85 then
+                    snap.level = "critical"
+                else if pct >= 65 then
+                    snap.level = "warning"
+                else
+                    snap.level = "normal"
+                end if
+            end if
+        catch e
+        end try
+
+        ' Roku OS 12.5+ only: GetChannelAvailableMemory() returns KB
+        try
+            availKB = mon.GetChannelAvailableMemory()
+            if availKB <> invalid and Int(availKB) >= 0 then
+                snap.available = true
+                snap.availableKB = Int(availKB)
+                snap.availableMB = Int(snap.availableKB / 1024)
+            end if
+        catch e
+        end try
+
+        ' Roku OS 13.0+ only: GetChannelMemoryLimit() returns {channelMemoryLimit, ...} in KB
+        try
+            limInfo = mon.GetChannelMemoryLimit()
+            if type(limInfo) = "roAssociativeArray" then
+                limKB = -1
+                if limInfo.channelMemoryLimit <> invalid then
+                    limKB = Int(limInfo.channelMemoryLimit)
+                else if limInfo.memoryLimit <> invalid then
+                    limKB = Int(limInfo.memoryLimit)
+                end if
+                if limKB > 0 then
+                    snap.limitKB = limKB
+                    snap.limitMB = Int(limKB / 1024)
+                    snap.limitBytes = limKB * 1024
+                    if snap.availableKB >= 0 and snap.availableKB <= limKB then
+                        snap.usedKB = limKB - snap.availableKB
+                        snap.usedMB = Int(snap.usedKB / 1024)
+                        snap.usedBytes = snap.usedKB * 1024
+                    end if
+                end if
+            end if
+        catch e
+        end try
     end if
     return snap
 end function
@@ -118,5 +169,11 @@ sub LogMemorySnapshot(stage as string, extra = "" as string)
     snap = SampleRokuMemory()
     extraStr = ""
     if extra <> "" then extraStr = " " + extra
-    print "[PERF][MEMORY] stage=" + stage + " model=" + snap.model + " level=" + snap.level + " usedMB=" + snap.usedMB.ToStr() + " usedPct=" + snap.usedPct.ToStr() + "%" + extraStr
+    pctStr = "na"
+    if snap.usedPct >= 0 then pctStr = snap.usedPct.ToStr() + "%"
+    availStr = "na"
+    if snap.availableKB >= 0 then availStr = snap.availableKB.ToStr() + "KB"
+    usedStr = "na"
+    if snap.usedKB >= 0 then usedStr = snap.usedKB.ToStr() + "KB"
+    print "[PERF][MEMORY] stage=" + stage + " model=" + snap.model + " level=" + snap.level + " usedPct=" + pctStr + " avail=" + availStr + " used=" + usedStr + extraStr
 end sub

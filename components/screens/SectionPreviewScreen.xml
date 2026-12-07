@@ -42,7 +42,7 @@
   <children>
     <Rectangle translation="[0,0]" width="1920" height="1080" color="0x030304FF" />
     <Group focusable="true" id="sectionFocusCatcher" />
-    <Timer duration=".25" repeat="false" id="epgDebounce" />
+    <Timer duration=".12" repeat="false" id="epgDebounce" />
     <Timer duration="30" repeat="true" id="epgRefresh" />
     <Label translation="[45,30]" width="1140" height="62" text="" color="0xFAFAFFFF" font="font:LargeBoldSystemFont" id="sectionTitleLabel" />
     <Label translation="[47,94]" width="1240" height="38" text="" color="0xCFCFD9FF" font="font:SmallSystemFont" id="sectionSubtitleLabel" />

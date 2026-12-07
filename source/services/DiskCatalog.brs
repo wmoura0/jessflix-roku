@@ -183,12 +183,23 @@ function DiskRowMatchesCategory(row as object, category as string) as boolean
     return false
 end function
 
+function DiskManifestTrustsServerCategory(manifest as object, category as string) as boolean
+    req = DiskNormalizeCatId(category, "")
+    if req = "" or req = "all" or req = "favorites" then return false
+    if manifest = invalid or type(manifest) <> "roAssociativeArray" then return false
+    if DiskNormalizeCatId(manifest.categoryId, "") <> req then return false
+    if manifest.filterIgnored = true or manifest.isGlobalDump = true then return false
+    if SafeToInt(manifest.totalAvailable, 0) <= 0 then return false
+    if SafeToInt(manifest.matchCount, 0) = 0 then return true
+    return false
+end function
+
 function DiskParserState(prefix as string, kind as string, category as string) as object
     seenIds = CreateObject("roAssociativeArray")
     seenIds.SetModeCaseSensitive()
     foreignCats = CreateObject("roAssociativeArray")
     foreignCats.SetModeCaseSensitive()
-    return {prefix: prefix, kind: kind, categoryId: category, depth: 0, quoted: false, escaped: false, started: false, ended: false, bomDone: false, expect: "value", failed: false, record: DiskNewBytes(), batch: [], batchBytes: 0, pages: 0, count: 0, serverRawCount: 0, discardedDuplicate: 0, uncategorizedCount: 0, mismatch: false, isGlobalDump: false, matchCount: 0, mismatchCount: 0, knownCategoryCount: 0, foreignCats: foreignCats, seenIds: seenIds, firstIds: [], lastId: "", skippedInvalid: 0, bytes: 0, recent: []}
+    return {prefix: prefix, kind: kind, categoryId: category, rootKind: "", keyQuoted: false, keyEscaped: false, depth: 0, quoted: false, escaped: false, started: false, ended: false, bomDone: false, expect: "value", failed: false, record: DiskNewBytes(), batch: [], batchBytes: 0, pages: 0, count: 0, serverRawCount: 0, discardedDuplicate: 0, uncategorizedCount: 0, mismatch: false, isGlobalDump: false, matchCount: 0, mismatchCount: 0, knownCategoryCount: 0, foreignCats: foreignCats, seenIds: seenIds, firstIds: [], lastId: "", skippedInvalid: 0, bytes: 0, recent: []}
 end function
 
 function DiskMatchesRequestedCategory(raw as object, requestedCategory as string) as boolean
@@ -392,32 +403,66 @@ sub DiskFlush(state as object)
 end sub
 
 ' Byte scanner maintains quotes/escapes/nesting across 64KiB blocks and UTF-8 boundaries.
-' ParseJson is called on exactly one complete record, never on the downloaded array.
+' Suporta nativamente arrays JSON ([{...},...]) e objetos PHP chaveados ({"10":{...},...}) em O(1) RAM.
 sub DiskFeed(state as object, bytes as object)
     for each byte in bytes
         if state.failed then return
         if state.depth = 0 then
-            if not state.started and state.bomDone <> true and (byte = 239 or byte = 187 or byte = 191) then
+            if state.rootKind = "object" and state.keyQuoted = true then
+                if state.keyEscaped = true then
+                    state.keyEscaped = false
+                else if byte = 92 then
+                    state.keyEscaped = true
+                else if byte = 34 then
+                    state.keyQuoted = false
+                    state.expect = "colon"
+                end if
+            else if not state.started and state.bomDone <> true and (byte = 239 or byte = 187 or byte = 191) then
                 if byte = 191 then state.bomDone = true
             else if byte <> 9 and byte <> 10 and byte <> 13 and byte <> 32 then
                 state.bomDone = true
                 if not state.started then
-                    if byte <> 91 then
+                    if byte = 91 then
+                        state.started = true
+                        state.rootKind = "array"
+                        state.expect = "value"
+                    else if byte = 123 then
+                        state.started = true
+                        state.rootKind = "object"
+                        state.expect = "key_or_end"
+                    else
                         state.failed = true
                         return
                     end if
-                    state.started = true
                 else if state.ended then
                     state.failed = true
-                else if byte = 93 and state.expect <> "object" then
-                    state.ended = true
-                else if byte = 44 and state.expect = "separator" then
-                    state.expect = "object"
-                else if byte = 123 and state.expect <> "separator" then
-                    state.depth = 1
-                    state.record.Push(byte)
+                else if state.rootKind = "array" then
+                    if byte = 93 and state.expect <> "object" then
+                        state.ended = true
+                    else if byte = 44 and state.expect = "separator" then
+                        state.expect = "object"
+                    else if byte = 123 and state.expect <> "separator" then
+                        state.depth = 1
+                        state.record.Push(byte)
+                    else
+                        state.failed = true
+                    end if
                 else
-                    state.failed = true
+                    if byte = 125 and (state.expect = "key_or_end" or state.expect = "separator") then
+                        state.ended = true
+                    else if byte = 44 and state.expect = "separator" then
+                        state.expect = "key"
+                    else if byte = 34 and (state.expect = "key_or_end" or state.expect = "key") then
+                        state.keyQuoted = true
+                        state.keyEscaped = false
+                    else if byte = 58 and state.expect = "colon" then
+                        state.expect = "obj_value"
+                    else if byte = 123 and state.expect = "obj_value" then
+                        state.depth = 1
+                        state.record.Push(byte)
+                    else
+                        state.failed = true
+                    end if
                 end if
             end if
         else
@@ -465,7 +510,7 @@ sub DiskFeed(state as object, bytes as object)
                             if DiskNormalizeCatId(row[2], "0") = "0" then state.uncategorizedCount = SafeToInt(state.uncategorizedCount, 0) + 1
                             DiskTrackCategoryMismatch(state, row[2], catsCsv)
                             DiskRecordFingerprintRow(state, row[0])
-                            rowBytes = DiskUtf8Size(FormatJson(row))
+                            rowBytes = Len(row[0]) + Len(row[1]) + Len(row[2]) + Len(row[3]) + Len(row[4]) + Len(catsCsv) + 36
                             if state.batch.Count() > 0 and state.batchBytes + rowBytes > 65536 then DiskFlush(state)
                             state.batch.Push(row)
                             state.batchBytes = state.batchBytes + rowBytes
@@ -640,6 +685,7 @@ function DiskBuildFile(path as string, prefix as string, kind as string, categor
         end while
     end if
     print "[JESSFLIX_LOG][CATALOG_COMPACT_COUNT] count=" + state.count.ToStr() + " residentCount=0"
+    print "[CATALOG_TRACE] stage=disk_build kind=" + kind + " cat=" + category + " raw=" + SafeToInt(state.serverRawCount, state.count).ToStr() + " saved=" + state.count.ToStr() + " dup=" + SafeToInt(state.discardedDuplicate, 0).ToStr() + " inv=" + SafeToInt(state.skippedInvalid, 0).ToStr() + " uncat=" + SafeToInt(state.uncategorizedCount, 0).ToStr() + " match=" + SafeToInt(state.matchCount, 0).ToStr() + " mismatch=" + SafeToInt(state.mismatchCount, 0).ToStr() + " pages=" + state.pages.ToStr() + " dump=" + (state.isGlobalDump = true).ToStr()
     return manifest
 end function
 
@@ -692,15 +738,25 @@ end function
 function DiskPreferredFiles(manifests as object, kind as string, category as string) as object
     result = []
     exact = invalid
+    allEntry = invalid
     broad = invalid
+    normCat = DiskNormalizeCatId(category, "all")
     for each entry in manifests
         if entry.kind = kind then
-            if entry.categoryId = "all" then return [entry]
-            if entry.categoryId = category then exact = entry
+            entryCat = DiskNormalizeCatId(entry.categoryId, "")
+            if entryCat = "all" then allEntry = entry
+            if entryCat = normCat then exact = entry
             if entry.filterIgnored = true and entry.isGlobalDump = true then broad = entry
             result.Push(entry)
         end if
     end for
+    if normCat = "all" or normCat = "" then
+        if allEntry <> invalid then return [allEntry]
+        if broad <> invalid then return [broad]
+        return result
+    end if
+    if exact <> invalid and exact.filterIgnored <> true then return [exact]
+    if allEntry <> invalid then return [allEntry]
     if exact <> invalid then return [exact]
     if broad <> invalid then return [broad]
     return result
@@ -775,7 +831,7 @@ function DiskQuery(store as object, request as object) as object
                 end if
                 countInPage = 0
                 for each row in rows
-                    matches = (personal or searching or category = "favorites" or DiskRowMatchesCategory(row, category))
+                    matches = (personal or searching or category = "favorites" or DiskRowMatchesCategory(row, category) or DiskManifestTrustsServerCategory(manifest, category))
                     media = "movie"
                     if currentKind = "series" then media = "series"
                     key = media + ":" + row[0]
@@ -1076,7 +1132,7 @@ function DiskQuickPage(store as object, request as object) as dynamic
                     return result
                 end if
                 for each row in rows
-                    if DiskRowMatchesCategory(row, category) and DiskRowAllowed(store, row, kind, false) then
+                    if (DiskRowMatchesCategory(row, category) or DiskManifestTrustsServerCategory(manifest, category)) and DiskRowAllowed(store, row, kind, false) then
                         if skip > 0 then
                             skip = skip - 1
                         else
@@ -1434,7 +1490,7 @@ function DiskRangePage(store as object,request as object) as dynamic
             return result
         end if
         for each row in rows
-            if (row[2]=category or (manifest.categoryId=category and manifest.filterIgnored<>true)) and DiskRowAllowed(store,row,request.kind,false) then
+            if (DiskRowMatchesCategory(row, category) or DiskManifestTrustsServerCategory(manifest, category)) and DiskRowAllowed(store,row,request.kind,false) then
                 if skip>0 then
                     skip=skip-1
                 else
@@ -1508,12 +1564,14 @@ function SearchIndexAtomicWrite(targetPath as string, jsonText as string, keepBa
         fs.Delete(tmpPath)
         return false
     end if
-    parsedCheck = ParseJson(ReadAsciiFile(tmpPath))
-    if parsedCheck = invalid then
-        fs.Delete(tmpPath)
-        return false
+    if keepBackup then
+        parsedCheck = ParseJson(ReadAsciiFile(tmpPath))
+        if parsedCheck = invalid then
+            fs.Delete(tmpPath)
+            return false
+        end if
+        parsedCheck = invalid
     end if
-    parsedCheck = invalid
     hadOriginal = fs.Exists(targetPath)
     if hadOriginal then
         origBytes = DiskFileSize(targetPath)
@@ -1728,6 +1786,8 @@ function SearchIndexNewSegmentState(root as string, scopeHash as string, kind as
     seenIds.SetModeCaseSensitive()
     foreignCats = CreateObject("roAssociativeArray")
     foreignCats.SetModeCaseSensitive()
+    coveredCats = CreateObject("roAssociativeArray")
+    coveredCats.SetModeCaseSensitive()
     return {
         root: root,
         scopeHash: scopeHash,
@@ -1736,11 +1796,16 @@ function SearchIndexNewSegmentState(root as string, scopeHash as string, kind as
         catHash: catHash,
         gen: nextGen,
         secrets: secrets,
+        coveredCats: coveredCats,
+        rootKind: "",
+        keyQuoted: false,
+        keyEscaped: false,
         depth: 0,
         quoted: false,
         escaped: false,
         started: false,
         ended: false,
+        bomDone: false,
         expect: "value",
         failed: false,
         record: DiskNewBytes(),
@@ -1786,10 +1851,7 @@ sub SearchIndexFlushChunk(state as object)
     chunkText = FormatJson(chunkObj)
     chunkBytes = DiskUtf8Size(chunkText)
     state.chunkMs = state.chunkMs + clockChunk.TotalMilliseconds()
-    if state.bytes + chunkBytes > 25165824 then
-        state.failed = true
-        return
-    end if
+    ' Sem teto artificial de 24 MiB: grava enquanto o sistema de arquivos suportar, registrando falha real se o disco recusar.
     clockDisk = PerfStart()
     chunkPath = SearchIndexChunkPath(state.root, state.scopeHash, state.kind, state.catHash, state.gen, state.chunks)
     if not SearchIndexAtomicWrite(chunkPath, chunkText, false) then
@@ -1846,6 +1908,16 @@ sub SearchIndexPushRecord(state as object, stableId as string, titleText as stri
     normTitle = SearchNormalizeTitle(titleText)
     state.normMs = state.normMs + clockNorm.TotalMilliseconds()
     if allCatsCsv = "" then allCatsCsv = DiskNormalizeCatId(rowCatId, "0")
+    if state.coveredCats <> invalid then
+        normRC = DiskNormalizeCatId(rowCatId, "0")
+        if normRC <> "" and normRC <> "0" then state.coveredCats[normRC] = true
+        if allCatsCsv <> "" and allCatsCsv <> "0" and allCatsCsv <> normRC then
+            for each cTok in allCatsCsv.Split(",")
+                cleanCTok = DiskNormalizeCatId(cTok, "")
+                if cleanCTok <> "" and cleanCTok <> "0" then state.coveredCats[cleanCTok] = true
+            end for
+        end if
+    end if
     sidxRow = [stableId, titleText, normTitle, rowCatId, posterRef, extText, addedTs, allCatsCsv]
     rowBytes = Len(stableId) + (Len(titleText) * 2) + Len(normTitle) + Len(rowCatId) + Len(posterRef) + Len(extText) + Len(allCatsCsv) + 36
     if state.rows.Count() > 0 and (state.rows.Count() >= 250 or state.rowBytesAccum + rowBytes > 49152) then
@@ -1872,27 +1944,61 @@ sub SearchIndexFeedBytes(state as object, bytes as object)
     for each byte in bytes
         if state.failed then return
         if state.depth = 0 then
-            if not state.started and state.bomDone <> true and (byte = 239 or byte = 187 or byte = 191) then
+            if state.rootKind = "object" and state.keyQuoted = true then
+                if state.keyEscaped = true then
+                    state.keyEscaped = false
+                else if byte = 92 then
+                    state.keyEscaped = true
+                else if byte = 34 then
+                    state.keyQuoted = false
+                    state.expect = "colon"
+                end if
+            else if not state.started and state.bomDone <> true and (byte = 239 or byte = 187 or byte = 191) then
                 if byte = 191 then state.bomDone = true
             else if byte <> 9 and byte <> 10 and byte <> 13 and byte <> 32 then
                 state.bomDone = true
                 if not state.started then
-                    if byte <> 91 then
+                    if byte = 91 then
+                        state.started = true
+                        state.rootKind = "array"
+                        state.expect = "value"
+                    else if byte = 123 then
+                        state.started = true
+                        state.rootKind = "object"
+                        state.expect = "key_or_end"
+                    else
                         state.failed = true
                         return
                     end if
-                    state.started = true
                 else if state.ended then
                     state.failed = true
-                else if byte = 93 and state.expect <> "object" then
-                    state.ended = true
-                else if byte = 44 and state.expect = "separator" then
-                    state.expect = "object"
-                else if byte = 123 and state.expect <> "separator" then
-                    state.depth = 1
-                    state.record.Push(byte)
+                else if state.rootKind = "array" then
+                    if byte = 93 and state.expect <> "object" then
+                        state.ended = true
+                    else if byte = 44 and state.expect = "separator" then
+                        state.expect = "object"
+                    else if byte = 123 and state.expect <> "separator" then
+                        state.depth = 1
+                        state.record.Push(byte)
+                    else
+                        state.failed = true
+                    end if
                 else
-                    state.failed = true
+                    if byte = 125 and (state.expect = "key_or_end" or state.expect = "separator") then
+                        state.ended = true
+                    else if byte = 44 and state.expect = "separator" then
+                        state.expect = "key"
+                    else if byte = 34 and (state.expect = "key_or_end" or state.expect = "key") then
+                        state.keyQuoted = true
+                        state.keyEscaped = false
+                    else if byte = 58 and state.expect = "colon" then
+                        state.expect = "obj_value"
+                    else if byte = 123 and state.expect = "obj_value" then
+                        state.depth = 1
+                        state.record.Push(byte)
+                    else
+                        state.failed = true
+                    end if
                 end if
             end if
         else
@@ -1977,6 +2083,12 @@ function SearchIndexCommitSegment(metaCtx as object, state as object, oldSeg as 
             end if
         end for
     end if
+    coveredList = []
+    if state.categoryId = "all" and type(state.coveredCats) = "roAssociativeArray" then
+        for each ck in state.coveredCats
+            coveredList.Push(ck)
+        end for
+    end if
     segEntry = {
         categoryId: state.categoryId,
         catHash: state.catHash,
@@ -1985,6 +2097,7 @@ function SearchIndexCommitSegment(metaCtx as object, state as object, oldSeg as 
         chunks: state.chunks,
         chunkSizes: state.chunkSizes,
         count: state.count,
+        coveredCatIds: coveredList,
         serverRawCount: SafeToInt(state.serverRawCount, state.count),
         discardedInvalid: SafeToInt(state.discardedInvalid, 0),
         discardedDuplicate: SafeToInt(state.discardedDuplicate, 0),
@@ -2147,9 +2260,16 @@ function SearchIndexWriteFromNavManifest(scopeKey as string, kind as string, cat
     if type(oldSeg) = "roAssociativeArray" then nextGen = SafeToInt(oldSeg.gen, 0) + 1
     state = SearchIndexNewSegmentState(metaCtx.root, metaCtx.scopeHash, kind, category, catHash, nextGen, secrets)
     state.parseMode = "nav_manifest"
+    state.serverRawCount = SafeToInt(navManifest.serverRawCount, SafeToInt(navManifest.totalAvailable, 0))
+    state.discardedInvalid = SafeToInt(navManifest.discardedInvalid, 0)
+    state.discardedDuplicate = SafeToInt(navManifest.discardedDuplicate, 0)
     mediaType = "movie"
     if kind = "series" then mediaType = "series"
     for pIdx = 0 to SafeToInt(navManifest.pages, 0) - 1
+        if m.top <> invalid and m.top.cancelRequested = true then
+            state.failed = true
+            exit for
+        end if
         clockNavRead = PerfStart()
         navRows = DiskReadJson(navManifest.prefix + "_" + pIdx.ToStr() + ".json")
         state.parseJsonMs = state.parseJsonMs + clockNavRead.TotalMilliseconds()
@@ -2161,7 +2281,9 @@ function SearchIndexWriteFromNavManifest(scopeKey as string, kind as string, cat
             stub = {id: SafeToString(nRow[0], "")}
             if kind = "series" then stub.seriesId = stub.id else stub.streamId = stub.id
             stableId = ResolveStableMediaId(stub, mediaType)
-            SearchIndexPushRecord(state, stableId, SafeToString(nRow[1], ""), SafeToString(nRow[2], category), SafeToString(nRow[3], ""), SafeToString(nRow[4], ""), SafeToInt(nRow[5], 0))
+            nCatsCsv = ""
+            if nRow.Count() >= 7 then nCatsCsv = SafeToString(nRow[6], "")
+            SearchIndexPushRecord(state, stableId, SafeToString(nRow[1], ""), SafeToString(nRow[2], category), SafeToString(nRow[3], ""), SafeToString(nRow[4], ""), SafeToInt(nRow[5], 0), nCatsCsv)
             if state.failed then exit for
         end for
         navRows = invalid
@@ -2330,7 +2452,16 @@ function SearchIndexWarmInspect(scopeKey as string) as object
                 seg = metaCtx.meta.segments[catKey]
                 catId = SafeToString(seg.categoryId, "")
                 if catId <> "" and SearchIndexInspectSegment(metaCtx, seg, kind, true, false) then
-                    validCategories[kind][catId] = true
+                    if catId = "all" then
+                        if type(seg.coveredCatIds) = "roArray" then
+                            for each covId in seg.coveredCatIds
+                                cNorm = DiskNormalizeCatId(covId, "")
+                                if cNorm <> "" and cNorm <> "0" then validCategories[kind][cNorm] = true
+                            end for
+                        end if
+                    else
+                        validCategories[kind][catId] = true
+                    end if
                     if kind = "series" then seriesValidCount = seriesValidCount + 1 else moviesValidCount = moviesValidCount + 1
                     totalRecords = totalRecords + SafeToInt(seg.count, 0)
                     totalChunks = totalChunks + SafeToInt(seg.chunks, 0)
@@ -3019,6 +3150,7 @@ function DiskResolveSearch(request as object, taskCache = invalid as dynamic) as
     end if
     print "[SEARCH][LOCAL_SCAN_MS] elapsedMs=" + scanElapsed.ToStr() + " chunks=" + chunksScanned.ToStr() + " source=" + scanSource
     print "[SEARCH][LOCAL_SCAN_END] live=" + totals.live.ToStr() + " movies=" + totals.movies.ToStr() + " series=" + totals.series.ToStr() + " chunks=" + chunksScanned.ToStr()
+    print "[SEARCH_TRACE] filter=" + filter + " live=" + totals.live.ToStr() + " movies=" + totals.movies.ToStr() + " series=" + totals.series.ToStr() + " complete=" + complete.ToStr() + " stateM=" + states.movies + " stateS=" + states.series + " chunks=" + chunksScanned.ToStr() + " ms=" + scanElapsed.ToStr()
     if complete then print "[JESSFLIX_LOG][SEARCH_ALL_SOURCES_COMPLETE]"
 
     response = {

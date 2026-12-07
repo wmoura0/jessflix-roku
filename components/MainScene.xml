@@ -17,6 +17,7 @@
     <script type="text/brightscript" uri="pkg:/source/models/CatalogModels.brs" />
     <script type="text/brightscript" uri="pkg:/source/utils/PerfDiagnostics.brs" />
     <script type="text/brightscript" uri="pkg:/source/services/CatalogPolicy.brs" />
+    <script type="text/brightscript" uri="pkg:/source/services/EpgService.brs" />
     <script type="text/brightscript" uri="pkg:/source/services/CloudSyncService.brs" />
     <script type="text/brightscript" uri="pkg:/components/MainScene.brs" />
 
@@ -29,6 +30,7 @@
         <CatalogIndexTask id="catalogTask" />
         <PlaybackProbeTask id="playbackProbe" />
         <XtreamApiTask id="xtreamTask" />
+        <XtreamApiTask id="epgTask" />
         <M3uLoaderTask id="m3uTask" />
         <InputListenerTask id="inputTask" />
         <CloudSyncTask id="cloudSyncTask" />

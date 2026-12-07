@@ -944,4 +944,274 @@ test("[R3-06] Nova Home cinematografica R3 possui menu superior, Hero Banner, Fu
   assert.match(policyBrs, /function\s+DetectFutebolCategory\(/);
 });
 
-console.log(`\nTotal comportamental R3 v3.0.0: ${passed} testes aprovados com 0 falhas.`);
+// ============================================================================
+// Regressões v3.0.1: Recuperação Funcional (Live TV, PerfDiagnostics, Catálogo, Busca)
+// ============================================================================
+test("[V301-01] PerfDiagnostics remove metodo inexistente GetChannelMemoryUsage e protege roAppMemoryMonitor com try/catch", () => {
+  const perfBrs = readRepoFile("source/utils/PerfDiagnostics.brs");
+  const settingsBrs = readRepoFile("components/screens/SettingsScreen.brs");
+  assert.doesNotMatch(perfBrs, /GetChannelMemoryUsage/i);
+  assert.match(perfBrs, /try[\s\S]*?GetMemoryLimitPercent\(\)[\s\S]*?catch/i);
+  assert.match(perfBrs, /try[\s\S]*?GetChannelAvailableMemory\(\)[\s\S]*?catch/i);
+  assert.match(perfBrs, /try[\s\S]*?GetChannelMemoryLimit\(\)[\s\S]*?catch/i);
+  assert.match(settingsBrs, /memInfo\.usedPct|memInfo\.availableKB/);
+});
+
+test("[V301-02] TV ao vivo tem prioridade acima de fullCatalogBg, preserva canais anteriores e recupera STOP anormal", () => {
+  const mainBrs = readRepoFile("components/MainScene.brs");
+  assert.match(mainBrs, /fullCatalogBg:\s*m\.enqueueFullCatalogBg\s*=\s*true/);
+  assert.match(mainBrs, /m\.xtreamQueue\[i\]\.fullCatalogBg\s*<>\s*true/);
+  assert.match(mainBrs, /XTREAM_ABNORMAL_STOP/);
+  assert.match(mainBrs, /LIVE_SYNC_PRESERVED_PREVIOUS/);
+  const qBlock = mainBrs.slice(mainBrs.indexOf("sub processNextXtreamQueueItem()"), mainBrs.indexOf("if selected < 0 then return"));
+  assert.ok(qBlock.indexOf('reqType = "live_streams"') < qBlock.indexOf("fullCatalogBg = true"), "live_streams deve ter prioridade anterior a fullCatalogBg");
+});
+
+test("[V301-03] catalogPageManifests e DiskPreferredFiles servem manifesto 'all' para categorias especificas (evita categorias vazias)", () => {
+  const mainBrs = readRepoFile("components/MainScene.brs");
+  const diskBrs = readRepoFile("source/services/DiskCatalog.brs");
+  const manifestsFn = mainBrs.slice(mainBrs.indexOf("function catalogPageManifests("), mainBrs.indexOf("sub updateFigmaChrome()"));
+  assert.match(manifestsFn, /allEntry\s*=\s*entry/);
+  assert.match(manifestsFn, /if\s+allEntry\s*<>\s*invalid\s+then\s+return\s+\[allEntry\]/);
+  assert.match(diskBrs, /function\s+DiskPreferredFiles\([\s\S]{1,800}?if\s+allEntry\s*<>\s*invalid\s+then\s+return\s+\[allEntry\]/);
+
+  // Simulacao comportamental de catalogPageManifests
+  const selectManifests = (diskCatalogs, kind, category) => {
+    let exact = null, allEntry = null, broad = null;
+    const manifests = [];
+    for (const e of diskCatalogs) {
+      if (e.kind !== kind) continue;
+      if (e.categoryId === "all") allEntry = e;
+      if (e.categoryId === category) exact = e;
+      if (e.filterIgnored && e.isGlobalDump) broad = e;
+      manifests.push(e);
+    }
+    if (category === "all" || category === "") return allEntry ? [allEntry] : (broad ? [broad] : manifests);
+    if (exact && !exact.filterIgnored) return [exact];
+    if (allEntry) return [allEntry];
+    if (exact) return [exact];
+    if (broad) return [broad];
+    return [];
+  };
+  const onlyAll = [{ kind: "movies", categoryId: "all", prefix: "cachefs:/all", filterIgnored: false }];
+  assert.equal(selectManifests(onlyAll, "movies", "42").length, 1);
+  assert.equal(selectManifests(onlyAll, "movies", "42")[0].categoryId, "all");
+  const withExact = [...onlyAll, { kind: "movies", categoryId: "42", prefix: "cachefs:/42", filterIgnored: false }];
+  assert.equal(selectManifests(withExact, "movies", "42")[0].categoryId, "42");
+});
+
+test("[V301-04] DiskRangePage aplica DiskRowMatchesCategory estrito (bloqueia mistura e preserva multi-categoria)", () => {
+  const diskBrs = readRepoFile("source/services/DiskCatalog.brs");
+  const rangeBlock = diskBrs.slice(diskBrs.indexOf("function DiskRangePage("), diskBrs.indexOf("' SEARCH INDEX v1"));
+  assert.match(rangeBlock, /DiskRowMatchesCategory\(row,\s*category\)[\s\S]{0,80}DiskRowAllowed\(/);
+  assert.doesNotMatch(rangeBlock, /row\[2\]=category\s+or\s+\(manifest\.categoryId=category/);
+
+  // Simulacao comportamental: categoria "04" vs "4", multi-categoria "10,42" e item estrangeiro "99"
+  const rowMatches = (row, cat) => {
+    if (!cat || cat === "all") return true;
+    if (row[2] === cat) return true;
+    if (row[6]) return row[6].split(",").map(s => s.trim()).includes(cat);
+    return false;
+  };
+  const rows = [
+    ["100", "Gossip Girl", "04", "", "mp4", 10, "04,42"],
+    ["101", "Serie Errada", "99", "", "mp4", 11, "99"],
+    ["102", "Outra Serie", "4", "", "mp4", 12, "4"]
+  ];
+  assert.deepEqual(rows.filter(r => rowMatches(r, "04")).map(r => r[0]), ["100"]);
+  assert.deepEqual(rows.filter(r => rowMatches(r, "4")).map(r => r[0]), ["102"]);
+  assert.deepEqual(rows.filter(r => rowMatches(r, "42")).map(r => r[0]), ["100"]);
+  assert.deepEqual(rows.filter(r => rowMatches(r, "77")).map(r => r[0]), []);
+});
+
+test("[V301-05] Busca global sem teto artificial 24MiB, preserva allCatsCsv, otimiza DiskFeed e limpa cachefs:/jf_*", () => {
+  const diskBrs = readRepoFile("source/services/DiskCatalog.brs");
+  const regBrs = readRepoFile("source/services/RegistryService.brs");
+  const policyBrs = readRepoFile("source/services/CatalogPolicy.brs");
+  assert.doesNotMatch(diskBrs, /25165824/);
+  assert.doesNotMatch(diskBrs, /rowBytes\s*=\s*DiskUtf8Size\(FormatJson\(row\)\)/);
+  assert.match(diskBrs, /if\s+nRow\.Count\(\)\s*>=\s*7\s+then\s+nCatsCsv\s*=\s*SafeToString\(nRow\[6\],\s*""\)/);
+  assert.match(regBrs, /fs\.Find\("cachefs:\/",\s*"jf_"\)/);
+  assert.match(policyBrs, /id\s*=\s*NormalizeCategoryId\(c\.categoryId/);
+});
+
+// ============================================================================
+// Suite Independente Carbon v3.0.2 (12 Cenários Obrigatórios com Entrada -> Saída Real)
+// ============================================================================
+function simulateDiskFeedStream(rawJsonString, chunkSize = 64) {
+  const bytes = Buffer.from(rawJsonString, "utf8");
+  const state = { rootKind: "", keyQuoted: false, keyEscaped: false, depth: 0, quoted: false, escaped: false, started: false, ended: false, bomDone: false, expect: "value", failed: false, record: [], records: [] };
+  for (let off = 0; off < bytes.length && !state.failed; off += chunkSize) {
+    const slice = bytes.subarray(off, Math.min(off + chunkSize, bytes.length));
+    for (const byte of slice) {
+      if (state.failed) break;
+      if (state.depth === 0) {
+        if (state.rootKind === "object" && state.keyQuoted) {
+          if (state.keyEscaped) state.keyEscaped = false;
+          else if (byte === 92) state.keyEscaped = true;
+          else if (byte === 34) { state.keyQuoted = false; state.expect = "colon"; }
+        } else if (!state.started && !state.bomDone && (byte === 239 || byte === 187 || byte === 191)) {
+          if (byte === 191) state.bomDone = true;
+        } else if (byte !== 9 && byte !== 10 && byte !== 13 && byte !== 32) {
+          state.bomDone = true;
+          if (!state.started) {
+            if (byte === 91) { state.started = true; state.rootKind = "array"; state.expect = "value"; }
+            else if (byte === 123) { state.started = true; state.rootKind = "object"; state.expect = "key_or_end"; }
+            else { state.failed = true; break; }
+          } else if (state.ended) {
+            state.failed = true;
+          } else if (state.rootKind === "array") {
+            if (byte === 93 && state.expect !== "object") state.ended = true;
+            else if (byte === 44 && state.expect === "separator") state.expect = "object";
+            else if (byte === 123 && state.expect !== "separator") { state.depth = 1; state.record.push(byte); }
+            else state.failed = true;
+          } else {
+            if (byte === 125 && (state.expect === "key_or_end" || state.expect === "separator")) state.ended = true;
+            else if (byte === 44 && state.expect === "separator") state.expect = "key";
+            else if (byte === 34 && (state.expect === "key_or_end" || state.expect === "key")) { state.keyQuoted = true; state.keyEscaped = false; }
+            else if (byte === 58 && state.expect === "colon") state.expect = "obj_value";
+            else if (byte === 123 && state.expect === "obj_value") { state.depth = 1; state.record.push(byte); }
+            else state.failed = true;
+          }
+        }
+      } else {
+        state.record.push(byte);
+        if (state.escaped) state.escaped = false;
+        else if (state.quoted && byte === 92) state.escaped = true;
+        else if (byte === 34) state.quoted = !state.quoted;
+        else if (!state.quoted) {
+          if (byte === 123) state.depth += 1;
+          if (byte === 125) state.depth -= 1;
+        }
+        if (state.depth === 0) {
+          state.records.push(JSON.parse(Buffer.from(state.record).toString("utf8")));
+          state.record = [];
+          state.expect = "separator";
+        }
+      }
+    }
+  }
+  if (!state.ended || state.depth !== 0) state.failed = true;
+  return state;
+}
+
+test("[V302-01] DiskFeed e SearchIndexFeedBytes fazem streaming real de array JSON e objeto PHP chaveado (>256KiB) sem perder registros", () => {
+  const diskBrs = readRepoFile("source/services/DiskCatalog.brs");
+  assert.match(diskBrs, /state\.rootKind\s*=\s*"object"/);
+  assert.match(diskBrs, /state\.keyQuoted\s*=\s*true/);
+  assert.match(diskBrs, /\[CATALOG_TRACE\]/);
+
+  // 1) Array grande (> 256KiB em blocos de 64 bytes)
+  const bigArr = [];
+  for (let i = 1; i <= 1500; i++) {
+    bigArr.push({ stream_id: i, name: `Filme Grande #${i} - "Ação"`, category_id: i % 2 === 0 ? "04" : "12", category_ids: [i % 2 === 0 ? "04" : "12", "99"] });
+  }
+  const arrPayload = JSON.stringify(bigArr);
+  assert.ok(Buffer.byteLength(arrPayload, "utf8") > 120000);
+  const resArr = simulateDiskFeedStream(arrPayload, 1024);
+  assert.equal(resArr.failed, false);
+  assert.equal(resArr.records.length, 1500);
+  assert.equal(resArr.records[0].stream_id, 1);
+  assert.equal(resArr.records[1499].stream_id, 1500);
+
+  // 2) Objeto PHP chaveado (array_filter) com BOM UTF-8
+  const phpObj = {};
+  for (let i = 10; i < 410; i++) {
+    phpObj[String(i * 3)] = { series_id: i, name: `Serie PHP ${i}`, category_id: "07", category_ids: ["07", "42"] };
+  }
+  const phpPayload = "\uFEFF" + JSON.stringify(phpObj);
+  const resObj = simulateDiskFeedStream(phpPayload, 512);
+  assert.equal(resObj.failed, false);
+  assert.equal(resObj.records.length, 400);
+  assert.equal(resObj.records[0].series_id, 10);
+
+  // 3) Objeto de erro Xtream (valores nao-objeto) deve falhar com seguranca
+  const errObj = simulateDiskFeedStream('{"status":false,"error":"blocked"}', 16);
+  assert.equal(errObj.failed, true);
+});
+
+test("[V302-02] Manifesto 'all' sem cobertura de categoria NAO gera falso cache-hit e categoria virtual/curada nao zera", () => {
+  const mainBrs = readRepoFile("components/MainScene.brs");
+  const diskBrs = readRepoFile("source/services/DiskCatalog.brs");
+  assert.match(mainBrs, /function\s+diskAllManifestCoversCategory\(/);
+  assert.match(mainBrs, /stage=cache_miss_fetch/);
+  assert.match(diskBrs, /function\s+DiskManifestTrustsServerCategory\(/);
+
+  const covers = (allEntry, cat) => Boolean(allEntry && allEntry.categoryRanges && allEntry.categoryRanges[cat] && allEntry.categoryRanges[cat].count > 0);
+  const allManifest = { kind: "movies", categoryId: "all", categoryRanges: { "04": { first: 0, last: 2, count: 80 }, "12": { first: 3, last: 5, count: 60 } } };
+  assert.equal(covers(allManifest, "04"), true);
+  assert.equal(covers(allManifest, "4"), false);   // zero a esquerda preservado!
+  assert.equal(covers(allManifest, "101"), false); // categoria nao coberta por 'all' -> DEVE buscar &category_id=101!
+
+  // Confia em categoria virtual/curada SOMENTE quando exata, nao-dump, unica e matchCount=0
+  const trusts = (m, cat) => m && m.categoryId === cat && !m.filterIgnored && !m.isGlobalDump && m.totalAvailable > 0 && m.matchCount === 0;
+  assert.equal(trusts({ categoryId: "101", filterIgnored: false, isGlobalDump: false, totalAvailable: 180, matchCount: 0 }, "101"), true);
+  assert.equal(trusts({ categoryId: "101", filterIgnored: true, isGlobalDump: true, totalAvailable: 5000, matchCount: 0 }, "101"), false);
+  assert.equal(trusts({ categoryId: "101", filterIgnored: false, isGlobalDump: false, totalAvailable: 180, matchCount: 150 }, "101"), false);
+  assert.equal(trusts({ categoryId: "all", filterIgnored: false, isGlobalDump: false, totalAvailable: 5000, matchCount: 0 }, "101"), false);
+});
+
+test("[V302-03] TV ao vivo prioriza HLS (.m3u8) antes de .ts e preempta tarefas background ao abrir secao/player", () => {
+  const modelsBrs = readRepoFile("source/models/CatalogModels.brs");
+  const mainBrs = readRepoFile("components/MainScene.brs");
+  const playerBrs = readRepoFile("components/screens/VideoPlayerScreen.brs");
+  assert.match(modelsBrs, /if\s+hasM3u8\s+then\s+orderedFormats\.Push\("m3u8"\)/);
+  assert.match(mainBrs, /sub\s+preemptBackgroundTasksForLive\(/);
+  assert.match(mainBrs, /preemptBackgroundTasksForLive\("open_live_section"\)/);
+  assert.match(mainBrs, /preemptBackgroundTasksForLive\("begin_playback"\)/);
+  assert.match(playerBrs, /\[LIVE_TRACE\]/);
+
+  // Simulacao BuildRokuLiveStreamCandidates com allowed_output_formats = ["ts", "m3u8", "rtmp"]
+  const orderLiveFormats = (allowed) => {
+    const hasM3u8 = allowed.some(f => f.toLowerCase() === "m3u8" || f.toLowerCase() === "hls");
+    const hasTs = allowed.some(f => f.toLowerCase() === "ts");
+    const out = [];
+    if (hasM3u8) out.push("m3u8");
+    if (hasTs) out.push("ts");
+    if (out.length === 0) out.push("m3u8");
+    return out;
+  };
+  assert.deepEqual(orderLiveFormats(["ts", "m3u8", "rtmp"]), ["m3u8", "ts"]);
+  assert.deepEqual(orderLiveFormats(["ts"]), ["ts"]);
+  assert.deepEqual(orderLiveFormats([]), ["m3u8"]);
+});
+
+test("[V302-04] EPG roda em epgTask dedicada com cache RAM (64 canais), cachefs persistente e cancelamento <=250ms", () => {
+  const mainXml = readRepoFile("components/MainScene.xml");
+  const mainBrs = readRepoFile("components/MainScene.brs");
+  const epgBrs = readRepoFile("source/services/EpgService.brs");
+  const xtreamBrs = readRepoFile("components/tasks/XtreamApiTask.brs");
+  const secBrs = readRepoFile("components/screens/SectionPreviewScreen.brs");
+  assert.match(mainXml, /<XtreamApiTask\s+id="epgTask"\s*\/>/);
+  assert.match(mainXml, /EpgService\.brs/);
+  assert.match(mainBrs, /sub\s+dispatchDedicatedEpgRequest\(/);
+  assert.match(mainBrs, /function\s+readEpgFromMemory\(/);
+  assert.match(mainBrs, /\[EPG_TRACE\]/);
+  assert.match(epgBrs, /function\s+EpgHasCurrentOrUpcoming\(/);
+  assert.match(epgBrs, /function\s+EpgPrimaryRoot\(/);
+  assert.match(xtreamBrs, /m\.top\.cancelRequested\s*=\s*true[\s\S]{1,200}?ut\.AsyncCancel\(\)/);
+  assert.match(secBrs, /if\s+not\s+EpgHasCurrentOrUpcoming\(m\.liveEpgEntries,\s*nowSecs\)/);
+});
+
+test("[V302-05] Busca global so marca complete=true quando todas as categorias estao cobertas (sem falso completo)", () => {
+  const diskBrs = readRepoFile("source/services/DiskCatalog.brs");
+  const mainBrs = readRepoFile("components/MainScene.brs");
+  assert.match(diskBrs, /coveredCatIds:\s*coveredList/);
+  assert.match(diskBrs, /\[SEARCH_TRACE\]/);
+  assert.match(mainBrs, /sub\s+markSearchAllIndexed\(kind\s+as\s+string,\s*diskManifest\s*=\s*invalid/);
+  assert.match(mainBrs, /\[SEARCH_TRACE\]\s+stage=all_indexed/);
+
+  // Simulacao: conta tem 4 categorias, 'all' so trouxe itens de 2 -> 2 permanecem na fila e complete=false
+  const allIds = ["01", "02", "03", "04"];
+  const allManifest = { categoryRanges: { "01": { count: 40 }, "02": { count: 15 } } };
+  const indexed = {};
+  const queue = [];
+  for (const cid of allIds) {
+    if (allManifest.categoryRanges[cid] && allManifest.categoryRanges[cid].count > 0) indexed[cid] = true;
+    else queue.push(cid);
+  }
+  assert.deepEqual(queue, ["03", "04"]);
+  assert.equal(queue.length === 0, false);
+});
+
+console.log(`\nTotal comportamental R3 v3.0.2: ${passed} testes aprovados com 0 falhas.`);

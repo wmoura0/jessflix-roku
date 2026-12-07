@@ -5,16 +5,16 @@
 # =============================================================================
 param(
     [string]$ProjectRoot = (Split-Path -Parent $PSScriptRoot),
-    [string]$OutputZipName = "jessflix_roku_v3.0.0.zip"
+    [string]$OutputZipName = "jessflix_roku_v3.0.2.zip"
 )
 
 $ErrorActionPreference = "Stop"
 Add-Type -AssemblyName System.IO.Compression
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 
-Write-Host "=== JESSFLIX ROKU v3.0.0 - VALIDACAO ESTATICA E EMPACOTAMENTO ===" -ForegroundColor Cyan
+Write-Host "=== JESSFLIX ROKU v3.0.2 - VALIDACAO ESTATICA E EMPACOTAMENTO ===" -ForegroundColor Cyan
 
-$ProtectedPackages = @("jessflix_roku_v2.1.3.zip", "jessflix_roku_v2.1.2.zip", "jessflix_roku_v2.1.1.zip", "jessflix_roku_v2.1.0.zip", "jessflix_roku_v2.0.2.zip", "jessflix_roku_v2.0.1.zip", "jessflix_roku_v2.0.0.zip", "jessflix_roku_v1.8.0.zip", "jessflix_roku_v1.7.9.zip", "jessflix_roku_v1.7.8_hotfix2.zip", "jessflix_roku_v1.7.8_hotfix1.zip", "jessflix_roku_v1.7.8.zip", "jessflix_roku_v1.7.7.zip", "jessflix_roku_v1.7.6.zip", "jessflix_roku_v1.7.5.zip", "jessflix_roku_v1.7.4.zip", "jessflix_roku_v1.7.3.zip", "jessflix_roku_v1.7.2.zip", "jessflix_roku_v1.7.1.zip", "jessflix_roku_v1.7.0.zip", "jessflix_roku_v1.6.0.zip", "jessflix_roku_v1.5.5.zip", "jessflix_roku_v1.5.4.zip", "jessflix_roku_v1.5.3.zip", "jessflix_roku_v1.5.2.zip", "jessflix_roku_v1.5.1.zip", "jessflix_roku_v1.5.0.zip", "jessflix_roku_v1.4.5.zip", "jessflix_roku_dev.zip", "jessflix_roku_v1.1.0.zip", "jessflix_roku_v1.2.0.zip", "jessflix_roku_v1.3.0.zip", "jessflix_roku_v1.3.1.zip", "jessflix_roku_v1.4.0.zip", "jessflix_roku_v1.4.1.zip", "jessflix_roku_v1.4.2.zip", "jessflix_roku_v1.4.3.zip", "jessflix_roku_v1.4.4.zip")
+$ProtectedPackages = @("jessflix_roku_v3.0.1.zip", "jessflix_roku_v3.0.0.zip", "jessflix_roku_v2.1.3.zip", "jessflix_roku_v2.1.2.zip", "jessflix_roku_v2.1.1.zip", "jessflix_roku_v2.1.0.zip", "jessflix_roku_v2.0.2.zip", "jessflix_roku_v2.0.1.zip", "jessflix_roku_v2.0.0.zip", "jessflix_roku_v1.8.0.zip", "jessflix_roku_v1.7.9.zip", "jessflix_roku_v1.7.8_hotfix2.zip", "jessflix_roku_v1.7.8_hotfix1.zip", "jessflix_roku_v1.7.8.zip", "jessflix_roku_v1.7.7.zip", "jessflix_roku_v1.7.6.zip", "jessflix_roku_v1.7.5.zip", "jessflix_roku_v1.7.4.zip", "jessflix_roku_v1.7.3.zip", "jessflix_roku_v1.7.2.zip", "jessflix_roku_v1.7.1.zip", "jessflix_roku_v1.7.0.zip", "jessflix_roku_v1.6.0.zip", "jessflix_roku_v1.5.5.zip", "jessflix_roku_v1.5.4.zip", "jessflix_roku_v1.5.3.zip", "jessflix_roku_v1.5.2.zip", "jessflix_roku_v1.5.1.zip", "jessflix_roku_v1.5.0.zip", "jessflix_roku_v1.4.5.zip", "jessflix_roku_dev.zip", "jessflix_roku_v1.1.0.zip", "jessflix_roku_v1.2.0.zip", "jessflix_roku_v1.3.0.zip", "jessflix_roku_v1.3.1.zip", "jessflix_roku_v1.4.0.zip", "jessflix_roku_v1.4.1.zip", "jessflix_roku_v1.4.2.zip", "jessflix_roku_v1.4.3.zip", "jessflix_roku_v1.4.4.zip")
 if ($ProtectedPackages -contains $OutputZipName) {
     throw "OPERACAO BLOQUEADA: Nao e permitido sobrescrever o pacote anterior $OutputZipName."
 }

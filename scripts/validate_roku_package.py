@@ -60,5 +60,5 @@ def validate(package):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("package", nargs="?", type=Path, default=ROOT / "out/jessflix_roku_v3.0.0.zip")
+    parser.add_argument("package", nargs="?", type=Path, default=ROOT / "out/jessflix_roku_v3.0.2.zip")
     validate(parser.parse_args().package)

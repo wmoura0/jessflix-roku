@@ -990,8 +990,11 @@ sub onEpgRefreshFired()
     if not m.top.visible or m.currentSectionKey <> "live" then return
     print "[JESSFLIX_LOG][TIMER_EVENT] owner=SectionPreviewScreen callback=onEpgRefreshFired"
     renderLiveEpg()
+    nowSecs = CreateObject("roDateTime").AsSeconds()
     if m.top.visible and m.currentSectionKey = "live" and m.liveFocusedItem <> invalid then
-        m.top.liveFocusRequest = {item: m.liveFocusedItem, refreshOnly: true}
+        if not EpgHasCurrentOrUpcoming(m.liveEpgEntries, nowSecs) then
+            m.top.liveFocusRequest = {item: m.liveFocusedItem, refreshOnly: true}
+        end if
     end if
 end sub
 

@@ -988,14 +988,25 @@ function BuildRokuLiveStreamCandidates(serverUrl as string, username as string, 
         if fmt = "" then fmt = "hls"
         if Left(LCase(directSource), 7) = "http://" or Left(LCase(directSource), 8) = "https://" then result.Push({url: directSource, streamFormat: fmt, isLive: true})
     end if
-    formats = ["m3u8"] ' Existing working live contract; alternatives require provider metadata.
-    if type(allowedFormats) = "roArray" and allowedFormats.Count() > 0 then formats = allowedFormats
+    rawFormats = ["m3u8"] ' Existing working live contract; alternatives require provider metadata.
+    if type(allowedFormats) = "roArray" and allowedFormats.Count() > 0 then rawFormats = allowedFormats
     if streamId <= 0 then return result
-    for each ext in formats
-        if ext = "m3u8" or ext = "ts" then
-            url = NormalizeServerUrl(serverUrl) + "/live/" + PercentEncodeComponent(username) + "/" + PercentEncodeComponent(password) + "/" + streamId.ToStr() + "." + ext
-            result.Push({url: url, streamFormat: PlaybackContainerFormat(ext), isLive: true})
-        end if
+    ' Roku <Video> reproduz HLS (.m3u8) de forma muito mais rapida e estavel que .ts bruto.
+    ' Sempre prioriza m3u8 antes de ts quando ambos sao permitidos pelo provedor, mantendo ts como fallback.
+    hasM3u8 = false
+    hasTs = false
+    for each rawExt in rawFormats
+        lowExt = LCase(SafeToString(rawExt, "").Trim())
+        if lowExt = "m3u8" or lowExt = "hls" then hasM3u8 = true
+        if lowExt = "ts" then hasTs = true
+    end for
+    orderedFormats = []
+    if hasM3u8 then orderedFormats.Push("m3u8")
+    if hasTs then orderedFormats.Push("ts")
+    if orderedFormats.Count() = 0 then orderedFormats.Push("m3u8")
+    for each ext in orderedFormats
+        url = NormalizeServerUrl(serverUrl) + "/live/" + PercentEncodeComponent(username) + "/" + PercentEncodeComponent(password) + "/" + streamId.ToStr() + "." + ext
+        result.Push({url: url, streamFormat: PlaybackContainerFormat(ext), isLive: true})
     end for
     return result
 end function

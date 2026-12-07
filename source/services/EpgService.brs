@@ -104,26 +104,60 @@ function EpgHourMinute(date as object) as string
 end function
 
 
-function EpgBuildCachePath(channelId as string) as string
+function EpgHasCurrentOrUpcoming(entries as dynamic, nowSeconds as integer) as boolean
+    if entries = invalid or type(entries) <> "roArray" or entries.Count() = 0 then return false
+    for each entry in entries
+        if type(entry) = "roAssociativeArray" then
+            if SafeToInt(entry.finish, 0) > nowSeconds then return true
+        end if
+    end for
+    return false
+end function
+
+function EpgPrimaryRoot() as string
+    if m.epgCacheRoot <> invalid and m.epgCacheRoot <> "" then return m.epgCacheRoot
+    m.epgCacheRoot = "cachefs:/"
+    return m.epgCacheRoot
+end function
+
+function EpgBuildCachePath(channelId as string, rootOverride = "" as string) as string
     cleanId = SafeToString(channelId, "").Trim()
     if cleanId = "" then return ""
     re = CreateObject("roRegex", "[^a-zA-Z0-9_\-]", "")
     safeKey = re.ReplaceAll(cleanId, "_")
-    return "tmp:/jf_epg_" + safeKey + ".json"
+    root = rootOverride
+    if root = "" then root = EpgPrimaryRoot()
+    return root + "jf_epg_" + safeKey + ".json"
 end function
 
 function GetChannelEpgCached(channelId as string) as dynamic
-    cachePath = EpgBuildCachePath(channelId)
-    if cachePath = "" then return invalid
-    ba = CreateObject("roByteArray")
-    if ba = invalid or not ba.ReadFile(cachePath) then return invalid
-    raw = ba.ToAsciiString()
-    if raw = invalid or Len(raw) = 0 then return invalid
-    obj = ParseJson(raw)
-    if obj = invalid or type(obj) <> "roAssociativeArray" then return invalid
+    roots = [EpgPrimaryRoot()]
+    if roots[0] = "cachefs:/" then roots.Push("tmp:/")
     dt = CreateObject("roDateTime")
-    if dt.AsSeconds() - SafeToInt(obj.cachedAt, 0) > 3600 then return invalid
-    return obj.listings
+    nowSecs = dt.AsSeconds()
+    for each root in roots
+        cachePath = EpgBuildCachePath(channelId, root)
+        if cachePath <> "" then
+            ba = CreateObject("roByteArray")
+            if ba <> invalid and ba.ReadFile(cachePath) then
+                raw = ba.ToAsciiString()
+                if raw <> invalid and Len(raw) > 0 then
+                    obj = ParseJson(raw)
+                    if obj <> invalid and type(obj) = "roAssociativeArray" and type(obj.listings) = "roArray" then
+                        age = nowSecs - SafeToInt(obj.cachedAt, 0)
+                        if age >= 0 then
+                            if obj.listings.Count() > 0 and age <= 3600 and EpgHasCurrentOrUpcoming(obj.listings, nowSecs) then
+                                return obj.listings
+                            else if obj.listings.Count() = 0 and age <= 600 then
+                                return obj.listings
+                            end if
+                        end if
+                    end if
+                end if
+            end if
+        end if
+    end for
+    return invalid
 end function
 
 sub SaveChannelEpgCache(channelId as string, listings as object)
@@ -134,6 +168,10 @@ sub SaveChannelEpgCache(channelId as string, listings as object)
     ba = CreateObject("roByteArray")
     if ba <> invalid then
         ba.FromAsciiString(FormatJson(cacheObj))
-        ba.WriteFile(cachePath)
+        if not ba.WriteFile(cachePath) and Left(cachePath, 9) = "cachefs:/" then
+            m.epgCacheRoot = "tmp:/"
+            fallbackPath = EpgBuildCachePath(channelId, "tmp:/")
+            if fallbackPath <> "" then ba.WriteFile(fallbackPath)
+        end if
     end if
 end sub

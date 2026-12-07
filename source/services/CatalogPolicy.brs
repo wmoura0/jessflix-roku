@@ -20,7 +20,7 @@ function CatalogCategoryMap(categories as object) as object
     result.SetModeCaseSensitive()
     if type(categories) <> "roArray" then return result
     for each c in categories
-        id = SafeToString(c.categoryId, SafeToString(c.id, ""))
+        id = NormalizeCategoryId(c.categoryId, NormalizeCategoryId(c.id, ""))
         if id <> "" and id <> "all" and id <> "favorites" then
             name = SafeToString(c.categoryName, SafeToString(c.name, ""))
             if c.isAdult = true then name = "ADULT " + name
@@ -152,7 +152,7 @@ end function
 function CatalogCategoryCount(categories as object) as integer
     total = 0
     for each c in categories
-        id = SafeToString(c.categoryId, SafeToString(c.id, ""))
+        id = NormalizeCategoryId(c.categoryId, NormalizeCategoryId(c.id, ""))
         if id <> "all" and id <> "favorites" then total = total + 1
     end for
     return total

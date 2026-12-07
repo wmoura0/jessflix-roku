@@ -512,7 +512,7 @@ function ClearTempSessionCacheOnly() as integer
         end for
     end if
     if fs.Exists("cachefs:/") then
-        cacheFiles = fs.Find("cachefs:/", "jf_sidx_")
+        cacheFiles = fs.Find("cachefs:/", "jf_")
         if cacheFiles <> invalid then
             for each cName in cacheFiles
                 if fs.Delete("cachefs:/" + cName) then

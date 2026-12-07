@@ -80,22 +80,26 @@ sub executeXtreamRequest()
     else if reqType = "series_info" then
         url = url + "&action=get_series_info&series_id=" + targetId.ToStr()
     else if reqType = "short_epg" then
+        epgClock = PerfStart()
         epgCacheKey = scopeKey + "_" + targetId.ToStr()
         if not forceRefresh then
             cachedEpg = GetChannelEpgCached(epgCacheKey)
             if cachedEpg <> invalid and type(cachedEpg) = "roArray" then
                 print "[EPG][CACHE_HIT] streamId=" + targetId.ToStr() + " listings=" + cachedEpg.Count().ToStr()
+                print "[EPG_TRACE] stage=disk_cache_hit streamId=" + targetId.ToStr() + " listings=" + cachedEpg.Count().ToStr() + " ms=" + epgClock.TotalMilliseconds().ToStr()
                 m.top.response = {
                     requestToken: token,
                     requestType: reqType,
                     targetId: targetId,
                     isSuccess: true,
+                    fromCache: true,
                     httpCode: 200,
                     epg: cachedEpg
                 }
                 return
             end if
         end if
+        if timeoutMs > 7000 then timeoutMs = 7000
         url = url + "&action=get_short_epg&stream_id=" + targetId.ToStr() + "&limit=4"
     end if
 
@@ -268,6 +272,7 @@ sub executeXtreamRequest()
         parsedEpg = ParseShortEpg(json)
         SaveChannelEpgCache(epgCacheKey, parsedEpg)
         print "[EPG][CACHE_SAVED] streamId=" + targetId.ToStr() + " listings=" + parsedEpg.Count().ToStr()
+        print "[EPG_TRACE] stage=network_saved streamId=" + targetId.ToStr() + " listings=" + parsedEpg.Count().ToStr()
         m.top.response = {
             requestToken: token, requestType: reqType, targetId: targetId,
             isSuccess: true, httpCode: httpResult.httpCode, epg: parsedEpg
@@ -378,7 +383,27 @@ function PerformHttpGetWithRedirects(initialUrl as string, timeoutMs as integer)
             }
         end if
 
-        msg = wait(remainingMs, port)
+        msg = invalid
+        while true
+            if m.top <> invalid and m.top.cancelRequested = true then
+                ut.AsyncCancel()
+                return {
+                    isOk: false,
+                    httpCode: 0,
+                    cancelled: true,
+                    contentType: "",
+                    errorStatus: "cancelled",
+                    errorMessage: "Requisição cancelada por prioridade de navegação."
+                }
+            end if
+            leftMs = remainingMs
+            if clockTotal <> invalid then leftMs = timeoutMs - clockTotal.TotalMilliseconds()
+            if leftMs <= 0 then exit while
+            sliceMs = 250
+            if leftMs < sliceMs then sliceMs = leftMs
+            msg = wait(sliceMs, port)
+            if msg <> invalid then exit while
+        end while
         if msg = invalid then
             ut.AsyncCancel()
             return {
@@ -733,7 +758,7 @@ sub executeDiskCatalog(url as string, scope as string, reqType as string, catego
                     mem: SampleRokuMemory()
                 }
                 LogMemorySnapshot("disk_" + kind + "_" + category, "raw=" + SafeToInt(manifest.serverRawCount, itemCount).ToStr() + " kept=" + itemCount.ToStr() + " uncat=" + SafeToInt(manifest.uncategorizedCount, 0).ToStr())
-                if category = "all" or manifest.filterIgnored <> true then
+                if (category = "all" or manifest.filterIgnored <> true) and m.top.cancelRequested <> true then
                     sidxSeg = SearchIndexWriteFromNavManifest(sidxScopeKey, kind, category, manifest, secrets)
                     if sidxSeg <> invalid then
                         response.sidxSegment = sidxSeg

@@ -243,16 +243,29 @@ sub refreshDiagnosticPanel()
         parts = []
         if dMov <> invalid then parts.Push("Filmes API " + SafeToInt(dMov.serverRawCount, 0).ToStr() + "->" + SafeToInt(dMov.processedCount, 0).ToStr() + " (uncat=" + SafeToInt(dMov.uncategorizedCount, 0).ToStr() + ")")
         if dSer <> invalid then parts.Push("Séries API " + SafeToInt(dSer.serverRawCount, 0).ToStr() + "->" + SafeToInt(dSer.processedCount, 0).ToStr() + " (uncat=" + SafeToInt(dSer.uncategorizedCount, 0).ToStr() + ")")
-        if dMov <> invalid and type(dMov.mem) = "roAssociativeArray" and SafeToInt(dMov.mem.usedKB, -1) >= 0 then
-            parts.Push("RAM " + SafeToInt(dMov.mem.usedKB, 0).ToStr() + "KB")
-        else if dSer <> invalid and type(dSer.mem) = "roAssociativeArray" and SafeToInt(dSer.mem.usedKB, -1) >= 0 then
-            parts.Push("RAM " + SafeToInt(dSer.mem.usedKB, 0).ToStr() + "KB")
+        memInfo = invalid
+        if dMov <> invalid and type(dMov.mem) = "roAssociativeArray" and dMov.mem.available = true then
+            memInfo = dMov.mem
+        else if dSer <> invalid and type(dSer.mem) = "roAssociativeArray" and dSer.mem.available = true then
+            memInfo = dSer.mem
         end if
+        if memInfo <> invalid then
+            if SafeToInt(memInfo.usedPct, -1) >= 0 and SafeToInt(memInfo.availableKB, -1) >= 0 then
+                parts.Push("RAM " + SafeToInt(memInfo.usedPct, 0).ToStr() + "% (livre " + SafeToInt(memInfo.availableMB, 0).ToStr() + "MB)")
+            else if SafeToInt(memInfo.usedPct, -1) >= 0 then
+                parts.Push("RAM " + SafeToInt(memInfo.usedPct, 0).ToStr() + "%")
+            else if SafeToInt(memInfo.availableKB, -1) >= 0 then
+                parts.Push("RAM livre " + SafeToInt(memInfo.availableMB, 0).ToStr() + "MB")
+            end if
+        end if
+        if summary.diskManifestCount <> invalid then parts.Push("Manifestos=" + SafeToInt(summary.diskManifestCount, 0).ToStr())
+        sIdxTxt = SafeToString(summary.searchIndexSummary, "")
+        if sIdxTxt <> "" then parts.Push("Busca: " + sIdxTxt)
         if parts.Count() > 0 then diagExtra = parts.Join(" • ")
     end if
 
     lines = [
-        "• Aplicativo: JessFlix Roku TV v3.0.0 (SceneGraph FHD 1920x1080 • Esquema v2)",
+        "• Aplicativo: JessFlix Roku TV v3.0.2 (SceneGraph FHD 1920x1080 • Esquema v2)",
         "• Dispositivo Roku: " + modelName + " (Roku OS " + osVer + ")  •  Rede LAN: " + localIp,
         "• Fonte Ativa: " + sourceLabel,
         "• Endereço Sanitizado: " + srvSanitized,

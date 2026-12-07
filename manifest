@@ -3,7 +3,7 @@ title=JessFlix
 subtitle=Sua TV & Streaming
 major_version=3
 minor_version=0
-build_version=0
+build_version=2
 
 # Ícones oficiais do Canal Roku (Proporção 4:3 FHD/HD e SD)
 mm_icon_focus_fhd=pkg:/images/channel_poster_fhd.png

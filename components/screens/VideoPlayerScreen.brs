@@ -373,12 +373,16 @@ sub startCandidateStream(index as integer)
 
     if m.openWatchdogTimer <> invalid then
         m.openWatchdogTimer.control = "stop"
+        hasNextCand = (findNextValidCandidateIndex(index + 1) >= 0)
         if m.top.previewMode then
-            m.openWatchdogTimer.duration = 12
+            if hasNextCand then m.openWatchdogTimer.duration = 9 else m.openWatchdogTimer.duration = 12
         else
-            m.openWatchdogTimer.duration = 25
+            if hasNextCand then m.openWatchdogTimer.duration = 14 else m.openWatchdogTimer.duration = 25
         end if
         m.openWatchdogTimer.control = "start"
+    end if
+    if cand.isLive = true then
+        print "[LIVE_TRACE] stage=start_candidate streamId=" + SafeToString(req.id, "") + " fmt=" + content.streamFormat + " idx=" + index.ToStr() + "/" + m.candidates.Count().ToStr() + " preview=" + m.top.previewMode.ToStr()
     end if
     if m.progressSaveTimer <> invalid then
         m.progressSaveTimer.control = "stop"
@@ -437,7 +441,9 @@ sub onVideoStateChanged()
         end if
         m.liveReconnectAttempts = 0
         if m.videoLoadClock <> invalid then
-            print "[PERF][VIDEO_START] ms=" + m.videoLoadClock.TotalMilliseconds().ToStr()
+            loadMs = m.videoLoadClock.TotalMilliseconds()
+            print "[PERF][VIDEO_START] ms=" + loadMs.ToStr()
+            if isLiveItem then print "[LIVE_TRACE] stage=playing streamId=" + SafeToString(m.currentRequest.id, "") + " ms=" + loadMs.ToStr() + " preview=" + m.top.previewMode.ToStr()
             m.videoLoadClock = invalid
         end if
         if m.resumeApplied <> true then
