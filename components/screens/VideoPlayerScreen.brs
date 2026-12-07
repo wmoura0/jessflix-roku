@@ -482,12 +482,12 @@ sub onVideoStateChanged()
     else if state = "playing" then
         print "[JESSFLIX_LOG][PLAYBACK_STARTED] session=" + SafeToInt(m.currentRequest.sessionId, 0).ToStr()
         m.hasStartedPlaying = true
-        m.top.lastErrorSummary = ""
         m.openWatchdogTimer.control = "stop"
         if m.liveReconnectAttempts > 0 then
             print "[LIVE][RECONNECT_RESULT] success=true session=" + SafeToInt(m.currentRequest.sessionId, 0).ToStr()
         end if
         m.liveReconnectAttempts = 0
+        m.top.lastErrorSummary = ""
         if m.videoLoadClock <> invalid then
             loadMs = m.videoLoadClock.TotalMilliseconds()
             print "[PERF][VIDEO_START] ms=" + loadMs.ToStr()

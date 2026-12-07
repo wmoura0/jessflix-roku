@@ -56,31 +56,31 @@ function Convert-JsonHelper {
 }
 
 Write-Host "=================================================================" -ForegroundColor Cyan
-Write-Host " JESSFLIX ROKU TV v3.0.2 - AUDITORIA E SUITE AUTOMATIZADA" -ForegroundColor Cyan
+Write-Host " JESSFLIX ROKU TV v3.0.3 - AUDITORIA E SUITE AUTOMATIZADA" -ForegroundColor Cyan
 Write-Host "=================================================================" -ForegroundColor Cyan
 
 # -----------------------------------------------------------------------------
-# 1. VALIDACAO DO MANIFEST, CONSISTENCIA DE VERSAO 3.0.2 E ASSETS GRAFICOS ROKU
+# 1. VALIDACAO DO MANIFEST, CONSISTENCIA DE VERSAO 3.0.3 E ASSETS GRAFICOS ROKU
 # -----------------------------------------------------------------------------
-Write-Host "`n[1/10] Validando Manifest, Consistencia de Versao (3.0.2) e Assets FHD/HD/SD..." -ForegroundColor Yellow
+Write-Host "`n[1/10] Validando Manifest, Consistencia de Versao (3.0.3) e Assets FHD/HD/SD..." -ForegroundColor Yellow
 $ManifestPath = Join-Path $ProjectRoot "manifest"
 Assert-Condition (Test-Path $ManifestPath) "Arquivo manifest existe na raiz"
 $ManifestContent = Get-Content $ManifestPath -Raw -Encoding UTF8
 Assert-Condition ($ManifestContent -match "ui_resolutions=fhd") "Manifest declara ui_resolutions=fhd (1920x1080)"
 Assert-Condition ($ManifestContent -match "title=JessFlix") "Manifest declara title=JessFlix"
-Assert-Condition ($ManifestContent -match "major_version=3" -and $ManifestContent -match "minor_version=0" -and $ManifestContent -match "build_version=2") "Manifest declara versao 3.0.2 consistente"
+Assert-Condition ($ManifestContent -match "major_version=3" -and $ManifestContent -match "minor_version=0" -and $ManifestContent -match "build_version=3") "Manifest declara versao 3.0.3 consistente"
 
 $MainBrsPath = Join-Path $ProjectRoot "source\Main.brs"
 Assert-Condition (Test-Path $MainBrsPath) "Arquivo source/Main.brs existe"
 $MainBrsContent = Get-Content $MainBrsPath -Raw -Encoding UTF8
-Assert-Condition ($MainBrsContent -match 'v3\.0\.2' -and $MainBrsContent -match 'appVersion:\s*"3\.0\.2"') "Main.brs exibe e registra versao 3.0.2"
+Assert-Condition ($MainBrsContent -match 'v3\.0\.3' -and $MainBrsContent -match 'appVersion:\s*"3\.0\.3"') "Main.brs exibe e registra versao 3.0.3"
 Assert-Condition ($MainBrsContent -notmatch '1\.0\.2' -and $MainBrsContent -notmatch '1\.1\.0' -and $MainBrsContent -notmatch '1\.2\.0' -and $MainBrsContent -notmatch '1\.7\.3' -and $MainBrsContent -notmatch '1\.7\.4' -and $MainBrsContent -notmatch '1\.7\.5' -and $MainBrsContent -notmatch '1\.7\.6' -and $MainBrsContent -notmatch '1\.7\.7' -and $MainBrsContent -notmatch '1\.7\.8' -and $MainBrsContent -notmatch '1\.7\.9' -and $MainBrsContent -notmatch '1\.8\.0') "Main.brs nao contem versoes anteriores defasadas"
 Assert-Condition ($MainBrsContent -match 'CreateScene\(\s*"MainScene"\s*\)') "Main.brs instancia CreateScene('MainScene')"
 Assert-Condition ($MainBrsContent -match "if\s+scene\s*=\s*invalid\s+then") "Main.brs valida retorno invalid de CreateScene('MainScene') antes do uso"
 Assert-Condition ($MainBrsContent -match 'scene\.observeField\(\s*"exitApp"\s*,\s*m\.port\s*\)') "Main.brs registra scene.observeField('exitApp', m.port)"
 
 $SettingsBrsContent = Get-Content (Join-Path $ProjectRoot "components\screens\SettingsScreen.brs") -Raw -Encoding UTF8
-Assert-Condition ($SettingsBrsContent -match 'v3\.0\.2' -and $SettingsBrsContent -notmatch '1\.1\.0' -and $SettingsBrsContent -notmatch '1\.2\.0' -and $SettingsBrsContent -notmatch '1\.7\.3' -and $SettingsBrsContent -notmatch '1\.7\.4' -and $SettingsBrsContent -notmatch '1\.7\.5' -and $SettingsBrsContent -notmatch '1\.7\.6' -and $SettingsBrsContent -notmatch '1\.7\.7' -and $SettingsBrsContent -notmatch '1\.7\.8' -and $SettingsBrsContent -notmatch '1\.7\.9' -and $SettingsBrsContent -notmatch '1\.8\.0') "SettingsScreen.brs exibe versao v3.0.2 consistente"
+Assert-Condition ($SettingsBrsContent -match 'v3\.0\.3' -and $SettingsBrsContent -notmatch '1\.1\.0' -and $SettingsBrsContent -notmatch '1\.2\.0' -and $SettingsBrsContent -notmatch '1\.7\.3' -and $SettingsBrsContent -notmatch '1\.7\.4' -and $SettingsBrsContent -notmatch '1\.7\.5' -and $SettingsBrsContent -notmatch '1\.7\.6' -and $SettingsBrsContent -notmatch '1\.7\.7' -and $SettingsBrsContent -notmatch '1\.7\.8' -and $SettingsBrsContent -notmatch '1\.7\.9' -and $SettingsBrsContent -notmatch '1\.8\.0') "SettingsScreen.brs exibe versao v3.0.3 consistente"
 
 $CanUseSystemDrawing = ([System.Environment]::OSVersion.Platform -eq "Win32NT")
 if ($CanUseSystemDrawing) { Add-Type -AssemblyName System.Drawing }
@@ -2748,8 +2748,13 @@ Assert-Condition ($MainSceneR3 -match 'XTREAM_ABNORMAL_STOP' -and $MainSceneR3 -
 Assert-Condition ($DiskCatalogR3 -match 'DiskRowMatchesCategory\(row,\s*category\)' -and $DiskCatalogR3 -notmatch '25165824') "[v3.0.1][3] DiskRangePage aplica filtro estrito multi-categoria e SearchIndex remove teto 24MiB"
 Assert-Condition ($DiskCatalogR3 -match 'state\.rootKind\s*=\s*"object"' -and $DiskCatalogR3 -match 'function\s+DiskManifestTrustsServerCategory\(' -and $DiskCatalogR3 -match '\[CATALOG_TRACE\]') "[v3.0.2][1] Streaming DiskFeed/SearchIndex suporta array JSON e objeto PHP chaveado + telemetria"
 Assert-Condition ($MainSceneR3 -match 'function\s+diskAllManifestCoversCategory\(' -and $MainSceneR3 -match 'sub\s+dispatchDedicatedEpgRequest\(' -and $MainSceneR3 -match 'sub\s+preemptBackgroundTasksForLive\(') "[v3.0.2][2] Cobertura real do manifesto 'all', EPG dedicado e preempcao imediata para TV ao vivo"
+Assert-Condition ($PlayerXmlR3 -match 'id="osdFocusCatcher"\s+focusable="true"' -and $PlayerXmlR3 -match 'enableUI="false"' -and $PlayerBrsR3 -match 'm\.osdFocusCatcher\.setFocus\(true\)' -and $PlayerBrsR3 -notmatch 'm\.rokuVideo\.setFocus\(true\)') "[v3.0.3][1] P0-2 osdFocusCatcher mantem foco real fora do <Video> com enableUI=false (Fase 0: P2+H1)"
+Assert-Condition ($PlayerBrsR3 -match '\[SEEK_TRACE\]' -and $PlayerBrsR3 -match '\[PLAYER_TRACE\]' -and $PlayerBrsR3 -match 'm\.backZoneConfirmed' -and $PlayerBrsR3 -match 'userSeekQueuedForBuffering') "[v3.0.3][2] P0-1/P0-3/P0-4/P0-5/P1-2 OSD sem reset, seek por estado com retry, toggle estrito, zona back segura e telemetria"
+Assert-Condition ($MainSceneR3 -match 'zapList\.Push\(' -and $PlayerBrsR3 -match 'stage=zap_direct' -and $PlayerBrsR3 -match 'liveStageElapsedMs') "[v3.0.3][3] P1-1 LIVE_TRACE por etapa em ms e channelList restaurado para zap direto sem restart"
 
-Write-Host "`n[9/10] Gerando novo pacote out/jessflix_roku_v3.0.2.zip preservando todos os pacotes anteriores..." -ForegroundColor Yellow
+Write-Host "`n[9/10] Gerando novo pacote out/jessflix_roku_v3.0.3.zip preservando todos os pacotes anteriores..." -ForegroundColor Yellow
+$V302ZipFile = Join-Path $ProjectRoot "out\jessflix_roku_v3.0.2.zip"
+$V302HashBefore = if (Test-Path $V302ZipFile) { (Get-FileHash $V302ZipFile -Algorithm SHA256).Hash } else { $null }
 $V301ZipFile = Join-Path $ProjectRoot "out\jessflix_roku_v3.0.1.zip"
 $V301HashBefore = if (Test-Path $V301ZipFile) { (Get-FileHash $V301ZipFile -Algorithm SHA256).Hash } else { $null }
 $V300ZipFile = Join-Path $ProjectRoot "out\jessflix_roku_v3.0.0.zip"
@@ -2810,10 +2815,12 @@ $V175TimeBefore = if (Test-Path $V175ZipFile) { (Get-Item $V175ZipFile).LastWrit
 $V176TimeBefore = if (Test-Path $V176ZipFile) { (Get-Item $V176ZipFile).LastWriteTimeUtc } else { $null }
 $V177TimeBefore = if (Test-Path $V177ZipFile) { (Get-Item $V177ZipFile).LastWriteTimeUtc } else { $null }
 
-& (Join-Path $PSScriptRoot "package_roku.ps1") -OutputZipName "jessflix_roku_v3.0.2.zip" | Out-Null
+& (Join-Path $PSScriptRoot "package_roku.ps1") -OutputZipName "jessflix_roku_v3.0.3.zip" | Out-Null
 
-$NewZipFile = Join-Path $ProjectRoot "out\jessflix_roku_v3.0.2.zip"
-Assert-Condition (Test-Path $NewZipFile) "Novo pacote out/jessflix_roku_v3.0.2.zip gerado com sucesso"
+$NewZipFile = Join-Path $ProjectRoot "out\jessflix_roku_v3.0.3.zip"
+Assert-Condition (Test-Path $NewZipFile) "Novo pacote out/jessflix_roku_v3.0.3.zip gerado com sucesso"
+if ($null -ne $V302HashBefore) { Assert-Condition ((Get-FileHash $V302ZipFile -Algorithm SHA256).Hash -eq $V302HashBefore) "Pacote anterior out/jessflix_roku_v3.0.2.zip preservado intacto (SHA-256 identico)" }
+Assert-Condition ($V302HashBefore -eq "C992673ED95FAAF2A04415716D8AB9109AC3CEDCACC136B419D6D744940B7833") "Hash SHA-256 do pacote v3.0.2 confere com assinatura de referencia"
 if ($null -ne $V301HashBefore) { Assert-Condition ((Get-FileHash $V301ZipFile -Algorithm SHA256).Hash -eq $V301HashBefore) "Pacote anterior out/jessflix_roku_v3.0.1.zip preservado intacto (SHA-256 identico)" }
 Assert-Condition ($V301HashBefore -eq "F0F8030BE2A9919CCF89C565CF76991A3CA2DF034448396CE03B93D23D59294F") "Hash SHA-256 do pacote v3.0.1 confere com assinatura de referencia"
 if ($null -ne $V300HashBefore) { Assert-Condition ((Get-FileHash $V300ZipFile -Algorithm SHA256).Hash -eq $V300HashBefore) "Pacote anterior out/jessflix_roku_v3.0.0.zip preservado intacto (SHA-256 identico)" }

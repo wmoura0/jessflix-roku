@@ -1214,4 +1214,423 @@ test("[V302-05] Busca global so marca complete=true quando todas as categorias e
   assert.equal(queue.length === 0, false);
 });
 
-console.log(`\nTotal comportamental R3 v3.0.2: ${passed} testes aprovados com 0 falhas.`);
+// ============================================================================
+// Recuperacao v3.0.3 (Carbon — testes independentes V303-01 a V303-09):
+// Controles do Player (Fase 0: P2+H1 -> P0-1..P0-5) + TV ao Vivo (P1-1/P1-2)
+// ============================================================================
+function createPlayerControllerSim({ itemType = "series", videoState = "playing", position = 120, duration = 1800 } = {}) {
+  const state = {
+    itemType,
+    osdVisible: false,
+    osdFocusedZone: "transport",
+    osdVisibleButtons: itemType === "series" ? [0, 1, 2, 3, 4, 5] : itemType === "live" ? [2] : [1, 2, 3],
+    osdControlIndex: itemType === "series" ? 2 : itemType === "live" ? 0 : 1,
+    osdTimerDuration: 5,
+    backZoneConfirmed: false,
+    videoState,
+    position,
+    currentPositionSecs: position,
+    duration,
+    userSeekPending: false,
+    userSeekQueuedForBuffering: false,
+    userSeekKeepPaused: false,
+    userSeekTargetPos: -1,
+    userSeekRetries: 0,
+    lastValidPlayIcon: videoState === "paused" ? "▶" : "⏸",
+    events: []
+  };
+
+  const showOsd = (resetFocus = false, navMode = false) => {
+    if (resetFocus) {
+      state.osdFocusedZone = "transport";
+      state.backZoneConfirmed = false;
+      const playIdx = state.osdVisibleButtons.indexOf(2);
+      if (playIdx >= 0) state.osdControlIndex = playIdx;
+    }
+    state.osdVisible = true;
+    state.osdTimerDuration = navMode ? 10 : 5;
+  };
+
+  const togglePlayPause = () => {
+    if (state.videoState === "paused") {
+      state.userSeekKeepPaused = false;
+      state.videoState = "playing";
+      state.lastValidPlayIcon = "⏸";
+      state.events.push("resume");
+    } else if (state.videoState === "playing") {
+      state.videoState = "paused";
+      state.lastValidPlayIcon = "▶";
+      state.events.push("pause");
+    } else if (state.videoState === "buffering") {
+      state.events.push("toggle_ignored_buffering");
+      showOsd(false, true);
+      return;
+    } else {
+      state.events.push(`toggle_ignored_${state.videoState}`);
+      return;
+    }
+    showOsd(false, true);
+  };
+
+  const seekRelative = (delta) => {
+    if (state.itemType === "live") return;
+    if (["finished", "error", "stopped", "none", ""].includes(state.videoState)) {
+      state.events.push(`seek_ignored_${state.videoState}`);
+      return;
+    }
+    const basePos = state.userSeekPending && state.userSeekTargetPos >= 0 ? state.userSeekTargetPos : state.position;
+    let target = Math.max(0, basePos + delta);
+    if (state.duration > 5 && target >= state.duration) target = state.duration - 5;
+    state.userSeekPending = true;
+    state.userSeekTargetPos = target;
+    state.userSeekRetries = 0;
+    if (state.videoState === "buffering") {
+      state.userSeekQueuedForBuffering = true;
+      state.userSeekKeepPaused = false;
+      state.events.push(`seek_queued:${target}`);
+      showOsd(false, true);
+      return;
+    }
+    state.userSeekQueuedForBuffering = false;
+    state.userSeekKeepPaused = state.videoState === "paused";
+    state.events.push(`seek_sent:${target}:${state.videoState}`);
+    showOsd(false, true);
+  };
+
+  const onVideoPlaying = () => {
+    state.videoState = "playing";
+    if (state.userSeekPending && state.userSeekQueuedForBuffering) {
+      state.userSeekQueuedForBuffering = false;
+      state.events.push(`seek_flushed:${state.userSeekTargetPos}`);
+    } else if (state.userSeekPending && state.userSeekKeepPaused) {
+      state.videoState = "paused";
+      state.events.push("keep_paused_enforced");
+    }
+  };
+
+  const onPositionChanged = (realPos) => {
+    state.position = realPos;
+    if (state.userSeekPending && !state.userSeekQueuedForBuffering && Math.abs(realPos - state.userSeekTargetPos) <= 3) {
+      const keepPaused = state.userSeekKeepPaused;
+      state.userSeekPending = false;
+      state.userSeekKeepPaused = false;
+      state.currentPositionSecs = realPos;
+      if (keepPaused && state.videoState === "playing") state.videoState = "paused";
+      state.events.push(`seek_confirmed:${realPos}`);
+    } else {
+      state.currentPositionSecs = realPos;
+    }
+  };
+
+  const onSeekTimer = () => {
+    if (!state.userSeekPending || state.userSeekQueuedForBuffering) return;
+    if (Math.abs(state.position - state.userSeekTargetPos) <= 3) {
+      state.userSeekPending = false;
+      state.currentPositionSecs = state.position;
+      state.events.push(`seek_confirmed_timer:${state.position}`);
+    } else if (state.userSeekRetries < 2 && (state.videoState === "playing" || state.videoState === "paused")) {
+      state.userSeekRetries += 1;
+      state.events.push(`seek_retry:${state.userSeekRetries}:${state.userSeekTargetPos}`);
+    } else {
+      state.userSeekPending = false;
+      state.userSeekKeepPaused = false;
+      state.currentPositionSecs = state.position;
+      state.events.push(`seek_failed_restored:${state.position}`);
+    }
+  };
+
+  const executeOsd = () => {
+    if (state.osdFocusedZone === "back") {
+      if (!state.backZoneConfirmed) {
+        state.backZoneConfirmed = true;
+        state.events.push("back_zone_armed");
+        showOsd(false, true);
+        return;
+      }
+      state.backZoneConfirmed = false;
+      state.events.push("player_closed");
+      return;
+    }
+    state.backZoneConfirmed = false;
+    const btnId = state.osdVisibleButtons[state.osdControlIndex];
+    if (btnId === 0) state.events.push("prev_episode");
+    else if (btnId === 1) seekRelative(-30);
+    else if (btnId === 2) togglePlayPause();
+    else if (btnId === 3) seekRelative(30);
+    else if (btnId === 4) state.events.push("next_episode");
+    else if (btnId === 5) state.events.push("open_episode_drawer");
+  };
+
+  const pressKey = (key) => {
+    if (key === "back") { state.events.push("player_closed"); return true; }
+    if (key === "play" || key === "pause") { togglePlayPause(); return true; }
+    if (key === "fastforward") { seekRelative(30); return true; }
+    if (key === "rewind") { seekRelative(-30); return true; }
+    if (!state.osdVisible) {
+      if (key === "OK") { showOsd(false, true); return true; }
+      if (key === "left") {
+        showOsd(false, true);
+        if (state.osdFocusedZone === "transport" && state.osdControlIndex > 0) state.osdControlIndex -= 1;
+        return true;
+      }
+      if (key === "right") {
+        showOsd(false, true);
+        if (state.osdFocusedZone === "transport" && state.osdControlIndex + 1 < state.osdVisibleButtons.length) state.osdControlIndex += 1;
+        return true;
+      }
+      if (key === "up" || key === "down") { showOsd(false, true); return true; }
+      return false;
+    }
+    if (key === "left") {
+      if (state.osdFocusedZone === "transport" && state.osdControlIndex > 0) state.osdControlIndex -= 1;
+      showOsd(false, true);
+      return true;
+    }
+    if (key === "right") {
+      if (state.osdFocusedZone === "transport" && state.osdControlIndex + 1 < state.osdVisibleButtons.length) state.osdControlIndex += 1;
+      showOsd(false, true);
+      return true;
+    }
+    if (key === "up") {
+      if (state.osdFocusedZone === "transport") { state.osdFocusedZone = "back"; state.backZoneConfirmed = false; }
+      showOsd(false, true);
+      return true;
+    }
+    if (key === "down") {
+      if (state.osdFocusedZone === "back") { state.osdFocusedZone = "transport"; state.backZoneConfirmed = false; }
+      showOsd(false, true);
+      return true;
+    }
+    if (key === "OK") { executeOsd(); return true; }
+    return true;
+  };
+
+  return { state, pressKey, onVideoPlaying, onPositionChanged, onSeekTimer };
+}
+
+test("[V303-01] OSD escondido + OK acorda mantendo foco preservado sem executar acao e timer 10s", () => {
+  const playerBrs = readRepoFile("components/screens/VideoPlayerScreen.brs");
+  assert.match(playerBrs, /if\s+not\s+m\.osdOverlay\.visible\s+then[\s\S]{1,180}?if\s+key\s*=\s*"OK"\s+then[\s\S]{1,120}?showOsdOverlay\(false,\s*true\)/);
+  assert.match(playerBrs, /if\s+navMode\s+then[\s\S]{1,60}?m\.osdHideTimer\.duration\s*=\s*10/);
+
+  const sim = createPlayerControllerSim({ itemType: "series", videoState: "playing" });
+  sim.state.osdControlIndex = 3; // Avancar (+30s) focado antes do OSD sumir
+  sim.state.osdVisible = false;
+  sim.pressKey("OK");
+  assert.equal(sim.state.osdVisible, true);
+  assert.equal(sim.state.osdControlIndex, 3); // NAO resetou para Play (2)
+  assert.equal(sim.state.osdTimerDuration, 10);
+  assert.deepEqual(sim.state.events, []); // Nao pausou nem executou no primeiro OK
+});
+
+test("[V303-02] OSD escondido + right/left acorda e move foco + osdFocusCatcher mantem foco fora de Video", () => {
+  const playerXml = readRepoFile("components/screens/VideoPlayerScreen.xml");
+  const playerBrs = readRepoFile("components/screens/VideoPlayerScreen.brs");
+  assert.match(playerXml, /<Group\s+id="osdFocusCatcher"\s+focusable="true"\s*\/>/);
+  assert.match(playerXml, /enableUI="false"/);
+  assert.match(playerBrs, /m\.osdFocusCatcher\.setFocus\(true\)/);
+  assert.doesNotMatch(playerBrs, /m\.rokuVideo\.setFocus\(true\)/);
+
+  const sim = createPlayerControllerSim({ itemType: "series", videoState: "playing" });
+  sim.state.osdVisible = false;
+  sim.state.osdControlIndex = 2; // Play
+  sim.pressKey("right");
+  assert.equal(sim.state.osdVisible, true);
+  assert.equal(sim.state.osdControlIndex, 3); // Ja moveu para Avancar (+30s)
+  sim.state.osdVisible = false;
+  sim.pressKey("left");
+  assert.equal(sim.state.osdVisible, true);
+  assert.equal(sim.state.osdControlIndex, 2); // Voltou para Play
+});
+
+test("[V303-03] OSD visivel ou escondido: foco em Avancar (btnId 3) + OK executa seek(+30) sem pausar", () => {
+  const playerBrs = readRepoFile("components/screens/VideoPlayerScreen.brs");
+  assert.match(playerBrs, /else\s+if\s+btnId\s*=\s*3\s+then[\s\S]{1,60}?seekRelativeSeconds\(30\)/);
+
+  const sim = createPlayerControllerSim({ itemType: "series", videoState: "playing", position: 100 });
+  sim.state.osdVisible = false;
+  sim.pressKey("right"); // acorda OSD e move Play(2) -> Fwd(3)
+  sim.pressKey("OK");    // executa Fwd(3)
+  assert.equal(sim.state.videoState, "playing"); // NAO pausou!
+  assert.equal(sim.state.events.includes("pause"), false);
+  assert.equal(sim.state.events.includes("seek_sent:130:playing"), true);
+});
+
+test("[V303-04] Episodios (btnId 5) + OK abre drawer sem pausar o video", () => {
+  const playerBrs = readRepoFile("components/screens/VideoPlayerScreen.brs");
+  assert.match(playerBrs, /else\s+if\s+btnId\s*=\s*5\s+then[\s\S]{1,60}?openEpisodeDrawer\(\)/);
+
+  const sim = createPlayerControllerSim({ itemType: "series", videoState: "playing" });
+  sim.state.osdVisible = false;
+  sim.pressKey("right"); // Play(2) -> Fwd(3)
+  sim.pressKey("right"); // Fwd(3) -> Next(4)
+  sim.pressKey("right"); // Next(4) -> Episodes(5)
+  sim.pressKey("OK");    // abre drawer
+  assert.equal(sim.state.osdControlIndex, 5);
+  assert.equal(sim.state.videoState, "playing");
+  assert.deepEqual(sim.state.events, ["open_episode_drawer"]);
+});
+
+test("[V303-05] Seek checa estado, enfileira em buffering, mantem pausado em paused, confirma +-3s e faz ate 2 retries", () => {
+  const playerBrs = readRepoFile("components/screens/VideoPlayerScreen.brs");
+  assert.match(playerBrs, /\[SEEK_TRACE\]/);
+  assert.match(playerBrs, /Abs\(posSecs\s*-\s*m\.userSeekTargetPos\)\s*<=\s*3/);
+  assert.match(playerBrs, /m\.userSeekRetries\s*<\s*2/);
+  assert.match(playerBrs, /m\.userSeekQueuedForBuffering\s*=\s*true/);
+  assert.match(playerBrs, /m\.userSeekKeepPaused\s*=\s*\(curState\s*=\s*"paused"\)/);
+
+  // 1) Buffering: enfileira (substitui sem acumular), nao mente no relogio, aplica ao virar playing
+  const simBuf = createPlayerControllerSim({ itemType: "series", videoState: "buffering", position: 60 });
+  simBuf.pressKey("fastforward");
+  assert.equal(simBuf.state.currentPositionSecs, 60); // nao atualizou UI antes de confirmar
+  assert.equal(simBuf.state.userSeekQueuedForBuffering, true);
+  assert.equal(simBuf.state.userSeekTargetPos, 90);
+  simBuf.onVideoPlaying();
+  assert.equal(simBuf.state.userSeekQueuedForBuffering, false);
+  assert.equal(simBuf.state.events.includes("seek_flushed:90"), true);
+  simBuf.onPositionChanged(91); // dentro de +-3s
+  assert.equal(simBuf.state.userSeekPending, false);
+  assert.equal(simBuf.state.currentPositionSecs, 91);
+
+  // 2) Paused: envia seek e permanece pausado
+  const simPause = createPlayerControllerSim({ itemType: "series", videoState: "paused", position: 200 });
+  simPause.pressKey("fastforward");
+  assert.equal(simPause.state.userSeekKeepPaused, true);
+  simPause.onPositionChanged(230);
+  assert.equal(simPause.state.videoState, "paused");
+  assert.equal(simPause.state.currentPositionSecs, 230);
+
+  // 3) Error/finished: ignorado sem tocar na UI
+  const simErr = createPlayerControllerSim({ itemType: "series", videoState: "error", position: 45 });
+  simErr.pressKey("fastforward");
+  assert.equal(simErr.state.currentPositionSecs, 45);
+  assert.equal(simErr.state.userSeekPending, false);
+  assert.deepEqual(simErr.state.events, ["seek_ignored_error"]);
+
+  // 4) Falha de confirmacao: ate 2 retries e depois restaura posicao real
+  const simRetry = createPlayerControllerSim({ itemType: "series", videoState: "playing", position: 100 });
+  simRetry.pressKey("fastforward"); // alvo 130
+  simRetry.onSeekTimer(); // retry 1
+  simRetry.onSeekTimer(); // retry 2
+  simRetry.onSeekTimer(); // restaura
+  assert.equal(simRetry.state.userSeekPending, false);
+  assert.equal(simRetry.state.currentPositionSecs, 100);
+  assert.deepEqual(simRetry.state.events, ["seek_sent:130:playing", "seek_retry:1:130", "seek_retry:2:130", "seek_failed_restored:100"]);
+});
+
+test("[V303-06] Toggle Play/Pause so pausa em playing, so retoma em paused e ignora buffering/error/finished", () => {
+  const playerBrs = readRepoFile("components/screens/VideoPlayerScreen.brs");
+  assert.match(playerBrs, /else\s+if\s+curState\s*=\s*"buffering"\s+then[\s\S]{1,120}?toggle ignorado durante buffering/);
+  assert.match(playerBrs, /m\.lastValidPlayIcon/);
+
+  const simBuf = createPlayerControllerSim({ videoState: "buffering" });
+  simBuf.pressKey("play");
+  assert.equal(simBuf.state.videoState, "buffering");
+  assert.equal(simBuf.state.lastValidPlayIcon, "⏸");
+  assert.deepEqual(simBuf.state.events, ["toggle_ignored_buffering"]);
+
+  const simPlay = createPlayerControllerSim({ videoState: "playing" });
+  simPlay.pressKey("play");
+  assert.equal(simPlay.state.videoState, "paused");
+  simPlay.pressKey("play");
+  assert.equal(simPlay.state.videoState, "playing");
+
+  const simFin = createPlayerControllerSim({ videoState: "finished" });
+  simFin.pressKey("play");
+  assert.equal(simFin.state.videoState, "finished");
+  assert.deepEqual(simFin.state.events, ["toggle_ignored_finished"]);
+});
+
+test("[V303-07] Zona back exige confirmacao visual (2x OK) sem fechar por acidente; tecla fisica back fecha direto", () => {
+  const playerBrs = readRepoFile("components/screens/VideoPlayerScreen.brs");
+  assert.match(playerBrs, /m\.backZoneConfirmed\s*=\s*true/);
+  assert.match(playerBrs, /OK p\/ SAIR/);
+  assert.match(playerBrs, /back_zone_armed/);
+  assert.match(playerBrs, /back_zone_confirmed_exit/);
+
+  const sim = createPlayerControllerSim({ itemType: "series", videoState: "playing" });
+  sim.pressKey("OK");   // acorda OSD
+  sim.pressKey("up");   // transport -> back
+  sim.pressKey("OK");   // 1o OK apenas arma confirmacao visual
+  assert.equal(sim.state.backZoneConfirmed, true);
+  assert.equal(sim.state.events.includes("player_closed"), false);
+  sim.pressKey("down"); // volta para transport e desarma
+  assert.equal(sim.state.osdFocusedZone, "transport");
+  assert.equal(sim.state.backZoneConfirmed, false);
+  sim.pressKey("up");
+  sim.pressKey("OK");   // arma
+  sim.pressKey("OK");   // 2o OK confirma saida
+  assert.equal(sim.state.events.includes("player_closed"), true);
+
+  // Tecla fisica back continua fechando imediatamente
+  const simBack = createPlayerControllerSim({ itemType: "series", videoState: "playing" });
+  simBack.pressKey("back");
+  assert.deepEqual(simBack.state.events, ["player_closed"]);
+});
+
+test("[V303-08] TV ao vivo prioriza HLS inclusive com directSource .ts, preserva candidato unico e restaura channelList para zap direto", () => {
+  const modelsBrs = readRepoFile("source/models/CatalogModels.brs");
+  const mainBrs = readRepoFile("components/MainScene.brs");
+  const playerBrs = readRepoFile("components/screens/VideoPlayerScreen.brs");
+  assert.match(modelsBrs, /if\s+directCand\s*<>\s*invalid\s+and\s+directCand\.streamFormat\s*=\s*"hls"\s+then/);
+  assert.match(mainBrs, /m\.videoPlayerScreen\.channelList\s*=\s*zapList/);
+  assert.match(playerBrs, /stage=zap_direct/);
+  assert.match(playerBrs, /function\s+liveStageElapsedMs\(\)/);
+  assert.match(playerBrs, /if\s+sessionAge\s*<\s*0\s+then\s+sessionAge\s*=\s*0/);
+
+  // Simulacao BuildRokuLiveStreamCandidates (com allowed=["ts","m3u8"], sem lista, e com directSource .ts)
+  const buildLiveCands = (allowed, directSource = "") => {
+    const out = [];
+    let directCand = null;
+    if (directSource) {
+      const fmt = directSource.endsWith(".ts") ? "ts" : "hls";
+      directCand = { url: directSource, fmt };
+    }
+    if (directCand && directCand.fmt === "hls") out.push(directCand);
+    const raw = Array.isArray(allowed) && allowed.length > 0 ? allowed : ["m3u8"];
+    const hasM3u8 = raw.some(f => f.toLowerCase() === "m3u8" || f.toLowerCase() === "hls");
+    const hasTs = raw.some(f => f.toLowerCase() === "ts");
+    const ordered = [];
+    if (hasM3u8) ordered.push("m3u8");
+    if (hasTs) ordered.push("ts");
+    if (ordered.length === 0) ordered.push("m3u8");
+    for (const ext of ordered) {
+      out.push({ url: `http://srv/live/u/p/1.${ext}`, fmt: ext === "ts" ? "ts" : "hls" });
+      if (ext === "m3u8" && directCand && directCand.fmt !== "hls") {
+        out.push(directCand);
+        directCand = null;
+      }
+    }
+    if (directCand && directCand.fmt !== "hls") out.push(directCand);
+    return out;
+  };
+  assert.deepEqual(buildLiveCands(["ts", "m3u8"]).map(c => c.fmt), ["hls", "ts"]);
+  assert.deepEqual(buildLiveCands(null).map(c => c.fmt), ["hls"]);
+  assert.deepEqual(buildLiveCands(["ts", "m3u8"], "http://cdn/direct/1.ts").map(c => c.fmt), ["hls", "ts", "ts"]);
+  assert.equal(buildLiveCands(["ts", "m3u8"], "http://cdn/direct/1.ts")[0].url.endsWith(".m3u8"), true);
+});
+
+test("[V303-09] Regressao v3.0.2 (catalogo, EPG, busca) preservada + telemetria P1-2 sanitizada e manifest 3.0.3", () => {
+  const manifest = readRepoFile("manifest");
+  const playerXml = readRepoFile("components/screens/VideoPlayerScreen.xml");
+  const playerBrs = readRepoFile("components/screens/VideoPlayerScreen.brs");
+  const settingsBrs = readRepoFile("components/screens/SettingsScreen.brs");
+  const diskBrs = readRepoFile("source/services/DiskCatalog.brs");
+  const mainBrs = readRepoFile("components/MainScene.brs");
+  assert.match(manifest, /major_version=3[\s\S]*minor_version=0[\s\S]*build_version=3/);
+  assert.match(playerXml, /id="lastErrorSummary"/);
+  assert.match(playerBrs, /\[PLAYER_TRACE\]\s+key=/);
+  assert.match(settingsBrs, /v3\.0\.3/);
+  assert.match(settingsBrs, /Último Erro do Player:/);
+  // Verifica ausencia de vazamento de senha/token nos novos logs
+  assert.doesNotMatch(playerBrs, /\[PLAYER_TRACE\][^\n]*(password|username|cand\.url)/i);
+  assert.doesNotMatch(playerBrs, /\[SEEK_TRACE\][^\n]*(password|username|cand\.url)/i);
+  assert.doesNotMatch(playerBrs, /\[LIVE_TRACE\][^\n]*(password|username|cand\.url)/i);
+  // Preserva correcoes v3.0.2 intactas
+  assert.match(diskBrs, /state\.rootKind\s*=\s*"object"/);
+  assert.match(diskBrs, /function\s+DiskManifestTrustsServerCategory\(/);
+  assert.match(mainBrs, /function\s+diskAllManifestCoversCategory\(/);
+  assert.match(mainBrs, /sub\s+dispatchDedicatedEpgRequest\(/);
+});
+
+console.log(`\nTotal comportamental R3 v3.0.3: ${passed} testes aprovados com 0 falhas.`);
