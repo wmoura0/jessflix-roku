@@ -28,16 +28,17 @@
     <children>
         <Group id="detailFocusCatcher" focusable="true" />
 
-        <Rectangle width="1920" height="1080" color="0x030304FF" />
+        <Rectangle width="1920" height="1080" color="0x070614FF" />
 
-        <Rectangle width="1920" height="96" color="0x030303FF" />
-        <Rectangle translation="[0, 95]" width="1920" height="2" color="0x1B2838FF" />
+        <Rectangle width="1920" height="96" color="0x0B0920EE" />
+        <Rectangle translation="[0, 95]" width="1920" height="2" color="0x2B2452FF" />
 
         <FocusableCard
             id="btnBack"
             translation="[72, 16]"
             cardWidth="200"
             cardHeight="64"
+            figmaStyle="pill"
             titleText="← Voltar"
             subtitleText="" />
 
@@ -47,7 +48,7 @@
             width="920"
             height="48"
             font="font:MediumBoldSystemFont"
-            color="0xCFCFD9FF"
+            color="0xF2F3FAFF"
             text="Detalhes do Conteúdo" />
 
         <Label
@@ -57,15 +58,13 @@
             height="40"
             horizAlign="right"
             font="font:SmallSystemFont"
-            color="0x38D9A9FF"
+            color="0x2EE08EFF"
             visible="false"
             text="" />
 
         <Group translation="[72, 114]">
-            <Rectangle width="1776" height="358" color="0x121214FF" />
-            <Rectangle translation="[2, 2]" width="1772" height="354" color="0x101E30FF" />
-
-            <Rectangle translation="[26, 26]" width="214" height="306" color="0x121214FF" />
+            <RoundedPanel panelWidth="1776" panelHeight="358" radius="18" fillColor="0x121028EE" />
+            <RoundedPanel translation="[24, 24]" panelWidth="218" panelHeight="310" radius="14" fillColor="0x1C1838FF" />
             <Poster
                 id="coverPoster"
                 translation="[28, 28]"
@@ -74,7 +73,7 @@
                 loadWidth="210"
                 loadHeight="302"
                 uri=""
-                loadDisplayMode="scaleToFit" />
+                loadDisplayMode="scaleToZoom" />
 
             <Label
                 id="mainTitleLabel"
@@ -82,7 +81,7 @@
                 width="1472"
                 height="56"
                 font="font:LargeBoldSystemFont"
-                color="0xF7F7FAFF"
+                color="0xFFFFFFFF"
                 text="Título" />
 
             <Label
@@ -91,7 +90,7 @@
                 width="1472"
                 height="34"
                 font="font:SmallBoldSystemFont"
-                color="0xEB040BFF"
+                color="0xA99BF5FF"
                 text="FILME - 2026 - 8.9" />
 
             <Label
@@ -102,34 +101,38 @@
                 wrap="true"
                 maxLines="3"
                 font="font:SmallSystemFont"
-                color="0xD4D4DCFF"
+                color="0xD4D8EAFF"
                 text="Carregando informações e sinopse do título selecionado..." />
 
             <FocusableCard
                 id="btnPlayPrimary"
-                translation="[268, 246]"
-                cardWidth="484"
-                cardHeight="92"
-                titleText="Assistir Agora"
+                translation="[268, 254]"
+                cardWidth="474"
+                cardHeight="76"
+                figmaStyle="pill"
+                isPrimary="true"
+                titleText="▶  Assistir Agora"
                 subtitleText="Iniciar reprodução"
                 badgeText="PLAY"
-                accentColor="0xEB040BFF" />
+                accentColor="0xE83B48FF" />
 
             <FocusableCard
                 id="btnPlayRestart"
-                translation="[774, 246]"
-                cardWidth="444"
-                cardHeight="92"
-                titleText="Reiniciar do Início"
+                translation="[766, 254]"
+                cardWidth="434"
+                cardHeight="76"
+                figmaStyle="pill"
+                titleText="↺  Reiniciar do Início"
                 subtitleText="Começar a partir de 00:00"
                 badgeText="00:00" />
 
             <FocusableCard
                 id="btnToggleFav"
-                translation="[1240, 246]"
-                cardWidth="504"
-                cardHeight="92"
-                titleText="Adicionar aos Favoritos"
+                translation="[1224, 254]"
+                cardWidth="516"
+                cardHeight="76"
+                figmaStyle="pill"
+                titleText="☆  Favoritar"
                 subtitleText="Salvar na sua lista pessoal"
                 badgeText="FAVORITO" />
         </Group>
@@ -138,23 +141,33 @@
             <Label
                 id="seasonsHeaderLabel"
                 translation="[0, 0]"
-                width="1776"
-                height="38"
-                font="font:SmallBoldSystemFont"
-                color="0xEB040BFF"
-                text="TEMPORADAS &amp; EPISÓDIOS (Selecione a temporada à esquerda e o episódio à direita)" />
+                width="1240"
+                height="40"
+                font="font:MediumBoldSystemFont"
+                color="0xF7F7FAFF"
+                text="Episódios" />
 
-            <FocusableCard id="seasonSlot0" translation="[0, 48]" cardWidth="384" cardHeight="98" />
-            <FocusableCard id="seasonSlot1" translation="[0, 158]" cardWidth="384" cardHeight="98" />
-            <FocusableCard id="seasonSlot2" translation="[0, 268]" cardWidth="384" cardHeight="98" />
-            <FocusableCard id="seasonSlot3" translation="[0, 378]" cardWidth="384" cardHeight="98" />
+            <Label
+                id="episodesHelpLabel"
+                translation="[1260, 6]"
+                width="516"
+                height="32"
+                horizAlign="right"
+                font="font:SmallSystemFont"
+                color="0xB8C0D9FF"
+                text="Direita p/ opções do episódio" />
 
-            <FocusableCard id="epSlot0" figmaStyle="episode" translation="[412, 48]" cardWidth="668" cardHeight="136" />
-            <FocusableCard id="epSlot1" figmaStyle="episode" translation="[1106, 48]" cardWidth="670" cardHeight="136" />
-            <FocusableCard id="epSlot2" figmaStyle="episode" translation="[412, 200]" cardWidth="668" cardHeight="136" />
-            <FocusableCard id="epSlot3" figmaStyle="episode" translation="[1106, 200]" cardWidth="670" cardHeight="136" />
-            <FocusableCard id="epSlot4" figmaStyle="episode" translation="[412, 352]" cardWidth="668" cardHeight="136" />
-            <FocusableCard id="epSlot5" figmaStyle="episode" translation="[1106, 352]" cardWidth="670" cardHeight="136" />
+            <FocusableCard id="seasonSlot0" figmaStyle="season_pill" translation="[0, 52]" cardWidth="344" cardHeight="74" />
+            <FocusableCard id="seasonSlot1" figmaStyle="season_pill" translation="[0, 140]" cardWidth="344" cardHeight="74" />
+            <FocusableCard id="seasonSlot2" figmaStyle="season_pill" translation="[0, 228]" cardWidth="344" cardHeight="74" />
+            <FocusableCard id="seasonSlot3" figmaStyle="season_pill" translation="[0, 316]" cardWidth="344" cardHeight="74" />
+
+            <FocusableCard id="epSlot0" figmaStyle="episode" translation="[376, 52]" cardWidth="688" cardHeight="136" />
+            <FocusableCard id="epSlot1" figmaStyle="episode" translation="[1088, 52]" cardWidth="688" cardHeight="136" />
+            <FocusableCard id="epSlot2" figmaStyle="episode" translation="[376, 204]" cardWidth="688" cardHeight="136" />
+            <FocusableCard id="epSlot3" figmaStyle="episode" translation="[1088, 204]" cardWidth="688" cardHeight="136" />
+            <FocusableCard id="epSlot4" figmaStyle="episode" translation="[376, 356]" cardWidth="688" cardHeight="136" />
+            <FocusableCard id="epSlot5" figmaStyle="episode" translation="[1088, 356]" cardWidth="688" cardHeight="136" />
         </Group>
 
         <Group id="vodTechInfoGroup" translation="[72, 488]" visible="true">

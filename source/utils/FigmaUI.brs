@@ -342,24 +342,35 @@ sub UiFocusableLayout()
     if style = "channel" and focused then color = "0x610306FF"
     if m.top.isPrimary = true then color = "0xEB040BFF"
     if style = "landscape" then color = "0x0E0A0DFF"
-    if style = "episode" then color = "0x0E131EFF"
-    if style = "episode" and focused then color = "0x182235FF"
+    if style = "season_pill" then
+        color = "0x4B2EB8CC"
+        if selected then color = "0x241B44EE"
+        if focused then color = "0x6B46F5FF"
+    end if
+    if style = "episode" then color = "0x171434DD"
+    if style = "episode" and focused then color = "0x241F52EE"
     if style = "settings" then color = "0x0B0B0EFF"
     if selected then
         if style = "episode" then
-            color = "0x18293CFF"
-        else
+            color = "0x134F36EE"
+        else if style <> "season_pill" then
             color = "0xEB040BFF"
         end if
     end if
     if focused and (style = "pill" or style = "category" or style = "button") then color = "0xEB040BFF"
-    UiCardSurface(w, h, color, focused)
+    showOutline = focused or (style = "episode" and selected)
+    UiCardSurface(w, h, color, showOutline)
     m.top.findNode("figmaOutline").fillColor = "0xEB040BFF"
-    if m.top.isPrimary = true or (focused and (style = "pill" or style = "category" or style = "button")) then
+    if style = "episode" and selected then
+        m.top.findNode("figmaOutline").fillColor = "0x2EE08EFF"
+    else if style = "episode" and focused then
+        m.top.findNode("figmaOutline").fillColor = "0x7B68EEFF"
+    else if m.top.isPrimary = true or (focused and (style = "pill" or style = "category" or style = "button" or style = "season_pill")) then
         m.top.findNode("figmaOutline").fillColor = "0xFFFFFFFF"
     end if
     radius = 12
-    if style = "search" then radius = 16
+    if style = "search" or style = "episode" then radius = 16
+    if style = "season_pill" or style = "pill" then radius = Int(h / 2)
     m.top.findNode("figmaSurface").radius = radius
     m.top.findNode("figmaOutline").radius = radius + 3
 
@@ -419,30 +430,34 @@ sub UiFocusableLayout()
         m.titleLabel.horizAlign = "center"
         if not focused and not selected and m.top.isPrimary <> true then m.titleLabel.color = "0xDCDCE8FF"
         UiFont(m.titleLabel, typo.cardLarge, true)
-    else if style = "category" then
+    else if style = "category" or style = "season_pill" then
         catCountBadge = ""
         if m.top.badgeText <> invalid then catCountBadge = m.top.badgeText.Trim()
-        m.titleLabel.translation = [18, Int((h - 40) / 2)]
+        m.titleLabel.translation = [22, Int((h - 40) / 2)]
         if catCountBadge <> "" then
-            m.titleLabel.width = w - 82
+            m.titleLabel.width = w - 88
             m.badgeBg.visible = true
-            m.badgeBg.width = 46
+            m.badgeBg.width = 48
             m.badgeBg.height = 30
-            m.badgeBg.translation = [w - 58, Int((h - 30) / 2)]
-            m.badgeBg.color = "0x262152E0"
-            m.badgeLabel.width = 46
+            m.badgeBg.translation = [w - 62, Int((h - 30) / 2)]
+            if style = "season_pill" then
+                m.badgeBg.color = "0x1A133499"
+            else
+                m.badgeBg.color = "0x262152E0"
+            end if
+            m.badgeLabel.width = 48
             m.badgeLabel.height = 30
             m.badgeLabel.text = catCountBadge
-            m.badgeLabel.color = "0xD5D7E8FF"
+            m.badgeLabel.color = "0xE6E7F5FF"
             UiFont(m.badgeLabel, typo.small, true)
         else
-            m.titleLabel.width = w - 36
+            m.titleLabel.width = w - 40
         end if
         m.titleLabel.height = 40
-        isBoldCat = (focused or selected)
+        isBoldCat = (focused or selected or style = "season_pill")
         if isBoldCat then
             m.titleLabel.color = "0xFFFFFFFF"
-            UiFont(m.titleLabel, typo.cardLarge, true)
+            UiFont(m.titleLabel, typo.card, true)
         else
             m.titleLabel.color = "0xDCDCE8FF"
             UiFont(m.titleLabel, typo.body, false)
@@ -590,14 +605,14 @@ sub UiFocusableLayout()
             m.badgeLabel.height = 28
             m.badgeLabel.text = epBadge
             if m.top.isCompleted = true then
-                m.badgeBg.color = "0x0F3329FF"
-                m.badgeLabel.color = "0x38D9A9FF"
+                m.badgeBg.color = "0x155E42EE"
+                m.badgeLabel.color = "0x7AF2BDFF"
             else if selected then
-                m.badgeBg.color = "0x154F3AFF"
-                m.badgeLabel.color = "0x38D9A9FF"
+                m.badgeBg.color = "0x207554EE"
+                m.badgeLabel.color = "0xC4FFE2FF"
             else
-                m.badgeBg.color = "0x2B2459FF"
-                m.badgeLabel.color = "0xE0E2F2FF"
+                m.badgeBg.color = "0x4B3AB2EE"
+                m.badgeLabel.color = "0xF0F1FAFF"
             end if
             UiFont(m.badgeLabel, typo.small, true)
         end if
@@ -605,9 +620,9 @@ sub UiFocusableLayout()
         textX = thumbX + thumbW + 16
         titleRightPad = 14
         if m.badgeBg.visible then titleRightPad = 138
-        m.titleLabel.translation = [textX, 12]
+        m.titleLabel.translation = [textX, 14]
         m.titleLabel.width = w - textX - titleRightPad
-        m.titleLabel.height = 54
+        m.titleLabel.height = 46
         m.titleLabel.vertAlign = "top"
         m.titleLabel.wrap = true
         m.titleLabel.maxLines = 2
@@ -615,10 +630,14 @@ sub UiFocusableLayout()
 
         if m.top.subtitleText <> "" then
             m.subtitleLabel.visible = true
-            m.subtitleLabel.translation = [textX, 72]
+            m.subtitleLabel.translation = [textX, 66]
             m.subtitleLabel.width = w - textX - 16
-            m.subtitleLabel.height = 38
-            m.subtitleLabel.color = "0xAEB8CCFF"
+            m.subtitleLabel.height = 34
+            if selected then
+                m.subtitleLabel.color = "0x8AF5C4FF"
+            else
+                m.subtitleLabel.color = "0xB8C0D9FF"
+            end if
             UiFont(m.subtitleLabel, typo.small, false)
         end if
     end if
@@ -631,11 +650,12 @@ sub UiFocusableLayout()
     trackW = w
     if style = "episode" then
         textStart = 226
-        track.translation = [textStart, h - 16]
-        trackW = w - textStart - 16
+        track.translation = [textStart, h - 18]
+        trackW = w - textStart - 18
         track.width = trackW
-        fill.color = "0xEB040BFF"
-        if m.top.isCompleted = true then fill.color = "0x38D9A9FF"
+        track.color = "0xFFFFFF2E"
+        fill.color = "0x6C5CE7FF"
+        if selected or m.top.isCompleted = true then fill.color = "0x2EE08EFF"
     else
         track.translation = [0, artH - 6]
         track.width = w

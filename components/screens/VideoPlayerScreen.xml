@@ -270,10 +270,10 @@
         <Timer id="zappingHideTimer" repeat="false" duration="4" />
         <Timer id="postPlaySeekTimer" repeat="false" duration="0.8" />
 
-        <!-- Painel Tela Cheia Translúcido de Episódios Sem Fechar o Player (P6 / Foto 2) -->
+        <!-- Painel Tela Cheia Translúcido de Episódios Sem Fechar o Player (Foto 2 — JessFlix v3.1.0) -->
         <Group id="episodeDrawerOverlay" translation="[0, 0]" visible="false">
             <Group id="episodeDrawerFocusCatcher" focusable="true" />
-            <Rectangle width="1920" height="1080" color="0x050510EB" />
+            <Rectangle width="1920" height="1080" color="0x09071DEB" />
 
             <Label
                 id="epDrawerTitle"
@@ -294,13 +294,13 @@
                 color="0xC2C6D8FF"
                 text="Direita p/ opções do episódio" />
 
-            <FocusableCard id="drawerSeason0" translation="[110, 148]" cardWidth="236" cardHeight="64" figmaStyle="category" />
-            <FocusableCard id="drawerSeason1" translation="[110, 224]" cardWidth="236" cardHeight="64" figmaStyle="category" />
-            <FocusableCard id="drawerSeason2" translation="[110, 300]" cardWidth="236" cardHeight="64" figmaStyle="category" />
-            <FocusableCard id="drawerSeason3" translation="[110, 376]" cardWidth="236" cardHeight="64" figmaStyle="category" />
-            <FocusableCard id="drawerSeason4" translation="[110, 452]" cardWidth="236" cardHeight="64" figmaStyle="category" />
-            <FocusableCard id="drawerSeason5" translation="[110, 528]" cardWidth="236" cardHeight="64" figmaStyle="category" />
-            <FocusableCard id="drawerSeason6" translation="[110, 604]" cardWidth="236" cardHeight="64" figmaStyle="category" />
+            <FocusableCard id="drawerSeason0" translation="[110, 148]" cardWidth="236" cardHeight="64" figmaStyle="season_pill" />
+            <FocusableCard id="drawerSeason1" translation="[110, 224]" cardWidth="236" cardHeight="64" figmaStyle="season_pill" />
+            <FocusableCard id="drawerSeason2" translation="[110, 300]" cardWidth="236" cardHeight="64" figmaStyle="season_pill" />
+            <FocusableCard id="drawerSeason3" translation="[110, 376]" cardWidth="236" cardHeight="64" figmaStyle="season_pill" />
+            <FocusableCard id="drawerSeason4" translation="[110, 452]" cardWidth="236" cardHeight="64" figmaStyle="season_pill" />
+            <FocusableCard id="drawerSeason5" translation="[110, 528]" cardWidth="236" cardHeight="64" figmaStyle="season_pill" />
+            <FocusableCard id="drawerSeason6" translation="[110, 604]" cardWidth="236" cardHeight="64" figmaStyle="season_pill" />
 
             <FocusableCard id="drawerEp0" translation="[382, 144]" cardWidth="1428" cardHeight="144" figmaStyle="episode" />
             <FocusableCard id="drawerEp1" translation="[382, 304]" cardWidth="1428" cardHeight="144" figmaStyle="episode" />

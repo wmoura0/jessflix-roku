@@ -267,18 +267,22 @@ sub populateSeasonsAndEpisodesUI()
         sIdx = m.seasonOffset + i
         if sIdx < totalSeasons then
             sObj = m.seasonsData[sIdx]
+            sNumVal = SafeToInt(sObj.seasonNumber, sIdx + 1)
+            epCntVal = SafeToInt(sObj.episodeCount, 0)
             slot.visible = true
             slot.iconUri = ""
-            slot.titleText = SafeToString(sObj.name, "Temporada")
-            slot.subtitleText = SafeToInt(sObj.episodeCount, 0).ToStr() + " episódio(s)"
-            slot.badgeText = "T" + SafeToInt(sObj.seasonNumber, 1).ToStr()
+            slot.titleText = "TP " + sNumVal.ToStr()
+            slot.subtitleText = epCntVal.ToStr() + " episódio(s)"
+            slot.badgeText = epCntVal.ToStr()
+            slot.isSelected = (sIdx = m.seasonIndex)
             if sIdx = m.seasonIndex then
-                slot.accentColor = "0x00E676FF"
+                slot.accentColor = "0x2EE08EFF"
             else
-                slot.accentColor = "0xEB040BFF"
+                slot.accentColor = "0x6B46F5FF"
             end if
         else
             slot.visible = false
+            slot.isSelected = false
         end if
     end for
 
@@ -305,9 +309,9 @@ sub renderEpisodesPage()
     if m.epPage < 0 then m.epPage = 0
 
     if totalEps > 0 then
-        m.seasonsHeaderLabel.text = "TEMPORADAS (" + m.seasonsData.Count().ToStr() + ") & EPISÓDIOS — Página " + (m.epPage + 1).ToStr() + " de " + totalPages.ToStr() + " (" + totalEps.ToStr() + " episódios)"
+        m.seasonsHeaderLabel.text = "Episódios • Página " + (m.epPage + 1).ToStr() + "/" + totalPages.ToStr() + " (" + totalEps.ToStr() + ")"
     else if m.seasonsData.Count() = 0 then
-        m.seasonsHeaderLabel.text = "TEMPORADAS & EPISÓDIOS"
+        m.seasonsHeaderLabel.text = "Episódios"
     end if
 
     seriesCover = ""
@@ -348,16 +352,22 @@ sub renderEpisodesPage()
             else if SafeToString(ep.duration, "") <> "" then
                 epDurLabel = SafeToString(ep.duration, "")
             end if
-            baseSub = "T" + SafeToInt(ep.seasonNumber, 1).ToStr() + " • Ep " + SafeToInt(ep.episodeNum, 1).ToStr()
+            epNumPad = "EP " + Right("0" + SafeToInt(ep.episodeNum, 1).ToStr(), 2)
+            baseSub = "T" + SafeToInt(ep.seasonNumber, 1).ToStr() + " • " + epNumPad
             if epDurLabel <> "" then baseSub = baseSub + " • " + epDurLabel
             if epProg.completed = true then
-                baseSub = baseSub + " • Assistido"
+                baseSub = "Assistido"
+                if epDurLabel <> "" then baseSub = baseSub + " • " + epDurLabel
                 slot.progressRatio = 1.0
                 slot.isCompleted = true
                 slot.isSelected = epProg.isCurrent
-                slot.badgeText = "ASSISTIDO"
+                slot.badgeText = epNumPad
             else if savedEpSecs >= 10 then
-                baseSub = baseSub + " • Em " + FormatDurationSeconds(savedEpSecs)
+                if epProg.isCurrent then
+                    baseSub = "Assistindo agora • Em " + FormatDurationSeconds(savedEpSecs)
+                else
+                    baseSub = baseSub + " • Em " + FormatDurationSeconds(savedEpSecs)
+                end if
                 if epDur > 0 then
                     slot.progressRatio = (savedEpSecs / epDur)
                 else
@@ -365,21 +375,18 @@ sub renderEpisodesPage()
                 end if
                 slot.isCompleted = false
                 slot.isSelected = epProg.isCurrent
-                if epProg.isCurrent then
-                    slot.badgeText = "ATUAL"
-                else
-                    slot.badgeText = SafeToString(ep.badge, "EP")
-                end if
+                slot.badgeText = epNumPad
             else if epProg.isCurrent then
-                slot.progressRatio = -1.0
+                baseSub = "Assistindo agora"
+                slot.progressRatio = 0.04
                 slot.isCompleted = false
                 slot.isSelected = true
-                slot.badgeText = "ATUAL"
+                slot.badgeText = epNumPad
             else
                 slot.progressRatio = -1.0
                 slot.isCompleted = false
                 slot.isSelected = false
-                slot.badgeText = SafeToString(ep.badge, "EP")
+                slot.badgeText = epNumPad
             end if
             slot.subtitleText = baseSub
         else
