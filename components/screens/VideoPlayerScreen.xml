@@ -51,6 +51,11 @@
             height="1080"
             enableUI="false" />
 
+        <!-- P0-2 (Fase 0: P2+H1 confirmada): catcher focavel dedicado ao player em tela cheia.
+             Mantem o foco real fora do <Video> (com OSD visivel ou escondido) para impedir
+             que o firmware Roku consuma OK/setas/TrickPlay antes do VideoPlayerScreen.onKeyEvent. -->
+        <Group id="osdFocusCatcher" focusable="true" />
+
         <Group id="previewOverlay" translation="[1120,155]" visible="false">
       <Rectangle translation="[0,0]" width="765" height="68" color="0x030304B8" />
       <Label id="previewChannelLabel" translation="[22,16]" width="540" height="38" font="font:SmallBoldSystemFont" color="0xF7F7FAFF" />

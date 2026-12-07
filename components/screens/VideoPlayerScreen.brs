@@ -16,6 +16,7 @@ sub init()
         m.top.findNode("previewFocusRight")
     ]
     m.osdOverlay = m.top.findNode("osdOverlay")
+    m.osdFocusCatcher = m.top.findNode("osdFocusCatcher")
     m.osdTitleLabel = m.top.findNode("osdTitleLabel")
     m.osdSubtitleLabel = m.top.findNode("osdSubtitleLabel")
     m.osdEpisodesHint = m.top.findNode("osdEpisodesHint")
@@ -372,7 +373,7 @@ sub startCandidateStream(index as integer)
     print "[JESSFLIX_LOG][PLAYBACK_REQUEST] session=" + SafeToInt(req.sessionId, 0).ToStr() + " PLAYBACK_TYPE=" + SafeToString(req.itemType, "") + " CONTAINER=" + content.streamFormat + " STREAM_ID=" + SafeToString(req.id, "")
     if m.top.previewMode then print "[JESSFLIX_LOG][PREVIEW_REQUEST] streamId=" + SafeToString(req.id, "")
     m.rokuVideo.control = "play"
-    if not m.top.previewMode then m.rokuVideo.setFocus(true)
+    if not m.top.previewMode then restorePlayerFocus()
 
     if m.openWatchdogTimer <> invalid then
         m.openWatchdogTimer.control = "stop"
@@ -1235,6 +1236,7 @@ sub onPreviewModeChanged()
         m.rokuVideo.width = 1920
         m.rokuVideo.height = 1080
         m.rokuVideo.enableUI = false
+        restorePlayerFocus()
     end if
     onPreviewFocusChanged()
 end sub
@@ -1289,12 +1291,22 @@ sub stopPlayback()
 end sub
 
 sub restorePlayerFocus()
+    if m.top.previewMode = true then return
     if m.errorOverlay.visible then
-        m.errorFocusCatcher.setFocus(true)
+        if m.errorFocusCatcher <> invalid then
+            m.errorFocusCatcher.setFocus(true)
+        else
+            m.top.setFocus(true)
+        end if
     else if m.episodeDrawerOpen and m.episodeDrawerFocusCatcher <> invalid then
         m.episodeDrawerFocusCatcher.setFocus(true)
+    else if m.osdFocusCatcher <> invalid then
+        ' P0-2 (Fase 0: P2+H1 confirmada no telnet 8085): manter foco real no osdFocusCatcher
+        ' em tela cheia (OSD visivel ou escondido) impede que <Video> consuma OK/setas nativamente
+        ' mesmo com enableUI="false", garantindo que todas as teclas cheguem ao onKeyEvent.
+        m.osdFocusCatcher.setFocus(true)
     else
-        m.rokuVideo.setFocus(true)
+        m.top.setFocus(true)
     end if
 end sub
 
