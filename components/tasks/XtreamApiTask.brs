@@ -671,7 +671,15 @@ sub executeDiskCatalog(url as string, scope as string, reqType as string, catego
                     end if
                     m.diskCache = DiskCachePut(m.diskCache, materialized)
                     elapsedSidxHit = clockLookup.TotalMilliseconds()
-                    print "[CATEGORY][CACHE_HIT] kind=" + kind + " category=" + category + " elapsedMs=" + elapsedSidxHit.ToStr() + " source=sidx"
+                    sidxRangeKeys = "none"
+                    if type(materialized.categoryRanges) = "roAssociativeArray" then
+                        srk = []
+                        for each k in materialized.categoryRanges
+                            if srk.Count() < 12 then srk.Push(k)
+                        end for
+                        if srk.Count() > 0 then sidxRangeKeys = srk.Join(",")
+                    end if
+                    print "[CATEGORY][CACHE_HIT] kind=" + kind + " category=" + category + " elapsedMs=" + elapsedSidxHit.ToStr() + " source=sidx totalAvailable=" + SafeToInt(materialized.totalAvailable, 0).ToStr() + " match=" + SafeToInt(materialized.matchCount, 0).ToStr() + " mismatch=" + SafeToInt(materialized.mismatchCount, 0).ToStr() + " filterIgnored=" + (materialized.filterIgnored = true).ToStr() + " isGlobalDump=" + (materialized.isGlobalDump = true).ToStr() + " fp=" + SafeToString(materialized.fingerprint, "") + " rangeKeys=" + sidxRangeKeys
                     print "[JESSFLIX_LOG][CATEGORY_CACHE_HIT] kind=" + kind
                     response.isSuccess = true
                     response.cacheHit = true
@@ -699,8 +707,10 @@ sub executeDiskCatalog(url as string, scope as string, reqType as string, catego
     downloaded = DiskCatalogDownload(url, rawPath, timeoutMs)
     elapsedNetwork = clockNetwork.TotalMilliseconds()
     rawJsonBytes = DiskFileSize(rawPath)
-    print "[CATEGORY][NETWORK_END] kind=" + kind + " category=" + category + " elapsedMs=" + elapsedNetwork.ToStr() + " status=" + downloaded.httpCode.ToStr() + " bytes=" + rawJsonBytes.ToStr()
+    dlReason = SafeToString(downloaded.reason, "unknown")
+    print "[CATEGORY][NETWORK_END] kind=" + kind + " category=" + category + " elapsedMs=" + elapsedNetwork.ToStr() + " status=" + downloaded.httpCode.ToStr() + " bytes=" + rawJsonBytes.ToStr() + " reason=" + dlReason
     response.httpCode = downloaded.httpCode
+    response.downloadReason = dlReason
     response.cancelled = m.top.cancelRequested=true
     CategoryTrace("CATEGORY_RESPONSE_RECEIVED", kind, category, SafeToInt(downloaded.httpCode, 0), token)
     CategoryTrace("CATEGORY_REQUEST_COMPLETE", kind, category, -1, token)

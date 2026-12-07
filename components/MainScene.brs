@@ -154,6 +154,8 @@ sub init()
     m.catalogUncategorized = {movies: 0, series: 0}
     m.fullCatalogQueued = {movies: false, series: false}
     m.fullCatalogRetries = {movies: 0, series: 0}
+    m.fullCatalogCancelCount = {movies: 0, series: 0}
+    m.fullCatalogNextAllowedSecs = {movies: 0, series: 0}
     m.enqueueFullCatalogBg = false
     m.savedPlaylists = []
     m.deviceInfoSummary = {
@@ -2330,6 +2332,8 @@ sub clearAllActiveSessionState()
     m.catalogUncategorized = {movies: 0, series: 0}
     m.fullCatalogQueued = {movies: false, series: false}
     m.fullCatalogRetries = {movies: 0, series: 0}
+    m.fullCatalogCancelCount = {movies: 0, series: 0}
+    m.fullCatalogNextAllowedSecs = {movies: 0, series: 0}
     m.enqueueFullCatalogBg = false
     m.epgMemCache = {}
     m.epgMemOrder = []
@@ -2482,13 +2486,22 @@ sub processNextXtreamQueueItem()
             end if
         end for
     end if
-    ' Priority 3.5: Background full-catalog ingestion ('all') when not in Player / Live TV preview and after Live TV sync
+    ' Priority 3.5: Background full-catalog ingestion ('all') ONLY when not in Player / Live TV / active section browsing
+    ' and respecting exponential backoff (H-M2) so background 'all' NEVER blocks or loops against interactive pages.
     isPlayerBusy = (m.activeView = "player") or (m.videoPlayerScreen <> invalid and m.videoPlayerScreen.visible = true)
-    if selected < 0 and not isPlayerBusy and m.isCatalogLoading <> true then
+    isInteractiveSectionBusy = (m.activeView = "section") or (m.pendingSectionPage <> invalid)
+    if selected < 0 and not isPlayerBusy and not isInteractiveSectionBusy and m.isCatalogLoading <> true then
+        nowBgSecs = CreateObject("roDateTime").AsSeconds()
         for i = 0 to m.xtreamQueue.Count() - 1
             if m.xtreamQueue[i].fullCatalogBg = true then
-                selected = i
-                exit for
+                bgKindChk = "movies"
+                if m.xtreamQueue[i].reqType = "series_list" then bgKindChk = "series"
+                nextAllowed = 0
+                if type(m.fullCatalogNextAllowedSecs) = "roAssociativeArray" then nextAllowed = SafeToInt(m.fullCatalogNextAllowedSecs[bgKindChk], 0)
+                if nowBgSecs >= nextAllowed then
+                    selected = i
+                    exit for
+                end if
             end if
         end for
     end if
@@ -2657,9 +2670,23 @@ sub onXtreamTaskResponse()
         if activeOp.fullCatalogBg = true then
             bgKind = "movies"
             if activeOp.reqType = "series_list" then bgKind = "series"
-            if type(m.fullCatalogQueued) <> "roAssociativeArray" then m.fullCatalogQueued = {movies: false, series: false}
-            m.fullCatalogQueued[bgKind] = false
-            queueFullCatalogBackground(bgKind)
+            if type(m.fullCatalogCancelCount) <> "roAssociativeArray" then m.fullCatalogCancelCount = {movies: 0, series: 0}
+            if type(m.fullCatalogNextAllowedSecs) <> "roAssociativeArray" then m.fullCatalogNextAllowedSecs = {movies: 0, series: 0}
+            cCount = SafeToInt(m.fullCatalogCancelCount[bgKind], 0) + 1
+            m.fullCatalogCancelCount[bgKind] = cCount
+            if cCount <= 4 then
+                backoffList = [5, 15, 30, 60]
+                bIdx = cCount - 1
+                if bIdx >= backoffList.Count() then bIdx = backoffList.Count() - 1
+                delaySecs = backoffList[bIdx]
+                m.fullCatalogNextAllowedSecs[bgKind] = CreateObject("roDateTime").AsSeconds() + delaySecs
+                print "[QUEUE_TRACE] stage=bg_all_cancel_backoff kind=" + bgKind + " cancelCount=" + cCount.ToStr() + "/4 delaySecs=" + delaySecs.ToStr()
+                if type(m.fullCatalogQueued) <> "roAssociativeArray" then m.fullCatalogQueued = {movies: false, series: false}
+                m.fullCatalogQueued[bgKind] = false
+                queueFullCatalogBackground(bgKind)
+            else
+                print "[QUEUE_TRACE] stage=bg_all_cancel_paused kind=" + bgKind + " cancelCount=" + cCount.ToStr()
+            end if
         end if
         if activeOp.searchIndex = true then
             cancelledKind = "movies"
@@ -2745,12 +2772,20 @@ sub onXtreamTaskResponse()
             if reqType = "series_list" then failKind = "series"
             if activeOp.fullCatalogBg = true and activeOp.catId = "all" then
                 if type(m.fullCatalogRetries) <> "roAssociativeArray" then m.fullCatalogRetries = {movies: 0, series: 0}
+                if type(m.fullCatalogNextAllowedSecs) <> "roAssociativeArray" then m.fullCatalogNextAllowedSecs = {movies: 0, series: 0}
                 tries = SafeToInt(m.fullCatalogRetries[failKind], 0) + 1
                 m.fullCatalogRetries[failKind] = tries
-                if tries < 2 then
+                dlWhy = SafeToString(resp.downloadReason, "unknown")
+                if tries < 3 then
+                    bgDelays = [5, 15, 45]
+                    delaySecs = bgDelays[tries - 1]
+                    m.fullCatalogNextAllowedSecs[failKind] = CreateObject("roDateTime").AsSeconds() + delaySecs
+                    print "[QUEUE_TRACE] stage=bg_all_retry_backoff kind=" + failKind + " attempt=" + tries.ToStr() + "/3 delaySecs=" + delaySecs.ToStr() + " reason=" + dlWhy
                     if type(m.fullCatalogQueued) <> "roAssociativeArray" then m.fullCatalogQueued = {movies: false, series: false}
                     m.fullCatalogQueued[failKind] = false
+                    queueFullCatalogBackground(failKind)
                 else
+                    print "[QUEUE_TRACE] stage=bg_all_retry_exhausted kind=" + failKind + " attempts=" + tries.ToStr() + " reason=" + dlWhy
                     if m.diskFailures = invalid then m.diskFailures = {}
                     m.diskFailures[reqType + ":all"] = true
                 end if

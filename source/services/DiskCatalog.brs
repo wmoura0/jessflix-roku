@@ -12,12 +12,12 @@ function DiskCatalogDownload(url as string, path as string, timeoutMs as integer
         transfer.InitClientCertificates()
         transfer.EnableEncodings(true)
         transfer.AddHeader("User-Agent", PlaybackUserAgent())
-        if not transfer.AsyncGetToFile(path) then return {isOk: false, httpCode: 0}
+        if not transfer.AsyncGetToFile(path) then return {isOk: false, httpCode: 0, reason: "async_start_failed"}
         redirect = ""
         while clock.TotalMilliseconds() < timeoutMs
             if m.top.cancelRequested=true then
                 transfer.AsyncCancel()
-                return {isOk:false,httpCode:0,cancelled:true}
+                return {isOk:false,httpCode:0,cancelled:true,reason:"cancelled"}
             end if
             event = wait(250, port)
             stat = fs.Stat(path)
@@ -25,7 +25,7 @@ function DiskCatalogDownload(url as string, path as string, timeoutMs as integer
                 if SafeToInt(stat.size, 0) > 134217728 then
                     transfer.AsyncCancel()
                     print "[JESSFLIX_LOG][CATEGORY_RESPONSE_OVERSIZED] raw_file_budget=128MiB"
-                    return {isOk: false, httpCode: 0}
+                    return {isOk: false, httpCode: 0, reason: "oversized_128mib"}
                 end if
             end if
             if type(event) = "roUrlEvent" then
@@ -39,20 +39,29 @@ function DiskCatalogDownload(url as string, path as string, timeoutMs as integer
                     end if
                     if redirect <> "" and hop < 5 then
                         redirect = ResolveStreamRedirect(url, redirect)
-                        if redirect = "" then return {isOk: false, httpCode: code}
+                        if redirect = "" then return {isOk: false, httpCode: code, reason: "redirect_invalid"}
                         url = redirect
                         exit while
                     end if
                 end if
-                return {isOk: code = 200, httpCode: code}
+                failReason = "ok"
+                if code <> 200 then
+                    rawFail = SanitizeErrorMessage(SafeToString(event.GetFailureReason(), ""))
+                    if code <= 0 then
+                        failReason = "transport:" + rawFail
+                    else
+                        failReason = "http_" + code.ToStr()
+                    end if
+                end if
+                return {isOk: code = 200, httpCode: code, reason: failReason}
             end if
         end while
         if redirect = "" then
             transfer.AsyncCancel()
-            return {isOk: false, httpCode: 0}
+            return {isOk: false, httpCode: 0, reason: "timeout_" + timeoutMs.ToStr() + "ms"}
         end if
     end for
-    return {isOk: false, httpCode: 0}
+    return {isOk: false, httpCode: 0, reason: "max_redirects"}
 end function
 
 function DiskStripUtf8Bom(rawText as string) as string
@@ -665,7 +674,7 @@ function DiskBuildFile(path as string, prefix as string, kind as string, categor
     if state.count > 5000 then print "[JESSFLIX_LOG][CATEGORY_RESPONSE_OVERSIZED] compact_disk_fallback=true"
     manifest = {version: 153, schemaRev: 300, kind: kind, categoryId: category, prefix: prefix, pages: state.pages, totalAvailable: state.count, serverRawCount: SafeToInt(state.serverRawCount, state.count), processedCount: state.count, discardedInvalid: SafeToInt(state.skippedInvalid, 0), discardedDuplicate: SafeToInt(state.discardedDuplicate, 0), uncategorizedCount: SafeToInt(state.uncategorizedCount, 0), bytes: state.bytes, filterIgnored: (state.mismatch = true), isGlobalDump: (state.isGlobalDump = true), matchCount: SafeToInt(state.matchCount, 0), mismatchCount: SafeToInt(state.mismatchCount, 0), fingerprint: DiskBuildFingerprint(state), residentCount: 0}
     if state.policyStats<>invalid then
-        if not state.mismatch then
+        if not state.mismatch and (SafeToInt(state.policyStats.total, 0) > 0 or state.count = 0) then
             manifest.pageStats=state.policyStats
             manifest.policyKey=state.policyKey
         end if
@@ -789,7 +798,10 @@ end function
 function DiskQuery(store as object, request as object) as object
     if store.diskStats <> invalid then
         quick = DiskQuickPage(store, request)
-        if quick <> invalid then return quick
+        if quick <> invalid then
+            quick.resolvePath = "quick"
+            return quick
+        end if
     end if
     kind = SafeToString(request.kind, "movies")
     category = SafeToString(request.categoryId, "all")
@@ -878,6 +890,7 @@ function DiskQuery(store as object, request as object) as object
         end for
     end for
     result.residentCount = result.items.Count()
+    result.resolvePath = "query"
     return result
 end function
 
@@ -1103,14 +1116,18 @@ function DiskQuickPage(store as object, request as object) as dynamic
     category = SafeToString(request.categoryId, "all")
     manifests = DiskPreferredFiles(store.disk, kind, category)
     total = 0
+    hasNonEmptyManifest = false
     for each manifest in manifests
         if store.diskMissing <> invalid then
             if store.diskMissing[manifest.prefix] = true then return {items: [], totalCount: 0, page: 0, cacheMiss: true, favoriteIds: {}}
         end if
+        if SafeToInt(manifest.totalAvailable, 0) > 0 then hasNonEmptyManifest = true
+        if DiskManifestTrustsServerCategory(manifest, category) then return invalid
         if category <> "all" and (manifest.categoryId <> category or manifest.filterIgnored = true) and store.diskStatsCategory <> category then return invalid
         if store.diskStats[manifest.prefix] = invalid then return invalid
         total = total + store.diskStats[manifest.prefix].total
     end for
+    if total <= 0 and hasNonEmptyManifest then return invalid
     size = SafeToInt(request.pageSize, 8)
     if size < 1 or size > 8 then size = 8
     page = SafeToInt(request.page, 0)
@@ -1142,6 +1159,7 @@ function DiskQuickPage(store as object, request as object) as dynamic
                             result.favoriteIds[key] = store.favoriteIds[key] = true
                             if result.items.Count() = size then
                                 result.residentCount = result.items.Count()
+                                result.resolvePath = "quick"
                                 return result
                             end if
                         end if
@@ -1150,7 +1168,9 @@ function DiskQuickPage(store as object, request as object) as dynamic
             end if
         end for
     end for
+    if page = 0 and result.items.Count() = 0 and hasNonEmptyManifest then return invalid
     result.residentCount = result.items.Count()
+    result.resolvePath = "quick"
     return result
 end function
 
@@ -1226,8 +1246,15 @@ function DiskResolvePage(request as object) as object
     CategoryTrace("CATEGORY_PAGE_READ", request.kind, request.categoryId, -1, request.requestId)
     CategoryTrace("DISK_PAGE_READ", request.kind, request.categoryId, -1, request.requestId)
     result=invalid
-    if context.diskStats=invalid then result=DiskRangePage(context,request)
-    if result=invalid then result = DiskNavigationPage(context, request)
+    resolvedPath="query"
+    if context.diskStats=invalid then
+        result=DiskRangePage(context,request)
+        if result<>invalid then resolvedPath="range"
+    end if
+    if result=invalid then
+        result = DiskNavigationPage(context, request)
+        if result<>invalid and SafeToString(result.resolvePath,"")<>"" then resolvedPath=SafeToString(result.resolvePath,"query")
+    end if
     size = SafeToInt(request.pageSize, 8)
     if size < 1 or size > 8 then size = 8
     last = Int((result.totalCount + size - 1) / size) - 1
@@ -1239,8 +1266,31 @@ function DiskResolvePage(request as object) as object
         end for
         adjusted.page = last
         result = DiskNavigationPage(context, adjusted)
+        if result<>invalid and SafeToString(result.resolvePath,"")<>"" then resolvedPath=SafeToString(result.resolvePath,"query")
     end if
+    if result.cacheMiss = true then resolvedPath = "cacheMiss"
     if result.cacheMiss <> true and context.generatedPageStats.Count() > 0 then result.diskPageStats = context.generatedPageStats
+    ' H-M3: telemetria obrigatoria de resolucao de pagina em 1 linha (manifesto + chaves de categoryRanges + caminho)
+    mCat = "none" : mAvail = 0 : mMatch = 0 : mMismatch = 0 : mFilterIgn = false : mGlobal = false : mFp = "" : mRangeKeys = "none"
+    if manifests.Count() > 0 and type(manifests[0]) = "roAssociativeArray" then
+        m0 = manifests[0]
+        mCat = SafeToString(m0.categoryId, "none")
+        mAvail = SafeToInt(m0.totalAvailable, 0)
+        mMatch = SafeToInt(m0.matchCount, 0)
+        mMismatch = SafeToInt(m0.mismatchCount, 0)
+        mFilterIgn = (m0.filterIgnored = true)
+        mGlobal = (m0.isGlobalDump = true)
+        mFp = SafeToString(m0.fingerprint, "")
+        if type(m0.categoryRanges) = "roAssociativeArray" then
+            rkList = []
+            for each rk in m0.categoryRanges
+                if rkList.Count() < 12 then rkList.Push(rk)
+            end for
+            if rkList.Count() > 0 then mRangeKeys = rkList.Join(",")
+            if m0.categoryRanges.Count() > 12 then mRangeKeys = mRangeKeys + "(+" + (m0.categoryRanges.Count() - 12).ToStr() + ")"
+        end if
+    end if
+    print "[PAGE_RESOLVE_TRACE] kind=" + SafeToString(request.kind, "") + " category=" + reqCatTrusted + " manifestCat=" + mCat + " totalAvailable=" + mAvail.ToStr() + " match=" + mMatch.ToStr() + " mismatch=" + mMismatch.ToStr() + " filterIgnored=" + mFilterIgn.ToStr() + " isGlobalDump=" + mGlobal.ToStr() + " fp=" + mFp + " rangeKeys=" + mRangeKeys + " path=" + resolvedPath + " items=" + result.items.Count().ToStr() + " total=" + SafeToInt(result.totalCount, 0).ToStr()
     if result.cacheMiss = true then
         CategoryTrace("CACHE_INVALID", request.kind, request.categoryId, -1, request.requestId)
     else
@@ -1468,20 +1518,20 @@ function DiskRangePage(store as object,request as object) as dynamic
     if type(manifest.categoryRanges)<>"roAssociativeArray" or request.diskRangePolicyKey=invalid then return invalid
     if manifest.rangePolicyKey<>request.diskRangePolicyKey then return invalid
     range=manifest.categoryRanges[category]
+    ' H-M1: sem range valido para a categoria pedida, NUNCA retorna pagina vazia valida;
+    ' retorna invalid para obrigar DiskResolvePage a cair para DiskNavigationPage/DiskQuery (varredura real).
+    if range=invalid or SafeToInt(range.count,0)<=0 then return invalid
     if manifest.categoryId=category and manifest.filterIgnored<>true then
-        if range=invalid or SafeToInt(manifest.mismatchCount,0)>0 then return invalid
-        if manifest.totalAvailable>0 and SafeToInt(range.count,0)=0 then return invalid
+        if SafeToInt(manifest.mismatchCount,0)>0 then return invalid
     end if
     size=SafeToInt(request.pageSize,8)
     if size<1 or size>8 then size=8
-    total=0
-    if range<>invalid then total=range.count
+    total=range.count
     page=SafeToInt(request.page,0):last=Int((total+size-1)/size)-1
     if last<0 then last=0
     if page>last then page=last
     if page<0 then page=0
-    result={items:[],totalCount:total,page:page,favoriteIds:{},residentCount:0}
-    if range=invalid then return result
+    result={items:[],totalCount:total,page:page,favoriteIds:{},residentCount:0,resolvePath:"range"}
     skip=page*size
     for index=range.first to range.last
         rows=DiskReadJson(manifest.prefix+"_"+index.ToStr()+".json")
@@ -1506,6 +1556,7 @@ function DiskRangePage(store as object,request as object) as dynamic
             end if
         end for
     end for
+    if page=0 and result.items.Count()=0 and SafeToInt(manifest.totalAvailable,0)>0 then return invalid
     result.residentCount=result.items.Count()
     return result
 end function
@@ -2413,7 +2464,7 @@ function SearchIndexMaterializeNavManifest(scopeKey as string, kind as string, c
     end if
     manifest = {version: 153, schemaRev: 300, kind: kind, categoryId: category, prefix: navPrefix, pages: navState.pages, totalAvailable: navState.count, serverRawCount: SafeToInt(seg.serverRawCount, navState.count), processedCount: navState.count, discardedInvalid: SafeToInt(seg.discardedInvalid, 0), discardedDuplicate: SafeToInt(seg.discardedDuplicate, 0), uncategorizedCount: SafeToInt(navState.uncategorizedCount, 0), bytes: navState.bytes, filterIgnored: (navState.mismatch = true), isGlobalDump: (navState.isGlobalDump = true), matchCount: SafeToInt(navState.matchCount, 0), mismatchCount: SafeToInt(navState.mismatchCount, 0), fingerprint: DiskBuildFingerprint(navState), residentCount: 0}
     if navState.policyStats <> invalid then
-        if not navState.mismatch then
+        if not navState.mismatch and (SafeToInt(navState.policyStats.total, 0) > 0 or navState.count = 0) then
             manifest.pageStats = navState.policyStats
             manifest.policyKey = navState.policyKey
         end if
