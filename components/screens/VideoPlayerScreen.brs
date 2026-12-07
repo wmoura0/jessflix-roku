@@ -48,6 +48,7 @@ sub init()
     m.osdFocusedZone = "transport"
     m.osdControlIndex = 2
     m.osdVisibleButtons = [0, 1, 2, 3, 4, 5]
+    m.lastValidPlayIcon = "⏸"
 
     m.errorOverlay = m.top.findNode("errorOverlay")
     m.errorFocusCatcher = m.top.findNode("errorFocusCatcher")
@@ -882,10 +883,18 @@ end sub
 
 sub updateOsdPlayIcon()
     if m.ctrlBtnPlayIcon = invalid then return
-    if m.rokuVideo <> invalid and m.rokuVideo.state = "paused" then
+    if m.lastValidPlayIcon = invalid or m.lastValidPlayIcon = "" then m.lastValidPlayIcon = "⏸"
+    curState = ""
+    if m.rokuVideo <> invalid then curState = LCase(SafeToString(m.rokuVideo.state, ""))
+    if curState = "paused" then
+        m.lastValidPlayIcon = "▶"
         m.ctrlBtnPlayIcon.text = "▶"
-    else
+    else if curState = "playing" then
+        m.lastValidPlayIcon = "⏸"
         m.ctrlBtnPlayIcon.text = "⏸"
+    else
+        ' Em buffering/outros estados, preserva o ultimo icone valido sem piscar
+        m.ctrlBtnPlayIcon.text = m.lastValidPlayIcon
     end if
 end sub
 
@@ -1028,13 +1037,23 @@ end sub
 
 sub togglePlayPauseAction()
     if m.rokuVideo = invalid then return
-    if m.rokuVideo.state = "paused" then
+    curState = LCase(SafeToString(m.rokuVideo.state, ""))
+    if curState = "paused" then
+        m.userSeekKeepPaused = false
         m.rokuVideo.control = "resume"
-    else
+        print "[PLAYER_TRACE] action=toggle stateBefore=paused command=resume"
+    else if curState = "playing" then
         m.rokuVideo.control = "pause"
+        print "[PLAYER_TRACE] action=toggle stateBefore=playing command=pause"
+    else if curState = "buffering" then
+        print "[PLAYER_TRACE] toggle ignorado durante buffering stateBefore=buffering"
+        showOsdOverlay(false, true)
+        return
+    else
+        print "[PLAYER_TRACE] toggle ignorado stateBefore=" + curState
+        return
     end if
-    updateOsdPlayIcon()
-    showOsdOverlay(false)
+    showOsdOverlay(false, true)
 end sub
 
 sub executeFocusedOsdAction()
