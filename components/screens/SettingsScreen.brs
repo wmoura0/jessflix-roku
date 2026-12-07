@@ -277,6 +277,10 @@ sub refreshDiagnosticPanel()
         "• Último Status HTTP: " + lastHttp
     ]
     if diagExtra <> "" then lines.Push("• Auditoria Catálogo / Memória: " + diagExtra)
+    if summary <> invalid and type(summary) = "roAssociativeArray" then
+        lastPlErr = SanitizeErrorMessage(SafeToString(summary.lastPlayerError, ""))
+        if lastPlErr <> "" then lines.Push("• Último Erro do Player: " + lastPlErr)
+    end if
     lines.Push("")
     lines.Push("Inicialização Automática Ativa:")
     lines.Push("• O JessFlix Roku abre sempre direto no catálogo e sincroniza automaticamente sua lista salva.")

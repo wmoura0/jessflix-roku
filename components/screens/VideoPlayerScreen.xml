@@ -35,6 +35,7 @@
         <field id="scopeKey" type="string" value="unconfigured_scope" />
         <field id="progressReport" type="assocarray" alwaysNotify="true" />
         <field id="playerClosed" type="boolean" alwaysNotify="true" />
+        <field id="lastErrorSummary" type="string" value="" />
     </interface>
 
     <script type="text/brightscript" uri="pkg:/source/utils/AppTheme.brs" />

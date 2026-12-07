@@ -3505,7 +3505,8 @@ function buildSettingsStateSnapshot() as object
         catalogDiagnostics: m.catalogDiagnostics,
         catalogUncategorized: m.catalogUncategorized,
         diskManifestCount: m.diskCatalogs.Count(),
-        searchIndexSummary: searchIndexProgressText("all")
+        searchIndexSummary: searchIndexProgressText("all"),
+        lastPlayerError: SafeToString(m.videoPlayerScreen.lastErrorSummary, "")
     }
 end function
 

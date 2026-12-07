@@ -482,6 +482,7 @@ sub onVideoStateChanged()
     else if state = "playing" then
         print "[JESSFLIX_LOG][PLAYBACK_STARTED] session=" + SafeToInt(m.currentRequest.sessionId, 0).ToStr()
         m.hasStartedPlaying = true
+        m.top.lastErrorSummary = ""
         m.openWatchdogTimer.control = "stop"
         if m.liveReconnectAttempts > 0 then
             print "[LIVE][RECONNECT_RESULT] success=true session=" + SafeToInt(m.currentRequest.sessionId, 0).ToStr()
@@ -675,6 +676,7 @@ sub handlePlaybackError()
     end if
     m.errorHeaderLabel.text = "Não foi possível reproduzir esta transmissão"
     m.errorMessageLabel.text = "O reprodutor nativo da Roku TV reportou falha ao abrir o fluxo (" + fmt + ", código " + errCode.ToStr() + "): " + errMsg + Chr(10) + Chr(10) + "Verifique se o canal/filme está online no servidor da sua lista ou se o codec é compatível com o hardware da TV (H.264/HEVC + AAC)."
+    m.top.lastErrorSummary = fmt + " (cód. " + errCode.ToStr() + "): " + Left(SanitizeErrorMessage(errMsg), 96)
     if m.errorFocusCatcher <> invalid then
         m.errorFocusCatcher.setFocus(true)
     else
@@ -1253,6 +1255,14 @@ end sub
 function onKeyEvent(key as string, press as boolean) as boolean
     if not press then return false
     LogNavKey("player", key)
+    traceBtnId = -1
+    if m.osdFocusedZone = "transport" and m.osdVisibleButtons <> invalid and m.osdControlIndex >= 0 and m.osdControlIndex < m.osdVisibleButtons.Count() then
+        traceBtnId = m.osdVisibleButtons[m.osdControlIndex]
+    end if
+    traceState = ""
+    if m.rokuVideo <> invalid then traceState = SafeToString(m.rokuVideo.state, "")
+    traceOsdVis = (m.osdOverlay <> invalid and m.osdOverlay.visible = true)
+    print "[PLAYER_TRACE] key=" + key + " osdVisible=" + traceOsdVis.ToStr() + " zone=" + SafeToString(m.osdFocusedZone, "transport") + " idx=" + m.osdControlIndex.ToStr() + " btnId=" + traceBtnId.ToStr() + " state=" + traceState
 
     if m.errorOverlay.visible then
         if key = "left" then
