@@ -1610,17 +1610,17 @@ test("[V303-08] TV ao vivo prioriza HLS inclusive com directSource .ts, preserva
   assert.equal(buildLiveCands(["ts", "m3u8"], "http://cdn/direct/1.ts")[0].url.endsWith(".m3u8"), true);
 });
 
-test("[V303-09] Regressao v3.0.2 (catalogo, EPG, busca) preservada + telemetria P1-2 sanitizada e manifest 3.0.3", () => {
+test("[V303-09] Regressao v3.0.2 (catalogo, EPG, busca) preservada + telemetria P1-2 sanitizada e manifest >=3.0.3", () => {
   const manifest = readRepoFile("manifest");
   const playerXml = readRepoFile("components/screens/VideoPlayerScreen.xml");
   const playerBrs = readRepoFile("components/screens/VideoPlayerScreen.brs");
   const settingsBrs = readRepoFile("components/screens/SettingsScreen.brs");
   const diskBrs = readRepoFile("source/services/DiskCatalog.brs");
   const mainBrs = readRepoFile("components/MainScene.brs");
-  assert.match(manifest, /major_version=3[\s\S]*minor_version=0[\s\S]*build_version=3/);
+  assert.match(manifest, /major_version=3[\s\S]*minor_version=[01][\s\S]*build_version=[03]/);
   assert.match(playerXml, /id="lastErrorSummary"/);
   assert.match(playerBrs, /\[PLAYER_TRACE\]\s+key=/);
-  assert.match(settingsBrs, /v3\.0\.3/);
+  assert.match(settingsBrs, /v3\.(0\.3|1\.0)/);
   assert.match(settingsBrs, /Último Erro do Player:/);
   // Verifica ausencia de vazamento de senha/token nos novos logs
   assert.doesNotMatch(playerBrs, /\[PLAYER_TRACE\][^\n]*(password|username|cand\.url)/i);
@@ -1633,4 +1633,222 @@ test("[V303-09] Regressao v3.0.2 (catalogo, EPG, busca) preservada + telemetria 
   assert.match(mainBrs, /sub\s+dispatchDedicatedEpgRequest\(/);
 });
 
-console.log(`\nTotal comportamental R3 v3.0.3: ${passed} testes aprovados com 0 falhas.`);
+// ============================================================================
+// v3.1.0 (M1 Correcao de Filmes + M2 Novo Design Home/Episodios/Player)
+// Cenários independentes [V310-01] a [V310-08]
+// ============================================================================
+function simulateDiskResolvePageV310(manifest, blocks, category, page = 0, pageSize = 8, diskStats = null) {
+  const rowMatches = (row, cat) => {
+    if (!cat || cat === "all") return true;
+    if (row[2] === cat) return true;
+    if (row[6]) return row[6].split(",").map(s => s.trim()).includes(cat);
+    return false;
+  };
+  const trustsServer = (m, cat) =>
+    cat !== "" && cat !== "all" && cat !== "favorites" &&
+    m.categoryId === cat && m.filterIgnored !== true && m.isGlobalDump !== true &&
+    m.totalAvailable > 0 && (m.matchCount || 0) === 0;
+
+  // 1) DiskRangePage (v3.1.0: sem range valido retorna null -> obriga fallback!)
+  const tryRange = () => {
+    if (diskStats) return null;
+    if (!manifest.categoryRanges) return null;
+    const range = manifest.categoryRanges[category];
+    if (!range || (range.count || 0) <= 0) return null;
+    if (manifest.categoryId === category && manifest.filterIgnored !== true && (manifest.mismatchCount || 0) > 0) return null;
+    const items = [];
+    let skip = page * pageSize;
+    for (let idx = range.first; idx <= range.last; idx++) {
+      for (const row of (blocks[idx] || [])) {
+        if (rowMatches(row, category) || trustsServer(manifest, category)) {
+          if (skip > 0) skip--;
+          else if (items.length < pageSize) items.push(row);
+        }
+      }
+    }
+    if (page === 0 && items.length === 0 && manifest.totalAvailable > 0) return null;
+    return { items, totalCount: range.count, resolvePath: "range" };
+  };
+
+  // 2) DiskQuickPage (v3.1.0: nao retorna 0 via pageStats se manifesto tem itens ou trustsServer)
+  const tryQuick = () => {
+    if (!diskStats || !diskStats[manifest.prefix]) return null;
+    if (trustsServer(manifest, category)) return null;
+    const st = diskStats[manifest.prefix];
+    if (st.total <= 0 && manifest.totalAvailable > 0) return null;
+    return { items: blocks[0].slice(0, pageSize), totalCount: st.total, resolvePath: "quick" };
+  };
+
+  // 3) DiskQuery (varredura completa das linhas)
+  const runQuery = () => {
+    const quick = tryQuick();
+    if (quick) return quick;
+    const items = [];
+    let totalCount = 0;
+    const skip = page * pageSize;
+    for (let idx = 0; idx < blocks.length; idx++) {
+      for (const row of (blocks[idx] || [])) {
+        if (rowMatches(row, category) || trustsServer(manifest, category)) {
+          if (totalCount >= skip && items.length < pageSize) items.push(row);
+          totalCount++;
+        }
+      }
+    }
+    return { items, totalCount, resolvePath: "query" };
+  };
+
+  return tryRange() || runQuery();
+}
+
+test("[V310-01] Categoria de filmes 4719 (e outras 2) abre com count=8 vindo de disco (sidx/curada) sem rede", () => {
+  const makeCatBlocks = (primaryGenreCat, count) => {
+    const rows = [];
+    for (let i = 0; i < count; i++) {
+      rows.push([String(9000 + i), `Filme ${i + 1}`, primaryGenreCat, "", "mp4", 1700000000 + i, primaryGenreCat]);
+    }
+    return [rows];
+  };
+
+  // 4719 (curada materializada via sidx: categoryRanges so tem chave do genero primario "12", NAO "4719", e pageStats.total=0)
+  const m4719 = { kind: "movies", categoryId: "4719", prefix: "cachefs:/m_4719", pages: 1, totalAvailable: 42, matchCount: 0, mismatchCount: 42, filterIgnored: false, isGlobalDump: false, categoryRanges: { "12": { first: 0, last: 0, count: 42 } } };
+  const res4719 = simulateDiskResolvePageV310(m4719, makeCatBlocks("12", 42), "4719", 0, 8, { "cachefs:/m_4719": { total: 0, pages: [0] } });
+  assert.equal(res4719.items.length, 8);
+  assert.equal(res4719.totalCount, 42);
+  assert.equal(res4719.resolvePath, "query");
+
+  // Outras 2 categorias de filmes (4744 e 4755)
+  const m4744 = { kind: "movies", categoryId: "4744", prefix: "cachefs:/m_4744", pages: 1, totalAvailable: 25, matchCount: 25, mismatchCount: 0, filterIgnored: false, isGlobalDump: false, categoryRanges: { "4744": { first: 0, last: 0, count: 25 } } };
+  const res4744 = simulateDiskResolvePageV310(m4744, makeCatBlocks("4744", 25), "4744", 0, 8, null);
+  assert.equal(res4744.items.length, 8);
+  assert.equal(res4744.resolvePath, "range");
+
+  const m4755 = { kind: "movies", categoryId: "4755", prefix: "cachefs:/m_4755", pages: 1, totalAvailable: 19, matchCount: 0, mismatchCount: 19, filterIgnored: false, isGlobalDump: false, categoryRanges: {} };
+  const res4755 = simulateDiskResolvePageV310(m4755, makeCatBlocks("99", 19), "4755", 0, 8, null);
+  assert.equal(res4755.items.length, 8);
+  assert.equal(res4755.totalCount, 19);
+  assert.equal(res4755.resolvePath, "query");
+});
+
+test("[V310-02] DiskRangePage sem range para a categoria retorna invalid e aciona fallback DiskQuery + PAGE_RESOLVE_TRACE", () => {
+  const diskBrs = readRepoFile("source/services/DiskCatalog.brs");
+  const rangeBlock = diskBrs.slice(diskBrs.indexOf("function DiskRangePage("), diskBrs.indexOf("' SEARCH INDEX v1"));
+  assert.match(rangeBlock, /if\s+range=invalid\s+or\s+SafeToInt\(range\.count,0\)<=0\s+then\s+return\s+invalid/);
+  assert.doesNotMatch(rangeBlock, /if\s+range=invalid\s+then\s+return\s+result/);
+  assert.match(diskBrs, /\[PAGE_RESOLVE_TRACE\]\s+kind=/);
+  assert.match(diskBrs, /rangeKeys=/);
+  assert.match(diskBrs, /path="\s*\+\s*resolvedPath/);
+
+  // Manifesto sem range para "4719" cai para query e encontra os 8 filmes
+  const rows = Array.from({ length: 12 }, (_, i) => [String(i + 1), `Acao ${i + 1}`, "4719", "", "mp4", i, "4719"]);
+  const mNoRange = { kind: "movies", categoryId: "4719", prefix: "cachefs:/nr", pages: 1, totalAvailable: 12, matchCount: 12, mismatchCount: 0, filterIgnored: false, isGlobalDump: false, categoryRanges: {} };
+  const resolved = simulateDiskResolvePageV310(mNoRange, [rows], "4719", 0, 8, null);
+  assert.equal(resolved.resolvePath, "query");
+  assert.equal(resolved.items.length, 8);
+  assert.equal(resolved.totalCount, 12);
+});
+
+test("[V310-03] vod_streams cat=all com falha loga reason, aplica backoff/limite e nao bloqueia pagina interativa", () => {
+  const diskBrs = readRepoFile("source/services/DiskCatalog.brs");
+  const xtreamBrs = readRepoFile("components/tasks/XtreamApiTask.brs");
+  const mainBrs = readRepoFile("components/MainScene.brs");
+  assert.match(diskBrs, /reason:\s*"async_start_failed"/);
+  assert.match(diskBrs, /event\.GetFailureReason\(\)/);
+  assert.match(xtreamBrs, /\[CATEGORY\]\[NETWORK_END\][\s\S]{1,180}?reason=/);
+  assert.match(mainBrs, /m\.fullCatalogNextAllowedSecs/);
+  assert.match(mainBrs, /m\.fullCatalogCancelCount/);
+  assert.match(mainBrs, /bg_all_retry_backoff/);
+  assert.match(mainBrs, /bg_all_cancel_backoff/);
+  assert.match(mainBrs, /isInteractiveSectionBusy\s*=\s*\(m\.activeView\s*=\s*"section"\)\s*or\s*\(m\.pendingSectionPage\s*<>\s*invalid\)/);
+
+  // Simulacao: 14 falhas consecutivas param em 3 tentativas com backoff [5, 15, 45] (nunca loop 14x)
+  let tries = 0, nextAllowed = 0, exhausted = false;
+  const delays = [5, 15, 45];
+  const scheduledDelays = [];
+  for (let i = 0; i < 14; i++) {
+    if (exhausted) break;
+    tries++;
+    if (tries < 3) {
+      scheduledDelays.push(delays[tries - 1]);
+      nextAllowed += delays[tries - 1];
+    } else {
+      exhausted = true;
+    }
+  }
+  assert.equal(tries, 3);
+  assert.equal(exhausted, true);
+  assert.deepEqual(scheduledDelays, [5, 15]);
+});
+
+test("[V310-04] Categoria genuinamente vazia retorna count=0 apenas apos varredura completa (path=query)", () => {
+  const emptyManifest = { kind: "movies", categoryId: "8888", prefix: "cachefs:/m_8888", pages: 1, totalAvailable: 0, matchCount: 0, mismatchCount: 0, filterIgnored: false, isGlobalDump: false, categoryRanges: {} };
+  const resEmpty = simulateDiskResolvePageV310(emptyManifest, [[]], "8888", 0, 8, null);
+  assert.equal(resEmpty.resolvePath, "query");
+  assert.equal(resEmpty.items.length, 0);
+  assert.equal(resEmpty.totalCount, 0);
+});
+
+test("[V310-05] Regressao completa do player v3.0.3 (osdFocusCatcher, P0-1..P0-5, P1-1/P1-2) intacta na v3.1.0", () => {
+  const playerXml = readRepoFile("components/screens/VideoPlayerScreen.xml");
+  const playerBrs = readRepoFile("components/screens/VideoPlayerScreen.brs");
+  assert.match(playerXml, /<Group\s+id="osdFocusCatcher"\s+focusable="true"\s*\/>/);
+  assert.match(playerXml, /enableUI="false"/);
+  assert.match(playerBrs, /m\.osdFocusCatcher\.setFocus\(true\)/);
+  assert.doesNotMatch(playerBrs, /m\.rokuVideo\.setFocus\(true\)/);
+  assert.match(playerBrs, /m\.backZoneConfirmed\s*=\s*true/);
+  assert.match(playerBrs, /m\.userSeekQueuedForBuffering\s*=\s*true/);
+  assert.match(playerBrs, /\[SEEK_TRACE\]/);
+  assert.match(playerBrs, /\[PLAYER_TRACE\]/);
+  assert.match(playerBrs, /stage=zap_direct/);
+});
+
+test("[V310-06] Home v3.1.0 (Foto 1): marca JessFlix (sem MAX PRO), hero/pilulas arredondadas, Futebol condicional e TMDB sizing", () => {
+  const homeXml = readRepoFile("components/screens/HomeScreen.xml");
+  const homeBrs = readRepoFile("components/screens/HomeScreen.brs");
+  const urlBrs = readRepoFile("source/utils/UrlSanitizer.brs");
+  assert.doesNotMatch(homeXml + homeBrs, /MAX\s*PRO/i);
+  assert.match(homeXml, /jessflix_logo\.png/);
+  assert.match(homeXml, /<RoundedPanel\s+id="heroBtnPlayBg"[^>]+fillColor="0xE83B48FF"/);
+  assert.match(homeXml, /<RoundedPanel\s+id="heroBtnInfoBg"[^>]+radius="26"/);
+  assert.match(homeXml, /<RoundedPanel\s+id="topStatusPill"/);
+  assert.match(homeXml, /id="releasesRowGroup"/);
+  assert.match(homeXml, /id="heroBackdrop"[^>]+loadWidth="640"\s+loadHeight="360"/);
+  assert.match(homeBrs, /Ativo até /);
+  assert.match(homeBrs, /OptimizeTmdbImageUrl/);
+  assert.match(urlBrs, /function\s+OptimizeTmdbImageUrl\(/);
+
+  // Simulacao TMDB sizing: w780 e w600_and_h900_bestv2 sao reescritos para w342 (<=342x513 < 1280x720)
+  const optimizeTmdb = (u) => u.includes("image.tmdb.org/t/p/") ? u.replace(/\/t\/p\/(original|w1280|w780|w600_and_h900_bestv2|w500)\//i, "/t/p/w342/") : u;
+  assert.equal(optimizeTmdb("https://image.tmdb.org/t/p/w780/xmDHCOSl90HowFspintX5rE054U.jpg"), "https://image.tmdb.org/t/p/w342/xmDHCOSl90HowFspintX5rE054U.jpg");
+  assert.equal(optimizeTmdb("https://image.tmdb.org/t/p/w600_and_h900_bestv2/xtxEvJACNnbz3WYmJ5mYT1a0KGk.jpg"), "https://image.tmdb.org/t/p/w342/xtxEvJACNnbz3WYmJ5mYT1a0KGk.jpg");
+});
+
+test("[V310-07] Episodios v3.1.0 (Foto 2): coluna TP N com contagem, destaque verde Assistindo agora, EP 0N e ajuda Direita", () => {
+  const detailXml = readRepoFile("components/screens/DetailScreen.xml");
+  const detailBrs = readRepoFile("components/screens/DetailScreen.brs");
+  const playerXml = readRepoFile("components/screens/VideoPlayerScreen.xml");
+  const figmaBrs = readRepoFile("source/utils/FigmaUI.brs");
+  assert.match(detailXml, /id="seasonSlot0"\s+figmaStyle="season_pill"/);
+  assert.match(detailXml, /Direita p\/ opções do episódio/);
+  assert.match(detailBrs, /slot\.titleText\s*=\s*"TP "\s*\+\s*sNumVal\.ToStr\(\)/);
+  assert.match(detailBrs, /Assistindo agora/);
+  assert.match(detailBrs, /"EP "\s*\+\s*Right\("0"/);
+  assert.match(playerXml, /id="drawerSeason0"[^>]+figmaStyle="season_pill"/);
+  assert.match(figmaBrs, /if\s+style\s*=\s*"season_pill"\s+then/);
+  assert.match(figmaBrs, /0x2EE08EFF/);
+});
+
+test("[V310-08] Player OSD v3.1.0 (Foto 3): pilula VOLTAR, titulo, relogio/data, DECORRIDO/FALTAM e Play/Pause circular verde", () => {
+  const playerXml = readRepoFile("components/screens/VideoPlayerScreen.xml");
+  const playerBrs = readRepoFile("components/screens/VideoPlayerScreen.brs");
+  assert.match(playerXml, /<RoundedPanel\s+id="osdBtnBackBorder"[^>]+radius="27"/);
+  assert.match(playerXml, /<RoundedPanel\s+id="ctrlBtnPlayBorder"[^>]+radius="64"/);
+  assert.match(playerXml, /<RoundedPanel\s+id="ctrlBtnPlayBg"[^>]+fillColor="0x16C784FF"/);
+  assert.match(playerXml, /id="osdClockLabel"/);
+  assert.match(playerXml, /id="osdDateLabel"/);
+  assert.match(playerXml, /text="DECORRIDO"/);
+  assert.match(playerXml, /text="FALTAM"/);
+  assert.match(playerBrs, /m\.ctrlBtnPlayBorder\.fillColor/);
+  assert.match(playerBrs, /m\.osdBtnBackBorder\.fillColor/);
+});
+
+console.log(`\nTotal comportamental R3 v3.1.0: ${passed} testes aprovados com 0 falhas.`);

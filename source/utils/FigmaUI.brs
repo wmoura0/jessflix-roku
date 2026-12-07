@@ -434,17 +434,22 @@ sub UiFocusableLayout()
         catCountBadge = ""
         if m.top.badgeText <> invalid then catCountBadge = m.top.badgeText.Trim()
         m.titleLabel.translation = [22, Int((h - 40) / 2)]
+        m.titleLabel.height = 40
+        isBoldCat = (focused or selected or style = "season_pill")
+        if isBoldCat then
+            m.titleLabel.color = "0xFFFFFFFF"
+            if style = "season_pill" then UiFont(m.titleLabel, typo.card, true) else UiFont(m.titleLabel, typo.cardLarge, true)
+        else
+            m.titleLabel.color = "0xDCDCE8FF"
+            UiFont(m.titleLabel, typo.body, false)
+        end if
         if catCountBadge <> "" then
             m.titleLabel.width = w - 88
             m.badgeBg.visible = true
             m.badgeBg.width = 48
             m.badgeBg.height = 30
             m.badgeBg.translation = [w - 62, Int((h - 30) / 2)]
-            if style = "season_pill" then
-                m.badgeBg.color = "0x1A133499"
-            else
-                m.badgeBg.color = "0x262152E0"
-            end if
+            if style = "season_pill" then m.badgeBg.color = "0x1A133499" else m.badgeBg.color = "0x262152E0"
             m.badgeLabel.width = 48
             m.badgeLabel.height = 30
             m.badgeLabel.text = catCountBadge
@@ -452,15 +457,6 @@ sub UiFocusableLayout()
             UiFont(m.badgeLabel, typo.small, true)
         else
             m.titleLabel.width = w - 40
-        end if
-        m.titleLabel.height = 40
-        isBoldCat = (focused or selected or style = "season_pill")
-        if isBoldCat then
-            m.titleLabel.color = "0xFFFFFFFF"
-            UiFont(m.titleLabel, typo.card, true)
-        else
-            m.titleLabel.color = "0xDCDCE8FF"
-            UiFont(m.titleLabel, typo.body, false)
         end if
     else if style = "channel" then
         iconSize = 46
@@ -696,7 +692,7 @@ sub UiPosterLayout()
     artwork.translation = [4, 4]
     artwork.width = w - 8
     artwork.height = imageH - 4
-    artwork.color = "0x18152DFF"
+    artwork.color = "0x141018FF"
 
     m.coverPoster.translation = [4, 4]
     m.coverPoster.width = w - 8

@@ -248,7 +248,10 @@ end function
 ' Redimensiona URLs TMDB para caber com folga na resolucao UI 1280x720 / FHD sem estourar VRAM
 ' nem disparar sg.scene.bitmap.big (ex.: substitui w780, original, w1280, w600_and_h900_bestv2 por w342).
 function OptimizeTmdbImageUrl(rawUrl as dynamic, isBackdrop = false as boolean) as string
-    u = SafeToString(rawUrl, "").Trim()
+    if rawUrl = invalid then return ""
+    t = type(rawUrl)
+    if t <> "roString" and t <> "String" then return ""
+    u = rawUrl.Trim()
     if u = "" then return ""
     lu = LCase(u)
     if Instr(1, lu, "image.tmdb.org/t/p/") = 0 then return u

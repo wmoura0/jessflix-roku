@@ -28,7 +28,7 @@
     <Timer id="heroRotateTimer" repeat="true" duration="8" />
 
     <!-- Fundo cinematográfico escuro JessFlix FHD 1920x1080 -->
-    <Rectangle width="1920" height="1080" color="0x05050BFF" />
+    <Rectangle width="1920" height="1080" color="0x030304FF" />
     <Rectangle width="1920" height="1080" color="0x080716FF" />
 
     <!-- Viewport com rolagem suave (Hero Banner + Trilhos Horizontais) -->

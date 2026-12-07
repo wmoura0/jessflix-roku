@@ -106,9 +106,9 @@
 
             <FocusableCard
                 id="btnPlayPrimary"
-                translation="[268, 254]"
+                translation="[268, 246]"
                 cardWidth="474"
-                cardHeight="76"
+                cardHeight="92"
                 figmaStyle="pill"
                 isPrimary="true"
                 titleText="▶  Assistir Agora"
@@ -118,9 +118,9 @@
 
             <FocusableCard
                 id="btnPlayRestart"
-                translation="[766, 254]"
+                translation="[766, 246]"
                 cardWidth="434"
-                cardHeight="76"
+                cardHeight="92"
                 figmaStyle="pill"
                 titleText="↺  Reiniciar do Início"
                 subtitleText="Começar a partir de 00:00"
@@ -128,9 +128,9 @@
 
             <FocusableCard
                 id="btnToggleFav"
-                translation="[1224, 254]"
+                translation="[1224, 246]"
                 cardWidth="516"
-                cardHeight="76"
+                cardHeight="92"
                 figmaStyle="pill"
                 titleText="☆  Favoritar"
                 subtitleText="Salvar na sua lista pessoal"
