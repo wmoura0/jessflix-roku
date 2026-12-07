@@ -155,6 +155,14 @@ sub init()
     m.pendingSeekPos = 0
     m.seekApplied = false
     m.postSeekRetries = 0
+    m.userSeekPending = false
+    m.userSeekTargetPos = -1
+    m.userSeekOriginPos = 0
+    m.userSeekDelta = 0
+    m.userSeekRetries = 0
+    m.userSeekKeepPaused = false
+    m.userSeekQueuedForBuffering = false
+    m.userSeekStateBefore = ""
     m.lastKnownPos = 0
     m.lastKnownDur = 0
 end sub
@@ -202,6 +210,14 @@ sub onPlaybackRequestChanged()
     m.pendingSeekPos = SafeToInt(req.initialPositionSecs, 0)
     m.seekApplied = (m.pendingSeekPos < 10)
     m.postSeekRetries = 0
+    m.userSeekPending = false
+    m.userSeekTargetPos = -1
+    m.userSeekOriginPos = 0
+    m.userSeekDelta = 0
+    m.userSeekRetries = 0
+    m.userSeekKeepPaused = false
+    m.userSeekQueuedForBuffering = false
+    m.userSeekStateBefore = ""
     m.failedUrls = {}
     m.nextEpisodeOverlayVisible = false
     m.nextEpisodeDismissed = false
@@ -482,6 +498,19 @@ sub onVideoStateChanged()
             end if
             m.resumeApplied = true
         end if
+        if m.userSeekPending = true and m.userSeekQueuedForBuffering = true then
+            m.userSeekQueuedForBuffering = false
+            actualNow = 0
+            if m.rokuVideo <> invalid and m.rokuVideo.position <> invalid then actualNow = int(m.rokuVideo.position)
+            m.rokuVideo.seek = m.userSeekTargetPos
+            if m.postPlaySeekTimer <> invalid then
+                m.postPlaySeekTimer.control = "stop"
+                m.postPlaySeekTimer.control = "start"
+            end if
+            print "[SEEK_TRACE] action=applied_after_buffering delta=" + m.userSeekDelta.ToStr() + " from=" + m.userSeekOriginPos.ToStr() + " target=" + m.userSeekTargetPos.ToStr() + " stateBefore=buffering stateAfter=playing realPos=" + actualNow.ToStr() + " retry=" + m.userSeekRetries.ToStr()
+        else if m.userSeekPending = true and m.userSeekKeepPaused = true then
+            m.rokuVideo.control = "pause"
+        end if
         if m.episodeDrawerOpen then
             m.osdOverlay.visible = false
         else
@@ -652,25 +681,86 @@ sub onOpenWatchdogFired()
     end if
 end sub
 
+sub restoreOsdPlaybackSubtitle()
+    if m.osdSubtitleLabel = invalid or m.currentRequest = invalid then return
+    if m.rokuVideo <> invalid and LCase(SafeToString(m.rokuVideo.state, "")) = "paused" then
+        m.osdSubtitleLabel.text = "Pausado"
+        return
+    end if
+    normT = NormalizeMediaTypeKey(SafeToString(m.currentRequest.itemType, SafeToString(m.currentRequest.contentType, "movie")))
+    if normT = "live" then
+        m.osdSubtitleLabel.text = "Ao vivo • [▲▼] Trocar Canal • [Voltar] Sair"
+    else
+        m.osdSubtitleLabel.text = SafeToString(m.currentRequest.subtitle, "Reproduzindo no JessFlix")
+    end if
+end sub
+
 sub onVideoPositionChanged()
     if m.top.visible = false or m.playbackActive <> true then return
     posSecs = int(m.rokuVideo.position)
-    if posSecs > 0 then
-        m.currentPositionSecs = posSecs
-        if m.seekApplied and posSecs > m.lastKnownPos then m.lastKnownPos = posSecs
-        if m.pendingSeekPos >= 10 and posSecs >= (m.pendingSeekPos - 5) then
-            m.seekApplied = true
-            if posSecs > m.lastKnownPos then m.lastKnownPos = posSecs
+    if posSecs >= 0 then
+        if m.userSeekPending = true and m.userSeekQueuedForBuffering <> true then
+            if Abs(posSecs - m.userSeekTargetPos) <= 3 then
+                curSt = LCase(SafeToString(m.rokuVideo.state, ""))
+                print "[SEEK_TRACE] action=confirmed delta=" + m.userSeekDelta.ToStr() + " from=" + m.userSeekOriginPos.ToStr() + " target=" + m.userSeekTargetPos.ToStr() + " stateBefore=" + m.userSeekStateBefore + " stateAfter=" + curSt + " realPos=" + posSecs.ToStr() + " retry=" + m.userSeekRetries.ToStr()
+                keepPaused = (m.userSeekKeepPaused = true)
+                m.userSeekPending = false
+                m.userSeekQueuedForBuffering = false
+                m.userSeekKeepPaused = false
+                if m.postPlaySeekTimer <> invalid then m.postPlaySeekTimer.control = "stop"
+                if keepPaused and curSt = "playing" then m.rokuVideo.control = "pause"
+                restoreOsdPlaybackSubtitle()
+            end if
         end if
-        updateTimeLabel()
-        checkNextEpisodeTrigger(posSecs)
+        if posSecs > 0 or m.currentPositionSecs = 0 then
+            m.currentPositionSecs = posSecs
+            if m.seekApplied and posSecs > m.lastKnownPos then m.lastKnownPos = posSecs
+            if m.pendingSeekPos >= 10 and posSecs >= (m.pendingSeekPos - 5) then
+                m.seekApplied = true
+                if posSecs > m.lastKnownPos then m.lastKnownPos = posSecs
+            end if
+            updateTimeLabel()
+            if posSecs > 0 then checkNextEpisodeTrigger(posSecs)
+        end if
     end if
 end sub
 
 sub onPostPlaySeekTimerFired()
     if m.top.visible = false or m.playbackActive <> true or m.top.previewMode then return
+    if m.rokuVideo = invalid then return
+    curSt = LCase(SafeToString(m.rokuVideo.state, ""))
+    if m.userSeekPending = true and m.userSeekQueuedForBuffering <> true then
+        actualNow = 0
+        if m.rokuVideo.position <> invalid then actualNow = int(m.rokuVideo.position)
+        if Abs(actualNow - m.userSeekTargetPos) <= 3 then
+            print "[SEEK_TRACE] action=confirmed_timer delta=" + m.userSeekDelta.ToStr() + " from=" + m.userSeekOriginPos.ToStr() + " target=" + m.userSeekTargetPos.ToStr() + " stateBefore=" + m.userSeekStateBefore + " stateAfter=" + curSt + " realPos=" + actualNow.ToStr() + " retry=" + m.userSeekRetries.ToStr()
+            keepPaused = (m.userSeekKeepPaused = true)
+            m.userSeekPending = false
+            m.userSeekKeepPaused = false
+            m.currentPositionSecs = actualNow
+            if keepPaused and curSt = "playing" then m.rokuVideo.control = "pause"
+            updateTimeLabel()
+            restoreOsdPlaybackSubtitle()
+        else if m.userSeekRetries < 2 and (curSt = "playing" or curSt = "paused") then
+            m.userSeekRetries = m.userSeekRetries + 1
+            m.rokuVideo.seek = m.userSeekTargetPos
+            if m.postPlaySeekTimer <> invalid then
+                m.postPlaySeekTimer.control = "stop"
+                m.postPlaySeekTimer.control = "start"
+            end if
+            print "[SEEK_TRACE] action=retry delta=" + m.userSeekDelta.ToStr() + " from=" + m.userSeekOriginPos.ToStr() + " target=" + m.userSeekTargetPos.ToStr() + " stateBefore=" + m.userSeekStateBefore + " stateAfter=" + curSt + " realPos=" + actualNow.ToStr() + " retry=" + m.userSeekRetries.ToStr()
+        else
+            print "[SEEK_TRACE] action=failed_restored delta=" + m.userSeekDelta.ToStr() + " from=" + m.userSeekOriginPos.ToStr() + " target=" + m.userSeekTargetPos.ToStr() + " stateBefore=" + m.userSeekStateBefore + " stateAfter=" + curSt + " realPos=" + actualNow.ToStr() + " retry=" + m.userSeekRetries.ToStr()
+            m.userSeekPending = false
+            m.userSeekKeepPaused = false
+            m.currentPositionSecs = actualNow
+            updateTimeLabel()
+            restoreOsdPlaybackSubtitle()
+        end if
+        return
+    end if
     if m.pendingSeekPos < 10 then return
-    if m.rokuVideo = invalid or m.rokuVideo.state <> "playing" then return
+    if curSt <> "playing" then return
     actualNow = int(m.rokuVideo.position)
     if actualNow < (m.pendingSeekPos - 8) and m.postSeekRetries < 2 then
         m.postSeekRetries = m.postSeekRetries + 1
@@ -883,16 +973,57 @@ sub seekRelativeSeconds(deltaSecs as integer)
     if m.rokuVideo = invalid or m.currentRequest = invalid then return
     normT = NormalizeMediaTypeKey(SafeToString(m.currentRequest.itemType, "movie"))
     if normT = "live" then return
-    basePos = m.currentPositionSecs
-    if m.rokuVideo.position <> invalid and int(m.rokuVideo.position) > 0 then basePos = int(m.rokuVideo.position)
+
+    curState = LCase(SafeToString(m.rokuVideo.state, ""))
+    realPos = m.currentPositionSecs
+    if m.rokuVideo.position <> invalid and int(m.rokuVideo.position) >= 0 then realPos = int(m.rokuVideo.position)
+
+    if curState = "finished" or curState = "error" or curState = "stopped" or curState = "none" or curState = "" then
+        print "[SEEK_TRACE] action=ignored delta=" + deltaSecs.ToStr() + " from=" + realPos.ToStr() + " target=-1 stateBefore=" + curState + " stateAfter=" + curState + " realPos=" + realPos.ToStr() + " retry=0"
+        return
+    end if
+
+    basePos = realPos
+    if m.userSeekPending = true and m.userSeekTargetPos >= 0 then basePos = m.userSeekTargetPos
     targetPos = basePos + deltaSecs
     if targetPos < 0 then targetPos = 0
-    if m.currentDurationSecs > 0 and targetPos >= m.currentDurationSecs then targetPos = m.currentDurationSecs - 5
+    if m.currentDurationSecs > 5 and targetPos >= m.currentDurationSecs then targetPos = m.currentDurationSecs - 5
     if targetPos < 0 then targetPos = 0
-    m.currentPositionSecs = targetPos
+
+    ' Apenas um seek pendente por vez: novo comando substitui o anterior sem acumular timers.
+    m.userSeekPending = true
+    m.userSeekOriginPos = basePos
+    m.userSeekTargetPos = targetPos
+    m.userSeekDelta = deltaSecs
+    m.userSeekRetries = 0
+    m.userSeekStateBefore = curState
+
+    verb = "Avançando"
+    if deltaSecs < 0 then verb = "Retrocedendo"
+
+    if curState = "buffering" then
+        m.userSeekQueuedForBuffering = true
+        m.userSeekKeepPaused = false
+        if m.osdSubtitleLabel <> invalid then m.osdSubtitleLabel.text = verb + " para " + FormatDurationSeconds(targetPos) + " (aguardando buffer)..."
+        print "[SEEK_TRACE] action=queued_buffering delta=" + deltaSecs.ToStr() + " from=" + basePos.ToStr() + " target=" + targetPos.ToStr() + " stateBefore=buffering stateAfter=buffering realPos=" + realPos.ToStr() + " retry=0"
+        showOsdOverlay(false, true)
+        return
+    end if
+
+    m.userSeekQueuedForBuffering = false
+    m.userSeekKeepPaused = (curState = "paused")
+    ' Nao sobrescreve m.currentPositionSecs antes da confirmacao real (tolerancia +-3s).
     m.rokuVideo.seek = targetPos
-    updateTimeLabel()
-    showOsdOverlay(false)
+    if m.osdSubtitleLabel <> invalid then m.osdSubtitleLabel.text = verb + " para " + FormatDurationSeconds(targetPos) + "..."
+    if m.postPlaySeekTimer <> invalid then
+        m.postPlaySeekTimer.control = "stop"
+        m.postPlaySeekTimer.control = "start"
+    end if
+    stateAfter = LCase(SafeToString(m.rokuVideo.state, ""))
+    actName = "sent_playing"
+    if m.userSeekKeepPaused then actName = "sent_paused"
+    print "[SEEK_TRACE] action=" + actName + " delta=" + deltaSecs.ToStr() + " from=" + basePos.ToStr() + " target=" + targetPos.ToStr() + " stateBefore=" + curState + " stateAfter=" + stateAfter + " realPos=" + realPos.ToStr() + " retry=0"
+    showOsdOverlay(false, true)
 end sub
 
 sub togglePlayPauseAction()
@@ -982,6 +1113,9 @@ end sub
 
 sub stopAndCleanVideo()
     m.playbackActive = false
+    m.userSeekPending = false
+    m.userSeekQueuedForBuffering = false
+    m.userSeekKeepPaused = false
     closeEpisodeDrawer(false)
     if m.reconnectTimer <> invalid then m.reconnectTimer.control = "stop"
     if m.postPlaySeekTimer <> invalid then m.postPlaySeekTimer.control = "stop"
