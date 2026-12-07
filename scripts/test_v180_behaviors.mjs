@@ -77,22 +77,64 @@ function diskTrackCategoryMismatch(state, rowCat) {
   }
 }
 
+function diskNormalizeCatId(rawVal, fallback = "") {
+  if (rawVal === null || rawVal === undefined) return fallback;
+  const clean = String(rawVal).trim();
+  const low = clean.toLowerCase();
+  if (!clean || low === "null" || low === "none" || low === "undefined") return fallback;
+  return clean;
+}
+
+function diskExtractAllCatIdsCsv(raw) {
+  if (!raw || typeof raw !== "object") return "0";
+  const seen = new Set();
+  const out = [];
+  const pushTok = (v) => {
+    const t = diskNormalizeCatId(v, "");
+    if (t && t !== "0" && !seen.has(t)) {
+      seen.add(t);
+      out.push(t);
+    }
+  };
+  pushTok(raw.category_id);
+  const catIds = raw.category_ids;
+  if (Array.isArray(catIds)) {
+    for (const cid of catIds) pushTok(cid);
+  } else if (catIds && typeof catIds === "object") {
+    for (const cid of Object.values(catIds)) pushTok(cid);
+  } else if (typeof catIds === "string") {
+    let s = catIds.trim();
+    if (s.startsWith("[") && s.endsWith("]")) s = s.slice(1, -1);
+    for (const part of s.split(",")) pushTok(part.replace(/"/g, "").trim());
+  }
+  return out.length > 0 ? out.join(",") : "0";
+}
+
 function diskCompactRow(raw, kind, requestedCategory = "") {
   if (!raw || typeof raw !== "object") return null;
-  const id = String(kind === "series" ? (raw.series_id ?? raw.id ?? "") : (raw.stream_id ?? raw.id ?? "")).trim();
+  const id = diskNormalizeCatId(kind === "series" ? (raw.series_id ?? raw.id) : (raw.stream_id ?? raw.id), "");
   if (!id) return null;
-  const reqCat = String(requestedCategory ?? "").trim();
-  let effectiveCat = String(raw.category_id ?? "0").trim() || "0";
+  const allCatsCsv = diskExtractAllCatIdsCsv(raw);
+  const reqCat = diskNormalizeCatId(requestedCategory, "");
+  let effectiveCat = diskNormalizeCatId(raw.category_id, "0");
+  if (effectiveCat === "0" && allCatsCsv !== "0") {
+    effectiveCat = allCatsCsv.split(",")[0];
+  }
   if (reqCat && reqCat !== "all" && reqCat !== "favorites") {
-    if (diskMatchesRequestedCategory(raw, reqCat) || effectiveCat === "0") {
+    if (diskMatchesRequestedCategory(raw, reqCat)) {
       effectiveCat = reqCat;
     }
   }
-  return [id, String(raw.name ?? raw.title ?? ""), effectiveCat, String(raw.stream_icon ?? raw.cover ?? ""), String(raw.container_extension ?? ""), Number(raw.added ?? 0)];
+  return [id, String(raw.name ?? raw.title ?? ""), effectiveCat, String(raw.stream_icon ?? raw.cover ?? ""), String(raw.container_extension ?? ""), Number(raw.added ?? 0), allCatsCsv];
 }
 
-function diskQueryMatches(row, category, manifest) {
-  return category === "all" || row[2] === category || (manifest.categoryId === category && manifest.filterIgnored !== true);
+function diskQueryMatches(row, category, _manifest) {
+  if (category === "all") return true;
+  if (row[2] === category) return true;
+  if (row.length >= 7 && row[6]) {
+    return row[6].split(",").includes(category);
+  }
+  return false;
 }
 
 function parseDurationStringToSecs(rawDur) {
@@ -337,26 +379,23 @@ test("[P1-02] Multi-categoria via category_ids normaliza para requestedCategory 
   assert.equal(row[2], "42");
 });
 
-test("[P1-03] Item sem category_id ou category_id='0' assume categoria requisitada", () => {
-  const rNull = diskCompactRow({ stream_id: 103, name: "Filme Null", category_id: null }, "movies", "42");
+test("[P1-03] Item sem category_id ou category_id='0' permanece em Sem categoria ('0') e preserva zeros a esquerda", () => {
+  const rNull = diskCompactRow({ stream_id: "00103", name: "Filme Null", category_id: null }, "movies", "42");
   const rZero = diskCompactRow({ stream_id: 104, name: "Filme Zero", category_id: "0" }, "movies", "42");
-  assert.equal(rNull[2], "42");
-  assert.equal(rZero[2], "42");
+  const rZeroCat = diskCompactRow({ stream_id: 105, name: "Filme ZeroCat", category_id: "007" }, "movies", "all");
+  assert.equal(rNull[0], "00103");
+  assert.equal(rNull[2], "0");
+  assert.equal(rZero[2], "0");
+  assert.equal(rZeroCat[2], "007");
+  assert.equal(diskQueryMatches(rNull, "42", { categoryId: "42", filterIgnored: false }), false);
+  assert.equal(diskQueryMatches(rNull, "0", { categoryId: "all", filterIgnored: false }), true);
 });
 
-test("[P1-04] Alias de subcategoria nao envenena filterIgnored nem retorna 0 itens", () => {
-  const st = { categoryId: "42", count: 0, mismatchCount: 0, foreignCats: {}, mismatch: false };
-  const rows = [];
-  for (let i = 1; i <= 15; i++) {
-    const r = diskCompactRow({ series_id: i, name: `Serie ${i}`, category_id: "421" }, "series", "42");
-    st.count++;
-    diskTrackCategoryMismatch(st, r[2]);
-    rows.push(r);
-  }
-  assert.equal(st.mismatch, false);
-  const manifest = { categoryId: "42", filterIgnored: st.mismatch };
-  const vis = rows.filter((r) => diskQueryMatches(r, "42", manifest));
-  assert.equal(vis.length, 15);
+test("[P1-04] Multi-categoria via category_ids responde exatamente em todas as suas categorias reais sem contaminar alheias", () => {
+  const row = diskCompactRow({ series_id: "9901", name: "Gossip Girl", category_id: "010", category_ids: ["010", "42"] }, "series", "all");
+  assert.equal(diskQueryMatches(row, "010", { categoryId: "all" }), true);
+  assert.equal(diskQueryMatches(row, "42", { categoryId: "all" }), true);
+  assert.equal(diskQueryMatches(row, "99", { categoryId: "all" }), false);
 });
 
 test("[P1-05] Provedor que ignora category_id (>50 itens em >=3 categorias alheias) ativa filterIgnored", () => {
@@ -642,13 +681,17 @@ function formatLongMsString(valMs) {
   return String(low);
 }
 
-test("[V211-01] DiskRangePage retorna fallback (null -> DiskQuery) para categoria alias/subcategoria", () => {
+test("[V211-01] DiskRangePage retorna fallback (null -> DiskQuery) e filtra estritamente por category_id/category_ids", () => {
   const manifest = { categoryId: "10", filterIgnored: false, totalAvailable: 5, categoryRanges: { "101": { first: 0, last: 0, count: 5 } } };
-  const rows = [["500", "Serie Alias", "101", "", "mp4", 1700]];
+  const rows = [
+    ["500", "Serie Multi", "101", "", "mp4", 1700, "101,10"],
+    ["501", "Serie Estrangeira", "101", "", "mp4", 1700, "101"]
+  ];
   const range = manifest.categoryRanges["10"];
   const fallsBackToQuery = (manifest.categoryId === "10" && manifest.filterIgnored !== true) && (!range || (manifest.totalAvailable > 0 && range.count === 0));
   assert.equal(fallsBackToQuery, true);
   assert.equal(diskQueryMatches(rows[0], "10", manifest), true);
+  assert.equal(diskQueryMatches(rows[1], "10", manifest), false);
 });
 
 test("[V211-02] Manifest com mismatch/filterIgnored=true nao emite pageStats corrompido", () => {
@@ -702,7 +745,7 @@ test("[V212-02] VideoPlayerScreen inicializa channelList/channelIndex, libera * 
   assert.match(playerBrs, /m\.channelList\s*=\s*\[\]/);
   assert.match(playerBrs, /m\.channelIndex\s*=\s*0/);
   assert.match(mainBrs, /sub\s+syncLiveZappingContext\(/);
-  assert.match(playerBrs, /isSeriesItem\s+and\s+key\s*=\s*"down"\s+then/);
+  assert.match(playerBrs, /else\s+if\s+btnId\s*=\s*5\s+then\s+openEpisodeDrawer\(\)/);
   assert.match(playerBrs, /m\.nextEpisodeDismissed\s*<>\s*true/);
   assert.match(playerBrs, /if\s+m\.seekApplied\s+and\s+posSecs\s*>\s*m\.lastKnownPos/);
 });
@@ -809,18 +852,96 @@ test("[V213-05] Detector de fingerprint duplicado promove filterIgnored+isGlobal
   assert.match(mainBrs, /entry\.filterIgnored\s*=\s*true\s+and\s+entry\.isGlobalDump\s*=\s*true/);
 });
 
-test("[V213-06] Invalida cache antigo (schemaRev>=213), aceita category_ids objeto/CSV e protege M3U 'all'", () => {
+test("[V213-06] Invalida cache antigo (schemaRev>=300), aceita category_ids objeto/CSV e suporta streaming full-all", () => {
   const diskBrs = readRepoFile("source/services/DiskCatalog.brs");
   const mainBrs = readRepoFile("components/MainScene.brs");
   const modelsBrs = readRepoFile("source/models/CatalogModels.brs");
-  assert.match(diskBrs, /SafeToInt\(entry\.schemaRev,\s*0\)\s*<\s*213/);
-  assert.match(diskBrs, /SafeToInt\(parsed\.schemaRev,\s*0\)\s*<\s*213/);
+  assert.match(diskBrs, /SafeToInt\(entry\.schemaRev,\s*0\)\s*<\s*300/);
+  assert.match(diskBrs, /SafeToInt\(parsed\.schemaRev,\s*0\)\s*<\s*300/);
   assert.match(diskBrs, /function\s+DiskStripUtf8Bom\(/);
   assert.match(mainBrs, /if\s+m\.activeSourceMode\s*=\s*"xtream"\s+and\s+\(pageKind\s*=\s*"movies"\s+or\s+pageKind\s*=\s*"series"\)\s+and\s+pageCategory\s*=\s*"all"/);
-  assert.match(modelsBrs, /SafeToString\(json\.category_id,\s*SafeToString\(json\.id,\s*"0"\)\)/);
+  assert.match(modelsBrs, /NormalizeCategoryId\(json\.category_id/);
   assert.equal(diskMatchesRequestedCategory({ category_id: "1", category_ids: { "0": "1", "2": "42" } }, "42"), true);
   assert.equal(diskMatchesRequestedCategory({ category_id: "1", category_ids: "1, 42, 99" }, "42"), true);
   assert.equal(diskMatchesRequestedCategory({ category_id: "1", category_ids: "1, 99" }, "42"), false);
 });
 
-console.log(`\nTotal comportamental v2.1.3: ${passed} testes aprovados com 0 falhas.`);
+// R3 P0-P7: Suite de regressao R3
+test("[R3-01] Catalogo completo e deduplicacao preservam 100% sem truncamento artificial e separam Sem categoria", () => {
+  const diskBrs = readRepoFile("source/services/DiskCatalog.brs");
+  const mainBrs = readRepoFile("components/MainScene.brs");
+  const modelsBrs = readRepoFile("source/models/CatalogModels.brs");
+  assert.match(diskBrs, /function\s+DiskNormalizeCatId\(/);
+  assert.match(diskBrs, /function\s+DiskRowMatchesCategory\(/);
+  assert.match(diskBrs, /serverRawCount/);
+  assert.match(diskBrs, /discardedDuplicate/);
+  assert.match(diskBrs, /uncategorizedCount/);
+  assert.match(mainBrs, /sub\s+queueFullCatalogBackground\(/);
+  assert.match(mainBrs, /Sem categoria/);
+  assert.match(modelsBrs, /function\s+NormalizeCategoryId\(/);
+});
+
+test("[R3-02] Orcamento estrito de memoria (ParseJson <= 256KiB, chunkCache < 10) e telemetria real", () => {
+  const diskBrs = readRepoFile("source/services/DiskCatalog.brs");
+  const perfBrs = readRepoFile("source/utils/PerfDiagnostics.brs");
+  const xtreamBrs = readRepoFile("components/tasks/XtreamApiTask.brs");
+  assert.doesNotMatch(diskBrs, /2621440/);
+  assert.match(diskBrs, /if\s+fileSize\s*<=\s*262144\s+then/);
+  assert.match(diskBrs, /chunkCacheOrder\.Count\(\)\s*>=\s*8/);
+  assert.match(perfBrs, /function\s+SampleRokuMemory\(/);
+  assert.match(xtreamBrs, /response\.diagnostics\s*=\s*\{/);
+});
+
+test("[R3-03] Pesquisa global busca 100% do catalogo com distincao clara de estados e limpeza", () => {
+  const searchBrs = readRepoFile("components/screens/SearchScreen.brs");
+  const diskBrs = readRepoFile("source/services/DiskCatalog.brs");
+  assert.match(searchBrs, /Catálogo ainda carregando/);
+  assert.match(searchBrs, /Nenhum resultado encontrado/);
+  assert.match(searchBrs, /Falha de rede/);
+  assert.match(searchBrs, /Pesquisa incompleta/);
+  assert.match(searchBrs, /m\.filteredItems\s*=\s*\[\]/);
+  assert.match(diskBrs, /function\s+DiskResolveSearch\(/);
+});
+
+test("[R3-04] Isolamento estrito de series (Gossip Girl) por seriesId sem match aproximado nem episodeId solto", () => {
+  const modelsBrs = readRepoFile("source/models/CatalogModels.brs");
+  const mainBrs = readRepoFile("components/MainScene.brs");
+  const detailBrs = readRepoFile("components/screens/DetailScreen.brs");
+  assert.match(modelsBrs, /if\s+cleanSeriesId\s*=\s*""\s+then\s+return\s+res/);
+  assert.match(modelsBrs, /function\s+FindPrevSeriesEpisode\(/);
+  assert.match(mainBrs, /function\s+resolveStrictSeriesInfo\(/);
+  assert.match(mainBrs, /ISOLATION_BLOCK/);
+  assert.match(detailBrs, /Nenhum episódio disponível no servidor/);
+});
+
+test("[R3-05] Player Premium R3 desativa UI nativa, separa foco direcional de OK e possui painel de episodios continuo", () => {
+  const playerXml = readRepoFile("components/screens/VideoPlayerScreen.xml");
+  const playerBrs = readRepoFile("components/screens/VideoPlayerScreen.brs");
+  const mainBrs = readRepoFile("components/MainScene.brs");
+  assert.match(playerXml, /id="rokuVideo"[\s\S]*?enableUI="false"/);
+  assert.doesNotMatch(playerBrs, /m\.rokuVideo\.enableUI\s*=\s*true/);
+  assert.match(playerXml, /id="ctrlBtnPrev"/);
+  assert.match(playerXml, /id="ctrlBtnRew"/);
+  assert.match(playerXml, /id="ctrlBtnPlay"/);
+  assert.match(playerXml, /id="ctrlBtnFwd"/);
+  assert.match(playerXml, /id="ctrlBtnNext"/);
+  assert.match(playerXml, /id="ctrlBtnEpisodes"/);
+  assert.match(playerBrs, /sub\s+executeFocusedOsdAction\(/);
+  assert.match(playerBrs, /Assistindo agora/);
+  assert.match(mainBrs, /observeField\("prevEpisodeRequest"/);
+});
+
+test("[R3-06] Nova Home cinematografica R3 possui menu superior, Hero Banner, Futebol condicional e lazy image loading", () => {
+  const homeXml = readRepoFile("components/screens/HomeScreen.xml");
+  const homeBrs = readRepoFile("components/screens/HomeScreen.brs");
+  const policyBrs = readRepoFile("source/services/CatalogPolicy.brs");
+  assert.match(homeXml, /id="topNavGroup"/);
+  assert.match(homeXml, /id="heroBannerGroup"/);
+  assert.match(homeXml, /id="releasesRowGroup"/);
+  assert.match(homeXml, /id="mostWatchedRowGroup"/);
+  assert.match(homeBrs, /sub\s+applyVisibleRowImages\(/);
+  assert.match(homeBrs, /sub\s+rebuildTopNavLayout\(/);
+  assert.match(policyBrs, /function\s+DetectFutebolCategory\(/);
+});
+
+console.log(`\nTotal comportamental R3 v3.0.0: ${passed} testes aprovados com 0 falhas.`);

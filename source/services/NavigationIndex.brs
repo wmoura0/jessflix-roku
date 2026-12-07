@@ -42,8 +42,8 @@ function BuildNavigationIndex(request as object) as object
     end for
     store.searchCacheKey = invalid
     store.searchCache = []
-    store.recentMovies = CatalogRecentItems(store.groups.movies.items)
-    store.recentSeries = CatalogRecentItems(store.groups.series.items)
+    store.recentMovies = CatalogRecentItems(store.groups.movies.items, 10)
+    store.recentSeries = CatalogRecentItems(store.groups.series.items, 10)
     store.diskEnabled = request.diskEnabled = true
     store.disk = request.diskCatalogs
     store.homeProjection = request.homeProjection

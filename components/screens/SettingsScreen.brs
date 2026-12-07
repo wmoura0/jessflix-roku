@@ -236,8 +236,23 @@ sub refreshDiagnosticPanel()
         lastHttp = SafeToString(summary.lastHttpStatus, lastHttp)
     end if
 
+    diagExtra = ""
+    if summary <> invalid and type(summary.catalogDiagnostics) = "roAssociativeArray" then
+        dMov = summary.catalogDiagnostics.movies
+        dSer = summary.catalogDiagnostics.series
+        parts = []
+        if dMov <> invalid then parts.Push("Filmes API " + SafeToInt(dMov.serverRawCount, 0).ToStr() + "->" + SafeToInt(dMov.processedCount, 0).ToStr() + " (uncat=" + SafeToInt(dMov.uncategorizedCount, 0).ToStr() + ")")
+        if dSer <> invalid then parts.Push("Séries API " + SafeToInt(dSer.serverRawCount, 0).ToStr() + "->" + SafeToInt(dSer.processedCount, 0).ToStr() + " (uncat=" + SafeToInt(dSer.uncategorizedCount, 0).ToStr() + ")")
+        if dMov <> invalid and type(dMov.mem) = "roAssociativeArray" and SafeToInt(dMov.mem.usedKB, -1) >= 0 then
+            parts.Push("RAM " + SafeToInt(dMov.mem.usedKB, 0).ToStr() + "KB")
+        else if dSer <> invalid and type(dSer.mem) = "roAssociativeArray" and SafeToInt(dSer.mem.usedKB, -1) >= 0 then
+            parts.Push("RAM " + SafeToInt(dSer.mem.usedKB, 0).ToStr() + "KB")
+        end if
+        if parts.Count() > 0 then diagExtra = parts.Join(" • ")
+    end if
+
     lines = [
-        "• Aplicativo: JessFlix Roku TV v2.1.3 (SceneGraph FHD 1920x1080 • Esquema v2)",
+        "• Aplicativo: JessFlix Roku TV v3.0.0 (SceneGraph FHD 1920x1080 • Esquema v2)",
         "• Dispositivo Roku: " + modelName + " (Roku OS " + osVer + ")  •  Rede LAN: " + localIp,
         "• Fonte Ativa: " + sourceLabel,
         "• Endereço Sanitizado: " + srvSanitized,
@@ -246,11 +261,12 @@ sub refreshDiagnosticPanel()
         "• Catálogo Carregado: " + liveCount.ToStr() + " canais • " + vodCount.ToStr() + " filmes • " + seriesCount.ToStr() + " séries",
         "• Favoritos Salvos: " + favCount.ToStr() + " item(ns)  •  Continuar Assistindo: " + cwCount.ToStr() + " item(ns)",
         "• Listas M3U Salvas no Aparelho: " + m3uCount.ToStr() + " lista(s)  •  Escopo: " + scope,
-        "• Último Status HTTP: " + lastHttp,
-        "",
-        "Inicialização Automática Ativa:",
-        "• O JessFlix Roku abre sempre direto no catálogo e sincroniza automaticamente sua lista salva."
+        "• Último Status HTTP: " + lastHttp
     ]
+    if diagExtra <> "" then lines.Push("• Auditoria Catálogo / Memória: " + diagExtra)
+    lines.Push("")
+    lines.Push("Inicialização Automática Ativa:")
+    lines.Push("• O JessFlix Roku abre sempre direto no catálogo e sincroniza automaticamente sua lista salva.")
 
     m.panelBodyLabel.text = lines.Join(Chr(10))
 end sub

@@ -8,7 +8,7 @@
 sub init()
     m.bootTimer = PerfStart()
     print "[BOOT] MainScene initialized"
-    print "[HOME][BOOT_START] Iniciando boot do JessFlix Roku v2.1.2"
+    print "[HOME][BOOT_START] Iniciando boot do JessFlix Roku v3.0.0"
     m.figmaSidebar=m.top.findNode("globalSidebar")
     m.globalHeader=m.top.findNode("globalHeader")
     m.figmaSidebar.observeField("selectedIndex","onGlobalSidebarSelected")
@@ -150,6 +150,9 @@ sub init()
     m.continueWatchingList = []
     m.deletedProgressKeys = {}
     m.currentSeriesInfo = invalid
+    m.catalogDiagnostics = {}
+    m.catalogUncategorized = {movies: 0, series: 0}
+    m.fullCatalogQueued = {movies: false, series: false}
     m.savedPlaylists = []
     m.deviceInfoSummary = {
         modelName: "Roku TV",
@@ -234,6 +237,7 @@ sub init()
     m.videoPlayerScreen.observeField("progressReport", "onPlayerProgressReported")
     m.videoPlayerScreen.observeField("playerClosed", "onPlayerClosed")
     m.videoPlayerScreen.observeField("nextEpisodeRequest", "onNextEpisodeRequested")
+    m.videoPlayerScreen.observeField("prevEpisodeRequest", "onPrevEpisodeRequested")
     m.videoPlayerScreen.observeField("episodeSwitchRequest", "onEpisodeSwitchRequested")
     m.videoPlayerScreen.observeField("episodeListNeeded", "onPlayerEpisodeListNeeded")
     m.videoPlayerScreen.observeField("zapRequest", "onPlayerZapRequested")
@@ -799,6 +803,7 @@ end sub
 sub syncInMemoryPersistenceToScreens()
     m.sectionScreen.scopeKey = m.scopeKey
     m.sectionScreen.favoriteItems = m.favoritesList
+    m.homeScreen.favoriteItems = m.favoritesList
 
     m.detailScreen.scopeKey = m.scopeKey
     m.detailScreen.favoriteItems = m.favoritesList
@@ -909,11 +914,90 @@ sub refreshHomeDynamicData()
             moviesComplete = SafeToInt(m.catalogViews.totalAvailable.movies, -1) >= 0
             seriesComplete = SafeToInt(m.catalogViews.totalAvailable.series, -1) >= 0
         end if
+        rMovs = []
+        if type(m.catalogViews.recentMovies) = "roArray" then rMovs = m.catalogViews.recentMovies
+        rSers = []
+        if type(m.catalogViews.recentSeries) = "roArray" then rSers = m.catalogViews.recentSeries
+        cws = []
+        if type(m.catalogViews.continueWatching) = "roArray" then cws = m.catalogViews.continueWatching
+
+        releasesList = []
+        seenRelKeys = CreateObject("roAssociativeArray")
+        seenRelKeys.SetModeCaseSensitive()
+        maxLen = rMovs.Count()
+        if rSers.Count() > maxLen then maxLen = rSers.Count()
+        for idx = 0 to maxLen - 1
+            for each srcItem in [rMovs[idx], rSers[idx]]
+                if srcItem <> invalid and releasesList.Count() < 7 then
+                    rKey = NormalizeMediaTypeKey(SafeToString(srcItem.itemType, "movie")) + ":" + SafeToString(srcItem.id, "")
+                    if seenRelKeys[rKey] <> true then
+                        seenRelKeys[rKey] = true
+                        releasesList.Push(srcItem)
+                    end if
+                end if
+            end for
+        end for
+
+        mostWatchedList = []
+        seenMwKeys = CreateObject("roAssociativeArray")
+        seenMwKeys.SetModeCaseSensitive()
+        for each pool in [rMovs, rSers, m.liveStreams]
+            if type(pool) = "roArray" then
+                for pIdx = pool.Count() - 1 to 0 step -1
+                    if mostWatchedList.Count() >= 7 then exit for
+                    cand = pool[pIdx]
+                    if cand <> invalid and not IsAdultMediaItem(cand, {}) then
+                        mwKey = NormalizeMediaTypeKey(SafeToString(cand.itemType, "movie")) + ":" + SafeToString(cand.id, "")
+                        if seenMwKeys[mwKey] <> true and seenRelKeys[mwKey] <> true then
+                            seenMwKeys[mwKey] = true
+                            mostWatchedList.Push(cand)
+                        end if
+                    end if
+                end for
+            end if
+        end for
+        if mostWatchedList.Count() = 0 then
+            for each fallbackRel in releasesList
+                if mostWatchedList.Count() < 7 then mostWatchedList.Push(fallbackRel)
+            end for
+        end if
+
+        favPreviewList = []
+        if type(m.favoritesList) = "roArray" then
+            for each fCand in m.favoritesList
+                if favPreviewList.Count() >= 7 then exit for
+                if fCand <> invalid and not IsAdultMediaItem(fCand, {}) then favPreviewList.Push(fCand)
+            end for
+        end if
+
+        heroList = []
+        seenHero = CreateObject("roAssociativeArray")
+        seenHero.SetModeCaseSensitive()
+        for each hPool in [releasesList, cws, rMovs, rSers]
+            if type(hPool) = "roArray" then
+                for each hItem in hPool
+                    if heroList.Count() >= 8 then exit for
+                    if hItem <> invalid then
+                        hKey = NormalizeMediaTypeKey(SafeToString(hItem.itemType, "movie")) + ":" + SafeToString(hItem.id, "")
+                        if seenHero[hKey] <> true then
+                            seenHero[hKey] = true
+                            heroList.Push(hItem)
+                        end if
+                    end if
+                end for
+            end if
+        end for
+
+        futebolCat = DetectFutebolCategory(m.liveCategories)
+        m.homeScreen.favoriteItems = m.favoritesList
         m.homeScreen.homeModel = {
             homeProjectionRevision: SafeToInt(m.homeProjectionRevision, 0),
             moviesComplete: moviesComplete, seriesComplete: seriesComplete,
-            recentMovies: m.catalogViews.recentMovies, recentSeries: m.catalogViews.recentSeries,
-            continueWatching: m.catalogViews.continueWatching, onDemand: m.activeSourceMode = "xtream"
+            recentMovies: rMovs, recentSeries: rSers,
+            continueWatching: cws, releases: releasesList,
+            mostWatched: mostWatchedList, favorites: favPreviewList,
+            heroItems: heroList, futebolCategory: futebolCat,
+            onDemand: m.activeSourceMode = "xtream"
         }
         m.appliedHomeRevision = m.homeRevision
         print "[JESSFLIX_LOG][HOME_PUBLISHED] revision=" + m.homeRevision.ToStr()
@@ -1235,7 +1319,7 @@ sub onHomeActionSelected()
         else if sec = "settings" then
             navigateToView("settings", true)
         else
-            openCatalogSection(sec, SafeToString(action.title, "Catálogo"))
+            openCatalogSection(sec, SafeToString(action.title, "Catálogo"), SafeToString(action.categoryId, ""))
         end if
     else if aType = "open_item"  then
         itemObj = action.item
@@ -1261,7 +1345,7 @@ sub retryActiveCatalogLoad()
     end if
 end sub
 
-function buildSectionPayload(secKey as string, secTitle as string) as object
+function buildSectionPayload(secKey as string, secTitle as string, overrideCategoryId = "" as string) as object
     ensureCatalogViews()
     if secKey = "playlists" then secKey = "favorites"
     categories = []
@@ -1276,26 +1360,51 @@ function buildSectionPayload(secKey as string, secTitle as string) as object
             sourceCats=m.vodCategories
             if secKey="series" then sourceCats=m.seriesCategories
             categories=[]
+            hasUncat = false
             for each category in CatalogVisibleCategories(sourceCats)
                 id=SafeToString(category.categoryId,SafeToString(category.id,""))
+                if id = "0" then hasUncat = true
                 if not CategoryIsHidden(m.hiddenCategories,secKey,id) then categories.Push(category)
             end for
+            uncatCount = 0
+            if type(m.catalogUncategorized) = "roAssociativeArray" then uncatCount = SafeToInt(m.catalogUncategorized[secKey], 0)
+            if uncatCount > 0 and not hasUncat and not CategoryIsHidden(m.hiddenCategories, secKey, "0") then
+                categories.Push({id: "0", categoryId: "0", name: "Sem categoria", categoryName: "Sem categoria"})
+            end if
         end if
         total = SafeToInt(m.catalogViews.counts[secKey], 0)
         rawCount = SafeToInt(m.catalogViews.rawCounts[secKey], 0)
     end if
     defaultCategory = "all"
     if m.activeSourceMode = "xtream" and (secKey = "movies" or secKey = "series") then
-        for each category in categories
-            id = SafeToString(category.id, "all")
-            if id <> "all" and id <> "favorites" then
-                defaultCategory = id
-                exit for
-            end if
-        end for
+        hasGlobalAll = false
+        if type(m.diskCatalogs) = "roArray" then
+            for each entry in m.diskCatalogs
+                if entry.kind = secKey and entry.categoryId = "all" then hasGlobalAll = true
+            end for
+        end if
+        if not hasGlobalAll then
+            for each category in categories
+                id = SafeToString(category.id, "all")
+                if id <> "all" and id <> "favorites" then
+                    defaultCategory = id
+                    exit for
+                end if
+            end for
+        end if
+    end if
+    if overrideCategoryId <> "" and overrideCategoryId <> "all" then
+        defaultCategory = overrideCategoryId
     end if
     subtitle = total.ToStr() + " disponíveis • " + rawCount.ToStr() + " recebidos da fonte"
-    if m.activeSourceMode = "xtream" and (secKey = "movies" or secKey = "series") then subtitle = "Catálogo sob demanda • selecione uma categoria"
+    if m.activeSourceMode = "xtream" and (secKey = "movies" or secKey = "series") then
+        if type(m.catalogDiagnostics) = "roAssociativeArray" and m.catalogDiagnostics[secKey] <> invalid then
+            dInfo = m.catalogDiagnostics[secKey]
+            subtitle = SafeToInt(dInfo.processedCount, 0).ToStr() + " de " + SafeToInt(dInfo.serverRawCount, 0).ToStr() + " recebidos da API"
+        else
+            subtitle = "Catálogo completo sob demanda"
+        end if
+    end if
     return {
         defaultCategoryId: defaultCategory,
         scopeKey: m.scopeKey, section: secKey, title: secTitle, categories: categories,
@@ -1305,12 +1414,13 @@ function buildSectionPayload(secKey as string, secTitle as string) as object
     }
 end function
 
-sub openCatalogSection(secKey as string, secTitle as string)
+sub openCatalogSection(secKey as string, secTitle as string, initialCategoryId = "" as string)
     m.currentSectionKey = secKey
     m.currentSectionTitle = secTitle
     m.sectionScreen.scopeKey = m.scopeKey
     m.sectionScreen.favoriteItems = m.favoritesList
-    m.sectionScreen.sectionData = buildSectionPayload(secKey, secTitle)
+    m.homeScreen.favoriteItems = m.favoritesList
+    m.sectionScreen.sectionData = buildSectionPayload(secKey, secTitle, initialCategoryId)
     navigateToView("section", true)
     onSectionPageRequest()
 end sub
@@ -1689,18 +1799,24 @@ sub onDetailPlayTriggered()
     end if
 
     nextEp = playReq.nextEpisode
-    if nextEp <> invalid then
-        if m.activeSourceMode = "xtream" and m.currentAccount.isAuthenticated = true and m.currentAccount.serverUrl <> "" then
-            nextEpId = SafeToInt(nextEp.streamId, SafeToInt(nextEp.id, 0))
-            nextExt = SafeToString(nextEp.containerExtension, "")
-            if nextEpId > 0 then
-                nextEp.candidates = BuildRokuSeriesStreamCandidates(m.currentAccount.serverUrl, m.currentAccount.username, m.currentAccount.password, nextEpId, nextExt, SafeToString(nextEp.directSource, ""), SafeToInt(nextEp.altStreamId, 0))
-            end if
-        else if nextEp.streamUrl <> invalid and SafeToString(nextEp.streamUrl, "") <> "" then
-            nextFmt = SafeToString(nextEp.streamFormat, SafeToString(nextEp.containerExtension, "mp4"))
-            nextEp.candidates = BuildM3uPlaybackCandidates(SafeToString(nextEp.streamUrl, ""), nextFmt, false)
+    prevEp = playReq.prevEpisode
+    reqSeriesStr = SafeToString(playReq.seriesId, "")
+    if NormalizeMediaTypeKey(cType) = "series" and reqSeriesStr <> "" and playReq.episode <> invalid then
+        epIdStr = SafeToString(playReq.episode.id, SafeToString(playReq.id, ""))
+        sNum = SafeToInt(playReq.episode.seasonNumber, 1)
+        strictInfo = invalid
+        if m.currentSeriesInfo <> invalid and SafeToString(m.currentSeriesInfo.seriesId, "") = reqSeriesStr then
+            strictInfo = m.currentSeriesInfo
+        else if m.detailScreen <> invalid and m.detailScreen.itemData <> invalid and SafeToString(m.detailScreen.itemData.seriesId, SafeToString(m.detailScreen.itemData.id, "")) = reqSeriesStr then
+            strictInfo = m.detailScreen.itemData
+        end if
+        if strictInfo <> invalid then
+            if nextEp = invalid then nextEp = FindNextSeriesEpisode(strictInfo, sNum, epIdStr)
+            if prevEp = invalid then prevEp = FindPrevSeriesEpisode(strictInfo, sNum, epIdStr)
         end if
     end if
+    attachEpisodePlaybackCandidates(nextEp)
+    attachEpisodePlaybackCandidates(prevEp)
 
     if candidates.Count() = 0 then
         m.detailScreen.statusMessage = "Metadados de reprodução incompletos ou contêiner não suportado. Aguarde os detalhes ou tente novamente."
@@ -1728,6 +1844,7 @@ sub onDetailPlayTriggered()
         initialPositionSecs: SafeToInt(playReq.initialPositionSecs, 0),
         durationSecs: SafeToInt(playReq.durationSecs, 0),
         nextEpisode: nextEp,
+        prevEpisode: prevEp,
         parentItem: m.detailScreen.itemData,
         scopeKey: m.scopeKey,
         isDemo: false
@@ -1773,6 +1890,7 @@ sub handleToggleFavoriteInMemoryAndPersist(itemObj as object)
     if itemObj = invalid then return
     res = ToggleItemInFavoritesList(m.scopeKey, m.favoritesList, itemObj)
     m.favoritesList = res.favorites
+    m.appliedHomeRevision = -1
     queuePersonalProjection()
     syncInMemoryPersistenceToScreens()
     refreshHomeDynamicData()
@@ -2000,6 +2118,9 @@ sub clearAllActiveSessionState()
     m.continueWatchingList = []
     m.deletedProgressKeys = {}
     m.currentSeriesInfo = invalid
+    m.catalogDiagnostics = {}
+    m.catalogUncategorized = {movies: 0, series: 0}
+    m.fullCatalogQueued = {movies: false, series: false}
     m.loginScreen.hasActiveCatalog = false
     syncInMemoryPersistenceToScreens()
     refreshHomeDynamicData()
@@ -2456,7 +2577,25 @@ sub onXtreamTaskResponse()
     if resp.diskManifest <> invalid then
         navKind = "movies"
         if reqType = "series_list" then navKind = "series"
-        if resp.sidxIndexed = true and activeOp.catId <> "all" then markSearchCategoryIndexedFromNav(navKind, activeOp.catId)
+        if type(resp.diagnostics) = "roAssociativeArray" then
+            if m.catalogDiagnostics = invalid then m.catalogDiagnostics = {}
+            m.catalogDiagnostics[navKind] = resp.diagnostics
+        end if
+        if activeOp.catId = "all" then
+            if type(m.catalogUncategorized) <> "roAssociativeArray" then m.catalogUncategorized = {movies: 0, series: 0}
+            m.catalogUncategorized[navKind] = SafeToInt(resp.diskManifest.uncategorizedCount, 0)
+            if m.diagnosticOverlay <> invalid then
+                if navKind = "movies" then m.diagnosticOverlay.vodStatus = "OK (" + SafeToInt(resp.diskManifest.totalAvailable, 0).ToStr() + ")"
+                if navKind = "series" then m.diagnosticOverlay.seriesStatus = "OK (" + SafeToInt(resp.diskManifest.totalAvailable, 0).ToStr() + ")"
+            end if
+        end if
+        if resp.sidxIndexed = true then
+            if activeOp.catId = "all" then
+                markSearchAllIndexed(navKind)
+            else
+                markSearchCategoryIndexedFromNav(navKind, activeOp.catId)
+            end if
+        end if
         if resp.cacheHit = true then
             m.diskCatalogs = resp.diskCatalogs
             scheduleSearchIndexTick()
@@ -2659,6 +2798,7 @@ sub onXtreamTaskResponse()
             vodCatCount = m.vodCategories.Count()
         end if
         seedDiskHome("movies", m.vodCategories)
+        queueFullCatalogBackground("movies")
         print "[JESSFLIX_LOG][VOD_CATEGORIES_SUCCESS] HTTP " + httpCode.ToStr() + " - " + vodCatCount.ToStr() + " categorias VOD interpretadas"
         processCatalogQueue()
         refreshHomeDynamicData()
@@ -2698,6 +2838,7 @@ sub onXtreamTaskResponse()
             serCatCount = m.seriesCategories.Count()
         end if
         seedDiskHome("series", m.seriesCategories)
+        queueFullCatalogBackground("series")
         print "[JESSFLIX_LOG][SERIES_CATEGORIES_SUCCESS] HTTP " + httpCode.ToStr() + " - " + serCatCount.ToStr() + " categorias de séries interpretadas"
         processCatalogQueue()
         refreshHomeDynamicData()
@@ -3092,7 +3233,9 @@ function buildSettingsStateSnapshot() as object
         deviceModel: SafeToString(m.deviceInfoSummary.modelName, "Roku TV"),
         osVersion: SafeToString(m.deviceInfoSummary.osVersion, "12.0"),
         localIp: SafeToString(m.deviceInfoSummary.localIp, ""),
-        lastHttpStatus: m.lastHttpStatus
+        lastHttpStatus: m.lastHttpStatus,
+        catalogDiagnostics: m.catalogDiagnostics,
+        catalogUncategorized: m.catalogUncategorized
     }
 end function
 
@@ -3719,11 +3862,11 @@ sub onCatalogResponse()
                         if entry.kind = pageKind and entry.categoryId = "all" then globalReady = true
                     end for
                 end if
-                data.requiresSelection = not globalReady
-                if data.requiresSelection then
-                    data.items = []
-                    data.totalCount = 0
+                if not globalReady and data.items.Count() = 0 then
+                    ensureDiskCategory(pageKind, "all")
+                    data.isLoading = true
                 end if
+                data.requiresSelection = false
             end if
             if type(m.continueWatchingList)="roArray" then
                 for each item in data.items
@@ -3992,100 +4135,47 @@ sub beginPlayback(request as object, preview as boolean)
     if not preview then navigateToView("player", m.activeView <> "player")
 end sub
 
-sub onNextEpisodeRequested()
-    data = m.videoPlayerScreen.nextEpisodeRequest
-    if data = invalid or m.activeView <> "player" then return
-    if data.previousSessionId <> m.activePlaybackSession then return
-    onPlayerProgressReported()
-    previous = data.request
-    episode = data.episode
-    if previous = invalid or episode = invalid then return
-    id = SafeToInt(episode.streamId, SafeToInt(episode.id, 0))
-    ext = SafeToString(episode.containerExtension, "")
-    rawEpUrl = SafeToString(episode.streamUrl, "")
-    fmt = SafeToString(episode.streamFormat, PlaybackContainerFormat(ext))
-    candidates = []
-    if episode.candidates <> invalid and type(episode.candidates) = "roArray" and episode.candidates.Count() > 0 then
-        candidates = episode.candidates
-    else if m.activeSourceMode = "xtream" and m.currentAccount.serverUrl <> "" and id > 0 then
-        candidates = BuildRokuSeriesStreamCandidates(m.currentAccount.serverUrl, m.currentAccount.username, m.currentAccount.password, id, ext, SafeToString(episode.directSource, ""), SafeToInt(episode.altStreamId, 0))
-    else if rawEpUrl <> "" then
-        candidates = BuildM3uPlaybackCandidates(rawEpUrl, fmt, false)
-    end if
-
-    seriesInfoSource = m.currentSeriesInfo
-    if seriesInfoSource = invalid and m.detailScreen <> invalid then
-        if m.detailScreen.detailedInfo <> invalid then
-            seriesInfoSource = m.detailScreen.detailedInfo
-        else if m.detailScreen.itemData <> invalid and m.detailScreen.itemData.episodesBySeason <> invalid then
-            seriesInfoSource = m.detailScreen.itemData
+sub attachEpisodePlaybackCandidates(epObj as dynamic)
+    if epObj = invalid then return
+    if m.activeSourceMode = "xtream" and m.currentAccount.isAuthenticated = true and m.currentAccount.serverUrl <> "" then
+        epIdNum = SafeToInt(epObj.streamId, SafeToInt(epObj.id, 0))
+        epExt = SafeToString(epObj.containerExtension, "")
+        if epIdNum > 0 then
+            epObj.candidates = BuildRokuSeriesStreamCandidates(m.currentAccount.serverUrl, m.currentAccount.username, m.currentAccount.password, epIdNum, epExt, SafeToString(epObj.directSource, ""), SafeToInt(epObj.altStreamId, 0))
         end if
+    else if epObj.streamUrl <> invalid and SafeToString(epObj.streamUrl, "") <> "" then
+        epFmt = SafeToString(epObj.streamFormat, SafeToString(epObj.containerExtension, "mp4"))
+        epObj.candidates = BuildM3uPlaybackCandidates(SafeToString(epObj.streamUrl, ""), epFmt, false)
     end if
-    if seriesInfoSource = invalid and previous.parentItem <> invalid and previous.parentItem.episodesBySeason <> invalid then
-        seriesInfoSource = previous.parentItem
-    end if
-
-    nextEpisode = invalid
-    if seriesInfoSource <> invalid then
-        nextEpisode = FindNextSeriesEpisode(seriesInfoSource, SafeToInt(episode.seasonNumber, 1), SafeToString(episode.id, ""))
-    end if
-    if nextEpisode <> invalid then
-        if m.activeSourceMode = "xtream" and m.currentAccount.serverUrl <> "" then
-            nextEpId = SafeToInt(nextEpisode.streamId, SafeToInt(nextEpisode.id, 0))
-            nextExt = SafeToString(nextEpisode.containerExtension, "")
-            if nextEpId > 0 then
-                nextEpisode.candidates = BuildRokuSeriesStreamCandidates(m.currentAccount.serverUrl, m.currentAccount.username, m.currentAccount.password, nextEpId, nextExt, SafeToString(nextEpisode.directSource, ""), SafeToInt(nextEpisode.altStreamId, 0))
-            end if
-        else if nextEpisode.streamUrl <> invalid and SafeToString(nextEpisode.streamUrl, "") <> "" then
-            nextFmt = SafeToString(nextEpisode.streamFormat, SafeToString(nextEpisode.containerExtension, "mp4"))
-            nextEpisode.candidates = BuildM3uPlaybackCandidates(SafeToString(nextEpisode.streamUrl, ""), nextFmt, false)
-        end if
-    end if
-
-    seriesBaseTitle = SafeToString(previous.seriesTitle, "")
-    if seriesBaseTitle = "" and previous.parentItem <> invalid then
-        seriesBaseTitle = SafeToString(previous.parentItem.title, "")
-    end if
-    if seriesBaseTitle = "" then
-        seriesBaseTitle = SafeToString(previous.title, "Série")
-        dashIdx = Instr(1, seriesBaseTitle, " — ")
-        if dashIdx > 0 then seriesBaseTitle = Left(seriesBaseTitle, dashIdx - 1)
-    end if
-    epBadge = SafeToString(episode.badge, "T" + SafeToInt(episode.seasonNumber, 1).ToStr() + ":E" + SafeToInt(episode.episodeNum, 1).ToStr())
-    playTitle = seriesBaseTitle + " — " + epBadge
-    playSub = SafeToString(episode.title, epBadge)
-
-    beginPlayback({
-        id: SafeToString(episode.id, "0"),
-        seriesId: SafeToString(previous.seriesId, ""),
-        seriesTitle: seriesBaseTitle,
-        categoryId: SafeToString(previous.categoryId, ""),
-        itemType: "series",
-        contentType: "series",
-        title: playTitle,
-        iconUrl: SafeToString(previous.iconUrl, ""),
-        subtitle: playSub,
-        containerExtension: ext,
-        streamFormat: fmt,
-        streamUrl: rawEpUrl,
-        candidates: candidates,
-        episode: episode,
-        nextEpisode: nextEpisode,
-        parentItem: previous.parentItem,
-        scopeKey: m.scopeKey,
-        initialPositionSecs: 0,
-        durationSecs: SafeToInt(episode.durationSecs, 0)
-    }, false)
 end sub
 
-sub onEpisodeSwitchRequested()
-    data = m.videoPlayerScreen.episodeSwitchRequest
-    if data = invalid or m.activeView <> "player" then return
-    if SafeToInt(data.previousSessionId, -1) <> m.activePlaybackSession then return
-    onPlayerProgressReported()
-    previous = data.request
-    episode = data.episode
+function resolveStrictSeriesInfo(reqSeriesId as string, previous as object) as dynamic
+    if reqSeriesId = "" or reqSeriesId = "0" then return invalid
+    if m.currentSeriesInfo <> invalid and SafeToString(m.currentSeriesInfo.seriesId, "") = reqSeriesId then
+        return m.currentSeriesInfo
+    end if
+    if m.detailScreen <> invalid then
+        if m.detailScreen.detailedInfo <> invalid and SafeToString(m.detailScreen.detailedInfo.seriesId, "") = reqSeriesId then
+            return m.detailScreen.detailedInfo
+        else if m.detailScreen.itemData <> invalid and m.detailScreen.itemData.episodesBySeason <> invalid and SafeToString(m.detailScreen.itemData.seriesId, SafeToString(m.detailScreen.itemData.id, "")) = reqSeriesId then
+            return m.detailScreen.itemData
+        end if
+    end if
+    if previous <> invalid and previous.parentItem <> invalid and previous.parentItem.episodesBySeason <> invalid then
+        pSid = SafeToString(previous.parentItem.seriesId, SafeToString(previous.parentItem.id, ""))
+        if pSid = reqSeriesId then return previous.parentItem
+    end if
+    return invalid
+end function
+
+sub launchSeriesEpisodeFromPlayer(episode as object, previous as object, preserveProgress as boolean)
     if previous = invalid or episode = invalid then return
+    reqSeriesId = SafeToString(previous.seriesId, "")
+    epSeriesId = SafeToString(episode.seriesId, "")
+    if epSeriesId <> "" and reqSeriesId <> "" and epSeriesId <> reqSeriesId then
+        print "[SERIES][ISOLATION_BLOCK] expected=" + reqSeriesId + " got=" + epSeriesId
+        return
+    end if
 
     epIdStr = SafeToString(episode.id, "0")
     epNumId = SafeToInt(episode.streamId, SafeToInt(epIdStr, 0))
@@ -4102,43 +4192,29 @@ sub onEpisodeSwitchRequested()
     end if
     if candidates.Count() = 0 then return
 
-    seriesInfoSource = m.currentSeriesInfo
-    if seriesInfoSource = invalid and m.detailScreen <> invalid then
-        if m.detailScreen.detailedInfo <> invalid then
-            seriesInfoSource = m.detailScreen.detailedInfo
-        else if m.detailScreen.itemData <> invalid and m.detailScreen.itemData.episodesBySeason <> invalid then
-            seriesInfoSource = m.detailScreen.itemData
-        end if
-    end if
-    if seriesInfoSource = invalid and previous.parentItem <> invalid and previous.parentItem.episodesBySeason <> invalid then
-        seriesInfoSource = previous.parentItem
-    end if
-
+    seriesInfoSource = resolveStrictSeriesInfo(reqSeriesId, previous)
     nextEpObj = invalid
+    prevEpObj = invalid
     if seriesInfoSource <> invalid then
         nextEpObj = FindNextSeriesEpisode(seriesInfoSource, SafeToInt(episode.seasonNumber, 1), epIdStr)
+        prevEpObj = FindPrevSeriesEpisode(seriesInfoSource, SafeToInt(episode.seasonNumber, 1), epIdStr)
     end if
-    if nextEpObj <> invalid then
-        if m.activeSourceMode = "xtream" and m.currentAccount.serverUrl <> "" then
-            nextId = SafeToInt(nextEpObj.streamId, SafeToInt(nextEpObj.id, 0))
-            nextExt = SafeToString(nextEpObj.containerExtension, "")
-            if nextId > 0 then
-                nextEpObj.candidates = BuildRokuSeriesStreamCandidates(m.currentAccount.serverUrl, m.currentAccount.username, m.currentAccount.password, nextId, nextExt, SafeToString(nextEpObj.directSource, ""), SafeToInt(nextEpObj.altStreamId, 0))
-            end if
-        else if nextEpObj.streamUrl <> invalid and SafeToString(nextEpObj.streamUrl, "") <> "" then
-            nextFmt = SafeToString(nextEpObj.streamFormat, SafeToString(nextEpObj.containerExtension, "mp4"))
-            nextEpObj.candidates = BuildM3uPlaybackCandidates(SafeToString(nextEpObj.streamUrl, ""), nextFmt, false)
-        end if
-    end if
+    attachEpisodePlaybackCandidates(nextEpObj)
+    attachEpisodePlaybackCandidates(prevEpObj)
 
-    reqSeriesId = SafeToString(previous.seriesId, "")
-    epProg = GetEpisodeProgressFromList(m.continueWatchingList, reqSeriesId, epIdStr)
     resumePos = 0
-    if epProg.completed <> true and epProg.positionSecs >= 10 then resumePos = epProg.positionSecs
+    if preserveProgress and reqSeriesId <> "" then
+        epProg = GetEpisodeProgressFromList(m.continueWatchingList, reqSeriesId, epIdStr)
+        if epProg.completed <> true and epProg.positionSecs >= 10 then resumePos = epProg.positionSecs
+    end if
 
     seriesBaseTitle = SafeToString(previous.seriesTitle, "")
     if seriesBaseTitle = "" and previous.parentItem <> invalid then seriesBaseTitle = SafeToString(previous.parentItem.title, "")
-    if seriesBaseTitle = "" then seriesBaseTitle = SafeToString(previous.title, "Série")
+    if seriesBaseTitle = "" then
+        seriesBaseTitle = SafeToString(previous.title, "Série")
+        dashIdx = Instr(1, seriesBaseTitle, " — ")
+        if dashIdx > 0 then seriesBaseTitle = Left(seriesBaseTitle, dashIdx - 1)
+    end if
     epBadge = SafeToString(episode.badge, "T" + SafeToInt(episode.seasonNumber, 1).ToStr() + ":E" + SafeToInt(episode.episodeNum, 1).ToStr())
     playTitle = seriesBaseTitle + " — " + epBadge
     playSub = SafeToString(episode.title, epBadge)
@@ -4163,11 +4239,36 @@ sub onEpisodeSwitchRequested()
         candidates: candidates,
         episode: episode,
         nextEpisode: nextEpObj,
+        prevEpisode: prevEpObj,
         parentItem: previous.parentItem,
         scopeKey: m.scopeKey,
         initialPositionSecs: resumePos,
         durationSecs: SafeToInt(episode.durationSecs, 0)
     }, false)
+end sub
+
+sub onNextEpisodeRequested()
+    data = m.videoPlayerScreen.nextEpisodeRequest
+    if data = invalid or m.activeView <> "player" then return
+    if data.previousSessionId <> m.activePlaybackSession then return
+    onPlayerProgressReported()
+    launchSeriesEpisodeFromPlayer(data.episode, data.request, false)
+end sub
+
+sub onPrevEpisodeRequested()
+    data = m.videoPlayerScreen.prevEpisodeRequest
+    if data = invalid or m.activeView <> "player" then return
+    if SafeToInt(data.previousSessionId, -1) <> m.activePlaybackSession then return
+    onPlayerProgressReported()
+    launchSeriesEpisodeFromPlayer(data.episode, data.request, true)
+end sub
+
+sub onEpisodeSwitchRequested()
+    data = m.videoPlayerScreen.episodeSwitchRequest
+    if data = invalid or m.activeView <> "player" then return
+    if SafeToInt(data.previousSessionId, -1) <> m.activePlaybackSession then return
+    onPlayerProgressReported()
+    launchSeriesEpisodeFromPlayer(data.episode, data.request, true)
 end sub
 
 sub onPlayerEpisodeListNeeded()
@@ -4342,9 +4443,39 @@ sub resumePendingSectionPage()
     queueCatalogQuery(pending)
 end sub
 
+sub queueFullCatalogBackground(kind as string)
+    if m.activeSourceMode <> "xtream" or m.currentAccount.isAuthenticated <> true then return
+    if type(m.fullCatalogQueued) <> "roAssociativeArray" then m.fullCatalogQueued = {movies: false, series: false}
+    if m.fullCatalogQueued[kind] = true then return
+    if type(m.diskCatalogs) = "roArray" then
+        for each entry in m.diskCatalogs
+            if entry.kind = kind and entry.categoryId = "all" then
+                m.fullCatalogQueued[kind] = true
+                return
+            end if
+        end for
+    end if
+    m.fullCatalogQueued[kind] = true
+    reqType = "vod_streams"
+    if kind = "series" then reqType = "series_list"
+    queueXtreamRequest(reqType, "all", 0, false)
+end sub
+
+sub markSearchAllIndexed(kind as string)
+    if m.searchIndexState = invalid or m.searchIndexState[kind] = invalid then return
+    st = m.searchIndexState[kind]
+    for each cid in st.allIds
+        st.indexed[cid] = true
+    end for
+    st.queue = []
+    st.inFlight = ""
+    st.complete = true
+    updateSearchIndexUiIndicator()
+end sub
+
 sub ensureDiskCategory(kind as string, category as string)
     if m.activeSourceMode <> "xtream" or type(m.diskCatalogs) <> "roArray" then return
-    if category = "all" or category = "favorites" or category = "" then return
+    if category = "favorites" or category = "" then return
     if m.enqueueHomeSeed <> true then
         for each queued in m.xtreamQueue
             if queued.catId = category then
@@ -4361,12 +4492,13 @@ sub ensureDiskCategory(kind as string, category as string)
         for each cat in CatalogVisibleCategories(categories)
             if SafeToString(cat.categoryId, SafeToString(cat.id, "")) = category then permitted = true
         end for
+        if category = "0" and type(m.catalogUncategorized) = "roAssociativeArray" and SafeToInt(m.catalogUncategorized[kind], 0) > 0 then permitted = true
         if not permitted or CategoryIsHidden(m.hiddenCategories, kind, category) then return
     end if
     clockCatLookup = PerfStart()
     print "[CATEGORY][CACHE_LOOKUP] kind=" + kind + " category=" + category
     for each entry in m.diskCatalogs
-        if entry.kind = kind and (entry.categoryId = category or (category = "all" and entry.categoryId = "all") or (entry.filterIgnored = true and entry.isGlobalDump = true)) then
+        if entry.kind = kind and (entry.categoryId = category or entry.categoryId = "all") then
             elapsedHit = clockCatLookup.TotalMilliseconds()
             print "[CATEGORY][CACHE_HIT] kind=" + kind + " category=" + category + " elapsedMs=" + elapsedHit.ToStr()
             print "[JESSFLIX_LOG][CATEGORY_CACHE_HIT] kind=" + kind
@@ -4445,8 +4577,8 @@ sub updateFigmaChrome()
     if m.figmaSidebar=invalid then return
     visible=m.activeView="home" or m.activeView="section" or m.activeView="search" or m.activeView="settings"
     m.figmaSidebar.myListMode=false
-    m.figmaSidebar.visible=(m.activeView="home")
-    m.globalHeader.visible=visible
+    m.figmaSidebar.visible=false
+    m.globalHeader.visible=(m.activeView="section" or m.activeView="search" or m.activeView="settings")
     index=0
     if m.activeView="section" then
         kinds={live:1,movies:2,series:3,favorites:4,playlists:4}
@@ -4473,7 +4605,7 @@ end sub
 sub onGlobalSidebarDismissed()
     node=navigationNode(m.activeView)
     if node<>invalid then node.sidebarFocused=false
-    if m.figmaSidebar<>invalid then m.figmaSidebar.visible=(m.activeView="home")
+    if m.figmaSidebar<>invalid then m.figmaSidebar.visible=false
     if m.activeView="home" then
         m.homeScreen.callFunc("restoreFocus")
     else if m.activeView="section" then
@@ -4732,8 +4864,9 @@ sub applySearchWarmInspection(warm as object)
             end for
         end if
         st.queue = []
+        hasAllCovered = (validMap["all"] = true)
         for each catId in st.allIds
-            if validMap[catId] = true then
+            if hasAllCovered or validMap[catId] = true then
                 st.indexed[catId] = true
             else
                 st.queue.Push(catId)

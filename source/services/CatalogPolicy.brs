@@ -16,7 +16,9 @@ function ParseCompleteXtreamCatalog(rawItems as object, requestType as string) a
 end function
 
 function CatalogCategoryMap(categories as object) as object
-    result = {}
+    result = CreateObject("roAssociativeArray")
+    result.SetModeCaseSensitive()
+    if type(categories) <> "roArray" then return result
     for each c in categories
         id = SafeToString(c.categoryId, SafeToString(c.id, ""))
         if id <> "" and id <> "all" and id <> "favorites" then
@@ -26,6 +28,25 @@ function CatalogCategoryMap(categories as object) as object
         end if
     end for
     return result
+end function
+
+function DetectFutebolCategory(categories as object) as dynamic
+    if type(categories) <> "roArray" then return invalid
+    for each c in categories
+        if type(c) = "roAssociativeArray" then
+            id = NormalizeCategoryId(c.categoryId, NormalizeCategoryId(c.id, ""))
+            if id <> "" and id <> "all" and id <> "favorites" and id <> "0" then
+                name = SafeToString(c.categoryName, SafeToString(c.name, ""))
+                low = LCase(name)
+                if Instr(1, low, "futebol") > 0 or Instr(1, low, "esporte") > 0 or Instr(1, low, "soccer") > 0 or Instr(1, low, "sport") > 0 or Instr(1, low, "campeonat") > 0 or Instr(1, low, "brasileir") > 0 or Instr(1, low, "premiere") > 0 then
+                    if not IsAdultCategoryText(name) and c.isAdult <> true then
+                        return {id: id, name: name}
+                    end if
+                end if
+            end if
+        end if
+    end for
+    return invalid
 end function
 
 function CatalogVisibleItems(items as object, categories as object) as object

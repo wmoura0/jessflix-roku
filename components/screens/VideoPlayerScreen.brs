@@ -20,6 +20,33 @@ sub init()
     m.osdSubtitleLabel = m.top.findNode("osdSubtitleLabel")
     m.osdEpisodesHint = m.top.findNode("osdEpisodesHint")
     m.osdTimeLabel = m.top.findNode("osdTimeLabel")
+    m.osdBadgeBg = m.top.findNode("osdBadgeBg")
+    m.osdBadgeLabel = m.top.findNode("osdBadgeLabel")
+    m.osdClockLabel = m.top.findNode("osdClockLabel")
+    m.osdDateLabel = m.top.findNode("osdDateLabel")
+    m.osdProgressTrack = m.top.findNode("osdProgressTrack")
+    m.osdProgressFill = m.top.findNode("osdProgressFill")
+    m.osdProgressDot = m.top.findNode("osdProgressDot")
+    m.osdElapsedLabel = m.top.findNode("osdElapsedLabel")
+    m.osdRemainingLabel = m.top.findNode("osdRemainingLabel")
+    m.osdBtnBack = m.top.findNode("osdBtnBack")
+    m.osdBtnBackBorder = m.top.findNode("osdBtnBackBorder")
+    m.ctrlBtnPrev = m.top.findNode("ctrlBtnPrev")
+    m.ctrlBtnPrevBorder = m.top.findNode("ctrlBtnPrevBorder")
+    m.ctrlBtnRew = m.top.findNode("ctrlBtnRew")
+    m.ctrlBtnRewBorder = m.top.findNode("ctrlBtnRewBorder")
+    m.ctrlBtnPlay = m.top.findNode("ctrlBtnPlay")
+    m.ctrlBtnPlayBorder = m.top.findNode("ctrlBtnPlayBorder")
+    m.ctrlBtnPlayIcon = m.top.findNode("ctrlBtnPlayIcon")
+    m.ctrlBtnFwd = m.top.findNode("ctrlBtnFwd")
+    m.ctrlBtnFwdBorder = m.top.findNode("ctrlBtnFwdBorder")
+    m.ctrlBtnNext = m.top.findNode("ctrlBtnNext")
+    m.ctrlBtnNextBorder = m.top.findNode("ctrlBtnNextBorder")
+    m.ctrlBtnEpisodes = m.top.findNode("ctrlBtnEpisodes")
+    m.ctrlBtnEpisodesBorder = m.top.findNode("ctrlBtnEpisodesBorder")
+    m.osdFocusedZone = "transport"
+    m.osdControlIndex = 2
+    m.osdVisibleButtons = [0, 1, 2, 3, 4, 5]
 
     m.errorOverlay = m.top.findNode("errorOverlay")
     m.errorFocusCatcher = m.top.findNode("errorFocusCatcher")
@@ -95,7 +122,9 @@ sub init()
         m.top.findNode("drawerSeason1"),
         m.top.findNode("drawerSeason2"),
         m.top.findNode("drawerSeason3"),
-        m.top.findNode("drawerSeason4")
+        m.top.findNode("drawerSeason4"),
+        m.top.findNode("drawerSeason5"),
+        m.top.findNode("drawerSeason6")
     ]
     m.drawerEpSlots = [
         m.top.findNode("drawerEp0"),
@@ -184,19 +213,26 @@ sub onPlaybackRequestChanged()
 
     m.osdTitleLabel.text = title
     if m.previewChannelLabel<>invalid then m.previewChannelLabel.text=title
+    if m.osdBadgeLabel <> invalid then
+        if isLive then
+            m.osdBadgeLabel.text = "AO VIVO"
+        else if itemType = "series" and req.episode <> invalid then
+            sNumBadge = SafeToInt(req.episode.seasonNumber, 1)
+            eNumBadge = SafeToInt(req.episode.episodeNum, 1)
+            m.osdBadgeLabel.text = "S" + Right("0" + sNumBadge.ToStr(), 2) + "E" + Right("0" + eNumBadge.ToStr(), 2)
+        else
+            m.osdBadgeLabel.text = "FILME"
+        end if
+    end if
     if isLive and m.top.previewMode then
         m.top.previewStatus = {id: SafeToString(req.id, ""), state: "buffering", title: title}
         updatePreviewOverlayText("buffering")
     end if
     m.osdSubtitleLabel.text = "Conectando ao stream..."
-    if m.osdEpisodesHint <> invalid then
-        m.osdEpisodesHint.visible = (not m.top.previewMode and itemType = "series")
-    end if
-    if isLive then
-        m.osdTimeLabel.text = "AO VIVO"
-    else
-        m.osdTimeLabel.text = "00:00 / --:--"
-    end if
+    m.osdFocusedZone = "transport"
+    m.osdControlIndex = 2
+    updateOsdControlsLayout()
+    updateTimeLabel()
 
     m.errorOverlay.visible = false
     m.osdOverlay.visible = not m.top.previewMode
@@ -439,7 +475,12 @@ sub onVideoStateChanged()
         if m.episodeDrawerOpen then
             m.osdOverlay.visible = false
         else
-            m.osdSubtitleLabel.text = "Reproduzindo • [Setas/Play] Controles • [Voltar] Sair"
+            updateOsdPlayIcon()
+            if isLiveItem then
+                m.osdSubtitleLabel.text = "Ao vivo • [▲▼] Trocar Canal • [Voltar] Sair"
+            else
+                m.osdSubtitleLabel.text = SafeToString(m.currentRequest.subtitle, "Reproduzindo no JessFlix")
+            end if
             m.osdHideTimer.control = "stop"
             m.osdHideTimer.control = "start"
         end if
@@ -448,6 +489,7 @@ sub onVideoStateChanged()
             m.osdOverlay.visible = true
             m.osdSubtitleLabel.text = "Pausado"
         end if
+        updateOsdPlayIcon()
         saveCurrentPlaybackProgress(true)
     else if state = "finished" then
         if m.currentDurationSecs > 0 then
@@ -660,8 +702,206 @@ sub updateTimeLabel()
     if req <> invalid then normT = NormalizeMediaTypeKey(SafeToString(req.itemType, "movie"))
     if normT = "live" then
         m.osdTimeLabel.text = "AO VIVO • " + FormatDurationSeconds(m.currentPositionSecs)
+        if m.osdElapsedLabel <> invalid then m.osdElapsedLabel.text = FormatDurationSeconds(m.currentPositionSecs)
+        if m.osdRemainingLabel <> invalid then m.osdRemainingLabel.text = "AO VIVO"
+        if m.osdProgressFill <> invalid then m.osdProgressFill.width = 1776
+        if m.osdProgressDot <> invalid then m.osdProgressDot.translation = [1840, 818]
     else
         m.osdTimeLabel.text = FormatDurationSeconds(m.currentPositionSecs) + " / " + FormatDurationSeconds(m.currentDurationSecs)
+        if m.osdElapsedLabel <> invalid then m.osdElapsedLabel.text = FormatDurationSeconds(m.currentPositionSecs)
+        remSecs = 0
+        if m.currentDurationSecs > m.currentPositionSecs then remSecs = m.currentDurationSecs - m.currentPositionSecs
+        if m.osdRemainingLabel <> invalid then
+            if m.currentDurationSecs > 0 then
+                m.osdRemainingLabel.text = FormatDurationSeconds(remSecs)
+            else
+                m.osdRemainingLabel.text = "--:--"
+            end if
+        end if
+        ratio = 0.0
+        if m.currentDurationSecs > 0 then ratio = m.currentPositionSecs / m.currentDurationSecs
+        if ratio < 0.0 then ratio = 0.0
+        if ratio > 1.0 then ratio = 1.0
+        fillW = Int(1776 * ratio)
+        if m.osdProgressFill <> invalid then m.osdProgressFill.width = fillW
+        if m.osdProgressDot <> invalid then m.osdProgressDot.translation = [64 + fillW, 818]
+    end if
+    dtNow = CreateObject("roDateTime")
+    dtNow.ToLocalTime()
+    hhStr = Right("0" + dtNow.GetHours().ToStr(), 2)
+    mmStr = Right("0" + dtNow.GetMinutes().ToStr(), 2)
+    ddStr = Right("0" + dtNow.GetDayOfMonth().ToStr(), 2)
+    moStr = Right("0" + dtNow.GetMonth().ToStr(), 2)
+    yyStr = dtNow.GetYear().ToStr()
+    if m.osdClockLabel <> invalid then m.osdClockLabel.text = hhStr + ":" + mmStr
+    if m.osdDateLabel <> invalid then m.osdDateLabel.text = ddStr + "/" + moStr + "/" + yyStr
+end sub
+
+sub updateOsdControlsLayout()
+    req = m.currentRequest
+    normT = "movie"
+    if req <> invalid then normT = NormalizeMediaTypeKey(SafeToString(req.itemType, SafeToString(req.contentType, "movie")))
+    isLive = (normT = "live")
+    isSeries = (normT = "series")
+    if isLive then
+        m.osdVisibleButtons = [2]
+        m.osdControlIndex = 0
+    else if isSeries then
+        m.osdVisibleButtons = [0, 1, 2, 3, 4, 5]
+        if m.osdControlIndex < 0 or m.osdControlIndex >= m.osdVisibleButtons.Count() then m.osdControlIndex = 2
+    else
+        m.osdVisibleButtons = [1, 2, 3]
+        if m.osdControlIndex < 0 or m.osdControlIndex >= m.osdVisibleButtons.Count() then m.osdControlIndex = 1
+    end if
+
+    if m.ctrlBtnPrev <> invalid then m.ctrlBtnPrev.visible = isSeries
+    if m.ctrlBtnNext <> invalid then m.ctrlBtnNext.visible = isSeries
+    if m.ctrlBtnEpisodes <> invalid then m.ctrlBtnEpisodes.visible = isSeries
+    if m.ctrlBtnRew <> invalid then m.ctrlBtnRew.visible = (not isLive)
+    if m.ctrlBtnFwd <> invalid then m.ctrlBtnFwd.visible = (not isLive)
+    if m.ctrlBtnPlay <> invalid then m.ctrlBtnPlay.visible = true
+
+    if isLive then
+        if m.ctrlBtnPlay <> invalid then m.ctrlBtnPlay.translation = [896, 882]
+        if m.osdEpisodesHint <> invalid then m.osdEpisodesHint.text = "[▲▼] Trocar Canal   •   [OK] Pausar/Retomar   •   [Voltar] Sair"
+    else if isSeries then
+        if m.ctrlBtnPlay <> invalid then m.ctrlBtnPlay.translation = [800, 882]
+        if m.ctrlBtnRew <> invalid then m.ctrlBtnRew.translation = [652, 892]
+        if m.ctrlBtnFwd <> invalid then m.ctrlBtnFwd.translation = [940, 892]
+        if m.osdEpisodesHint <> invalid then m.osdEpisodesHint.text = "[Setas] Mover foco   •   [OK] Ativar controle   •   [Episódios] Temporadas e episódios"
+    else
+        if m.ctrlBtnRew <> invalid then m.ctrlBtnRew.translation = [740, 892]
+        if m.ctrlBtnPlay <> invalid then m.ctrlBtnPlay.translation = [896, 882]
+        if m.ctrlBtnFwd <> invalid then m.ctrlBtnFwd.translation = [1044, 892]
+        if m.osdEpisodesHint <> invalid then m.osdEpisodesHint.text = "[Setas] Mover foco   •   [OK] Ativar controle   •   [*] Áudio e Legendas"
+    end if
+    updateOsdPlayIcon()
+    updateOsdFocusVisual()
+end sub
+
+sub updateOsdPlayIcon()
+    if m.ctrlBtnPlayIcon = invalid then return
+    if m.rokuVideo <> invalid and m.rokuVideo.state = "paused" then
+        m.ctrlBtnPlayIcon.text = "▶"
+    else
+        m.ctrlBtnPlayIcon.text = "⏸"
+    end if
+end sub
+
+sub updateOsdFocusVisual()
+    focusedBtnId = -1
+    if m.osdFocusedZone = "transport" and m.osdVisibleButtons <> invalid and m.osdControlIndex >= 0 and m.osdControlIndex < m.osdVisibleButtons.Count() then
+        focusedBtnId = m.osdVisibleButtons[m.osdControlIndex]
+    end if
+    if m.osdBtnBackBorder <> invalid then
+        if m.osdFocusedZone = "back" then
+            m.osdBtnBackBorder.color = "0x38D9A9FF"
+        else
+            m.osdBtnBackBorder.color = "0x433F70FF"
+        end if
+    end if
+    if m.ctrlBtnPrevBorder <> invalid then
+        if focusedBtnId = 0 then m.ctrlBtnPrevBorder.color = "0x38D9A9FF" else m.ctrlBtnPrevBorder.color = "0x00000000"
+    end if
+    if m.ctrlBtnRewBorder <> invalid then
+        if focusedBtnId = 1 then m.ctrlBtnRewBorder.color = "0x38D9A9FF" else m.ctrlBtnRewBorder.color = "0x00000000"
+    end if
+    if m.ctrlBtnPlayBorder <> invalid then
+        if focusedBtnId = 2 then m.ctrlBtnPlayBorder.color = "0xFFFFFFFF" else m.ctrlBtnPlayBorder.color = "0x16C78466"
+    end if
+    if m.ctrlBtnFwdBorder <> invalid then
+        if focusedBtnId = 3 then m.ctrlBtnFwdBorder.color = "0x38D9A9FF" else m.ctrlBtnFwdBorder.color = "0x00000000"
+    end if
+    if m.ctrlBtnNextBorder <> invalid then
+        if focusedBtnId = 4 then m.ctrlBtnNextBorder.color = "0x38D9A9FF" else m.ctrlBtnNextBorder.color = "0x00000000"
+    end if
+    if m.ctrlBtnEpisodesBorder <> invalid then
+        if focusedBtnId = 5 then m.ctrlBtnEpisodesBorder.color = "0x38D9A9FF" else m.ctrlBtnEpisodesBorder.color = "0x00000000"
+    end if
+end sub
+
+sub showOsdOverlay(resetFocus = false as boolean)
+    if m.top.previewMode then return
+    if resetFocus then
+        m.osdFocusedZone = "transport"
+        if m.osdVisibleButtons <> invalid then
+            for i = 0 to m.osdVisibleButtons.Count() - 1
+                if m.osdVisibleButtons[i] = 2 then
+                    m.osdControlIndex = i
+                    exit for
+                end if
+            end for
+        end if
+    end if
+    updateOsdControlsLayout()
+    updateTimeLabel()
+    m.osdOverlay.visible = true
+    if m.osdHideTimer <> invalid then
+        m.osdHideTimer.control = "stop"
+        m.osdHideTimer.control = "start"
+    end if
+end sub
+
+sub triggerPrevEpisode()
+    req = m.currentRequest
+    if req = invalid or req.prevEpisode = invalid then
+        showOsdOverlay(false)
+        if m.osdSubtitleLabel <> invalid then m.osdSubtitleLabel.text = "Você já está no primeiro episódio."
+        return
+    end if
+    if m.episodeTransitionInFlight = true then return
+    m.episodeTransitionInFlight = true
+    closeEpisodeDrawer(false)
+    saveCurrentPlaybackProgress(true)
+    m.top.prevEpisodeRequest = { previousSessionId: req.sessionId, episode: req.prevEpisode, request: req }
+end sub
+
+sub seekRelativeSeconds(deltaSecs as integer)
+    if m.rokuVideo = invalid or m.currentRequest = invalid then return
+    normT = NormalizeMediaTypeKey(SafeToString(m.currentRequest.itemType, "movie"))
+    if normT = "live" then return
+    basePos = m.currentPositionSecs
+    if m.rokuVideo.position <> invalid and int(m.rokuVideo.position) > 0 then basePos = int(m.rokuVideo.position)
+    targetPos = basePos + deltaSecs
+    if targetPos < 0 then targetPos = 0
+    if m.currentDurationSecs > 0 and targetPos >= m.currentDurationSecs then targetPos = m.currentDurationSecs - 5
+    if targetPos < 0 then targetPos = 0
+    m.currentPositionSecs = targetPos
+    m.rokuVideo.seek = targetPos
+    updateTimeLabel()
+    showOsdOverlay(false)
+end sub
+
+sub togglePlayPauseAction()
+    if m.rokuVideo = invalid then return
+    if m.rokuVideo.state = "paused" then
+        m.rokuVideo.control = "resume"
+    else
+        m.rokuVideo.control = "pause"
+    end if
+    updateOsdPlayIcon()
+    showOsdOverlay(false)
+end sub
+
+sub executeFocusedOsdAction()
+    if m.osdFocusedZone = "back" then
+        closePlayerSafely()
+        return
+    end if
+    if m.osdVisibleButtons = invalid or m.osdControlIndex < 0 or m.osdControlIndex >= m.osdVisibleButtons.Count() then return
+    btnId = m.osdVisibleButtons[m.osdControlIndex]
+    if btnId = 0 then
+        triggerPrevEpisode()
+    else if btnId = 1 then
+        seekRelativeSeconds(-30)
+    else if btnId = 2 then
+        togglePlayPauseAction()
+    else if btnId = 3 then
+        seekRelativeSeconds(30)
+    else if btnId = 4 then
+        triggerNextEpisode()
+    else if btnId = 5 then
+        openEpisodeDrawer()
     end if
 end sub
 
@@ -871,22 +1111,68 @@ function onKeyEvent(key as string, press as boolean) as boolean
         return true
     end if
 
-    if not m.top.previewMode and isSeriesItem and key = "down" then
-        openEpisodeDrawer()
-        return true
-    end if
-
     if key = "back" then
         closePlayerSafely()
         return true
-    else if key = "OK" or key = "up" or key = "down" then
-        m.osdOverlay.visible = true
-        m.osdHideTimer.control = "stop"
-        m.osdHideTimer.control = "start"
+    end if
+
+    if key = "play" or key = "pause" then
+        togglePlayPauseAction()
+        return true
+    else if key = "fastforward" then
+        seekRelativeSeconds(30)
+        return true
+    else if key = "rewind" then
+        seekRelativeSeconds(-30)
+        return true
+    else if key = "options" then
         return false
     end if
 
-    return false
+    ' Se controles estão ocultos: setas ou OK APENAS acordam o overlay e posicionam o foco em Play/Pause.
+    if not m.osdOverlay.visible then
+        if key = "OK" or key = "left" or key = "right" or key = "up" or key = "down" then
+            showOsdOverlay(true)
+            return true
+        end if
+        return false
+    end if
+
+    ' Controles visiveis: direcionais SOMENTE movimentam foco (NUNCA executam acoes); apenas OK executa.
+    if key = "left" then
+        if m.osdFocusedZone = "transport" and m.osdVisibleButtons <> invalid and m.osdVisibleButtons.Count() > 0 then
+            if m.osdControlIndex > 0 then m.osdControlIndex = m.osdControlIndex - 1
+            updateOsdFocusVisual()
+        end if
+        showOsdOverlay(false)
+        return true
+    else if key = "right" then
+        if m.osdFocusedZone = "transport" and m.osdVisibleButtons <> invalid and m.osdVisibleButtons.Count() > 0 then
+            if m.osdControlIndex + 1 < m.osdVisibleButtons.Count() then m.osdControlIndex = m.osdControlIndex + 1
+            updateOsdFocusVisual()
+        end if
+        showOsdOverlay(false)
+        return true
+    else if key = "up" then
+        if m.osdFocusedZone = "transport" then
+            m.osdFocusedZone = "back"
+            updateOsdFocusVisual()
+        end if
+        showOsdOverlay(false)
+        return true
+    else if key = "down" then
+        if m.osdFocusedZone = "back" then
+            m.osdFocusedZone = "transport"
+            updateOsdFocusVisual()
+        end if
+        showOsdOverlay(false)
+        return true
+    else if key = "OK" then
+        executeFocusedOsdAction()
+        return true
+    end if
+
+    return true
 end function
 
 ' A single Video node is resized; promotion never creates a second decoder.
@@ -904,7 +1190,7 @@ sub onPreviewModeChanged()
         m.rokuVideo.translation = [0, 0]
         m.rokuVideo.width = 1920
         m.rokuVideo.height = 1080
-        m.rokuVideo.enableUI = true
+        m.rokuVideo.enableUI = false
     end if
     onPreviewFocusChanged()
 end sub
@@ -1105,7 +1391,7 @@ sub syncDrawerToCurrentEpisode()
     if foundE < 0 then foundE = 0
     m.drawerSeasonIdx = foundS
     m.drawerEpIdx = foundE
-    m.drawerSeasonOffset = Int(foundS / 5) * 5
+    m.drawerSeasonOffset = Int(foundS / 7) * 7
     m.drawerEpOffset = Int(foundE / 5) * 5
 end sub
 
@@ -1169,27 +1455,36 @@ sub renderEpisodeDrawer()
     if m.top.seriesEpisodesData <> invalid and SafeToString(m.top.seriesEpisodesData.cover, "") <> "" then
         seriesCover = SafeToString(m.top.seriesEpisodesData.cover, seriesCover)
     end if
-    if m.epDrawerTitle <> invalid then m.epDrawerTitle.text = seriesTitle + " — Episódios"
+    if m.epDrawerTitle <> invalid then m.epDrawerTitle.text = "Episódios"
 
     totalSeasons = m.drawerSeasons.Count()
     if m.drawerSeasonIdx >= totalSeasons then m.drawerSeasonIdx = totalSeasons - 1
     if m.drawerSeasonIdx < 0 then m.drawerSeasonIdx = 0
     if m.drawerSeasonIdx < m.drawerSeasonOffset then m.drawerSeasonOffset = m.drawerSeasonIdx
-    if m.drawerSeasonIdx >= m.drawerSeasonOffset + 5 then m.drawerSeasonOffset = m.drawerSeasonIdx - 4
+    if m.drawerSeasonIdx >= m.drawerSeasonOffset + 7 then m.drawerSeasonOffset = m.drawerSeasonIdx - 6
     if m.drawerSeasonOffset < 0 then m.drawerSeasonOffset = 0
 
-    for i = 0 to 4
+    for i = 0 to 6
         sSlot = m.drawerSeasonSlots[i]
         if sSlot <> invalid then
             sIdx = m.drawerSeasonOffset + i
             if sIdx < totalSeasons then
                 sObj = m.drawerSeasons[sIdx]
+                sNumVal = SafeToInt(sObj.seasonNumber, sIdx + 1)
+                epCntVal = SafeToInt(sObj.episodeCount, 0)
+                if epCntVal <= 0 and m.drawerEpisodesBySeason <> invalid then
+                    sEpsArr = m.drawerEpisodesBySeason[sNumVal.ToStr()]
+                    if type(sEpsArr) = "roArray" then epCntVal = sEpsArr.Count()
+                end if
                 sSlot.visible = true
-                sSlot.titleText = SafeToString(sObj.name, "Temporada " + SafeToInt(sObj.seasonNumber, 1).ToStr())
+                sSlot.titleText = "TP " + sNumVal.ToStr()
+                sSlot.badgeText = epCntVal.ToStr()
                 sSlot.isSelected = (sIdx = m.drawerSeasonIdx)
                 sSlot.isFocused = (m.drawerFocusZone = "seasons" and sIdx = m.drawerSeasonIdx)
             else
                 sSlot.visible = false
+                sSlot.isFocused = false
+                sSlot.isSelected = false
             end if
         end if
     end for
@@ -1234,27 +1529,29 @@ sub renderEpisodeDrawer()
                 savedPos = 0
                 if epSt <> invalid then savedPos = SafeToInt(epSt.positionSecs, 0)
                 if isNowPlaying then
-                    epSlot.badgeText = "ATUAL"
+                    epSlot.badgeText = "EP " + Right("0" + SafeToInt(epObj.episodeNum, 1).ToStr(), 2)
                     epSlot.isSelected = true
                     epSlot.isCompleted = false
+                    subTxt = "Assistindo agora"
                     if epDur > 0 and m.currentPositionSecs >= 10 then
                         epSlot.progressRatio = (m.currentPositionSecs / epDur)
                     else
-                        epSlot.progressRatio = -1.0
+                        epSlot.progressRatio = 0.04
                     end if
                 else if isDone then
-                    epSlot.badgeText = "ASSISTIDO"
+                    epSlot.badgeText = "EP " + Right("0" + SafeToInt(epObj.episodeNum, 1).ToStr(), 2)
                     epSlot.isSelected = false
                     epSlot.isCompleted = true
+                    subTxt = "Assistido"
                     epSlot.progressRatio = 1.0
                 else if savedPos >= 10 then
-                    epSlot.badgeText = SafeToString(epObj.badge, "EP")
+                    epSlot.badgeText = "EP " + Right("0" + SafeToInt(epObj.episodeNum, 1).ToStr(), 2)
                     epSlot.isSelected = false
                     epSlot.isCompleted = false
                     subTxt = subTxt + " • Em " + FormatDurationSeconds(savedPos)
                     if epDur > 0 then epSlot.progressRatio = (savedPos / epDur) else epSlot.progressRatio = 0.05
                 else
-                    epSlot.badgeText = SafeToString(epObj.badge, "EP")
+                    epSlot.badgeText = "EP " + Right("0" + SafeToInt(epObj.episodeNum, 1).ToStr(), 2)
                     epSlot.isSelected = false
                     epSlot.isCompleted = false
                     epSlot.progressRatio = -1.0

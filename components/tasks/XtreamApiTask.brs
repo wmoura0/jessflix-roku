@@ -237,7 +237,8 @@ sub executeXtreamRequest()
 
     ' 3. Tratamento de Listagens de Streams (Canais, Filmes, Séries)
     if reqType = "live_streams" then
-        totalRawCount = json.Count()
+        totalRawCount = 0
+        if type(json) = "roArray" then totalRawCount = json.Count()
         items = ParseCompleteXtreamCatalog(json, reqType)
         json = invalid
         resPayload = {
@@ -247,8 +248,17 @@ sub executeXtreamRequest()
             isSuccess: true,
             items: items,
             isTruncated: false,
-            totalCount: totalRawCount
+            totalCount: totalRawCount,
+            diagnostics: {
+                kind: "live",
+                categoryId: catId,
+                serverRawCount: totalRawCount,
+                processedCount: items.Count(),
+                discardedInvalid: totalRawCount - items.Count(),
+                mem: SampleRokuMemory()
+            }
         }
+        LogMemorySnapshot("live_streams", "raw=" + totalRawCount.ToStr() + " kept=" + items.Count().ToStr())
         m.top.response = resPayload
         return
     end if
@@ -307,11 +317,10 @@ sub executeXtreamRequest()
             requestToken: token,
             requestType: reqType,
             targetId: targetId,
+            catId: catId,
             isSuccess: (seriesInfo <> invalid),
             seriesInfo: seriesInfo
         }
-        cacheKey = scopeKey + "_" + reqType + "_" + catId + "_" + targetId.ToStr()
-
         m.top.response = resPayload
         return
     end if
@@ -463,6 +472,7 @@ end function
 sub executeDiskCatalog(url as string, scope as string, reqType as string, category as string, token as integer, timeoutMs as integer, force as boolean)
     kind = "movies"
     if reqType = "series_list" then kind = "series"
+    if category = "all" and timeoutMs < 45000 then timeoutMs = 45000
     if type(m.top.cleanupDescriptors)="roArray" then
         for each obsolete in m.top.cleanupDescriptors
             DiskDelete(obsolete)
@@ -471,12 +481,17 @@ sub executeDiskCatalog(url as string, scope as string, reqType as string, catego
     if type(m.pendingRawPrefix) = "roString" or type(m.pendingRawPrefix) = "String" then
         if m.pendingRawPrefix <> "" then
             fs = CreateObject("roFileSystem")
-            leftovers = fs.Find("tmp:/", Mid(m.pendingRawPrefix, 6) + "_dl_")
-            if leftovers <> invalid then
-                for each file in leftovers
-                    fs.Delete("tmp:/" + file)
-                end for
-            end if
+            for each dlRoot in DiskNavCandidateRoots()
+                slashIdx = Instr(1, m.pendingRawPrefix, ":/")
+                basePrefixName = m.pendingRawPrefix
+                if slashIdx > 0 then basePrefixName = Mid(m.pendingRawPrefix, slashIdx + 2)
+                leftovers = fs.Find(dlRoot, basePrefixName + "_dl_")
+                if leftovers <> invalid then
+                    for each file in leftovers
+                        fs.Delete(dlRoot + file)
+                    end for
+                end if
+            end for
             print "[JESSFLIX_LOG][TASK_PAYLOAD_RELEASED] interrupted_files=true"
         end if
     end if
@@ -501,14 +516,15 @@ sub executeDiskCatalog(url as string, scope as string, reqType as string, catego
     secrets = [m.top.username, m.top.password]
 
     response = {requestToken: token, requestType: reqType, categoryId: category, isSuccess: false, httpCode: 0, message: "Não foi possível preparar a categoria em armazenamento temporário. Tente novamente."}
-    prefix = "tmp:/jf_153_" + BuildM3uScopeKey("https://cache.invalid/" + scope + kind + category)
+    navRoot = DiskNavPrimaryRoot()
+    prefix = navRoot + "jf_153_" + BuildM3uScopeKey("https://cache.invalid/" + scope + kind + category)
     fs = CreateObject("roFileSystem")
     clockLookup = PerfStart()
 
     if m.top.searchIndex = true then
         print "[SEARCH][INDEX_CATEGORY_BEGIN] kind=" + kind + " category=" + category
         ' Scenario A: Reuse valid navigation cache (jf_153_*) without HTTP if present
-        if not force and category <> "all" then
+        if not force then
             existingNav = invalid
             for each entry in m.diskCache
                 if entry.kind = kind and entry.categoryId = category then existingNav = entry
@@ -573,7 +589,7 @@ sub executeDiskCatalog(url as string, scope as string, reqType as string, catego
                 if entry.kind = kind and entry.categoryId = category then
                     m.diskCache.Delete(i)
                     m.diskCache.Push(entry)
-                    if category <> "all" and entry.filterIgnored <> true and not SearchIndexHasValidSegment(sidxScopeKey, kind, category) then
+                    if (category = "all" or entry.filterIgnored <> true) and not SearchIndexHasValidSegment(sidxScopeKey, kind, category) then
                         SearchIndexWriteFromNavManifest(sidxScopeKey, kind, category, entry, secrets)
                     end if
                     elapsedHit = clockLookup.TotalMilliseconds()
@@ -583,7 +599,7 @@ sub executeDiskCatalog(url as string, scope as string, reqType as string, catego
                     response.isSuccess = true
                     response.cacheHit = true
                     response.diskManifest = entry
-                    response.sidxIndexed = (category <> "all" and entry.filterIgnored <> true)
+                    response.sidxIndexed = (category = "all" or entry.filterIgnored <> true)
                     response.diskCatalogs = m.diskCache
                     m.top.response = response
                     return
@@ -593,7 +609,7 @@ sub executeDiskCatalog(url as string, scope as string, reqType as string, catego
                 cachedManifest = ParseJson(ReadAsciiFile(prefix + "_manifest.json"))
                 if cachedManifest <> invalid and DiskManifestValid(cachedManifest) and cachedManifest.kind = kind and cachedManifest.categoryId = category then
                     m.diskCache = DiskCachePut(m.diskCache, cachedManifest)
-                    if category <> "all" and cachedManifest.filterIgnored <> true and not SearchIndexHasValidSegment(sidxScopeKey, kind, category) then
+                    if (category = "all" or cachedManifest.filterIgnored <> true) and not SearchIndexHasValidSegment(sidxScopeKey, kind, category) then
                         SearchIndexWriteFromNavManifest(sidxScopeKey, kind, category, cachedManifest, secrets)
                     end if
                     elapsedDiskHit = clockLookup.TotalMilliseconds()
@@ -603,14 +619,14 @@ sub executeDiskCatalog(url as string, scope as string, reqType as string, catego
                     response.isSuccess = true
                     response.cacheHit = true
                     response.diskManifest = cachedManifest
-                    response.sidxIndexed = (category <> "all" and cachedManifest.filterIgnored <> true)
+                    response.sidxIndexed = (category = "all" or cachedManifest.filterIgnored <> true)
                     response.diskCatalogs = m.diskCache
                     m.top.response = response
                     return
                 end if
             end if
             ' Scenario B: Materialize navigation cache directly from valid SearchIndex segment with 0 HTTP
-            if category <> "all" and SearchIndexHasValidSegment(sidxScopeKey, kind, category) then
+            if SearchIndexHasValidSegment(sidxScopeKey, kind, category) then
                 materialized = SearchIndexMaterializeNavManifest(sidxScopeKey, kind, category, prefix, m.top.compactPolicy)
                 if materialized <> invalid then
                     if materialized.filterIgnored <> true and SafeToInt(materialized.totalAvailable, 0) > 0 and SafeToString(materialized.fingerprint, "") <> "" then
@@ -646,7 +662,7 @@ sub executeDiskCatalog(url as string, scope as string, reqType as string, catego
 
     m.pendingDiskPrefix = prefix
     rawPrefix = prefix
-    if m.top.searchIndex = true then rawPrefix = "tmp:/jf_sidx_dl_" + BuildM3uScopeKey("https://cache.invalid/" + scope + kind + category)
+    if m.top.searchIndex = true then rawPrefix = navRoot + "jf_sidx_dl_" + BuildM3uScopeKey("https://cache.invalid/" + scope + kind + category)
     m.pendingRawPrefix = rawPrefix
     CategoryTrace("CATEGORY_REQUEST_START", kind, category, -1, token)
     CategoryTrace("CATEGORY_REQUEST_STARTED", kind, category, -1, token)
@@ -657,13 +673,14 @@ sub executeDiskCatalog(url as string, scope as string, reqType as string, catego
     print "[CATEGORY][NETWORK_BEGIN] kind=" + kind + " category=" + category
     downloaded = DiskCatalogDownload(url, rawPath, timeoutMs)
     elapsedNetwork = clockNetwork.TotalMilliseconds()
-    print "[CATEGORY][NETWORK_END] kind=" + kind + " category=" + category + " elapsedMs=" + elapsedNetwork.ToStr() + " status=" + downloaded.httpCode.ToStr()
+    rawJsonBytes = DiskFileSize(rawPath)
+    print "[CATEGORY][NETWORK_END] kind=" + kind + " category=" + category + " elapsedMs=" + elapsedNetwork.ToStr() + " status=" + downloaded.httpCode.ToStr() + " bytes=" + rawJsonBytes.ToStr()
     response.httpCode = downloaded.httpCode
     response.cancelled = m.top.cancelRequested=true
     CategoryTrace("CATEGORY_RESPONSE_RECEIVED", kind, category, SafeToInt(downloaded.httpCode, 0), token)
     CategoryTrace("CATEGORY_REQUEST_COMPLETE", kind, category, -1, token)
 
-    wantNavManifest = (m.top.searchIndex <> true or m.top.promoteInteractive = true)
+    wantNavManifest = (m.top.searchIndex <> true or m.top.promoteInteractive = true or category = "all")
     if downloaded.isOk and m.top.cancelRequested <> true then
         CategoryTrace("CATEGORY_PARSE", kind, category, -1, token)
         clockParse = PerfStart()
@@ -679,8 +696,6 @@ sub executeDiskCatalog(url as string, scope as string, reqType as string, catego
                 manifest = invalid
             end if
             if manifest <> invalid then
-                ' Prova matematica entre categorias distintas: se o servidor devolveu o mesmo payload (fingerprint identico)
-                ' para outra categoria, ele ignorou &category_id= -> ativa filtro estrito por row[2] para nao repetir categoria.
                 if manifest.filterIgnored <> true and category <> "all" and SafeToInt(manifest.totalAvailable, 0) > 0 and SafeToString(manifest.fingerprint, "") <> "" then
                     for each prevEntry in m.diskCache
                         if prevEntry.kind = kind and prevEntry.categoryId <> category and prevEntry.categoryId <> "all" then
@@ -703,7 +718,22 @@ sub executeDiskCatalog(url as string, scope as string, reqType as string, catego
                 response.diskManifest = manifest
                 response.diskCatalogs = m.diskCache
                 response.promotedInteractive = (m.top.promoteInteractive = true)
-                if category <> "all" and manifest.filterIgnored <> true then
+                response.diagnostics = {
+                    kind: kind,
+                    categoryId: category,
+                    serverRawCount: SafeToInt(manifest.serverRawCount, itemCount),
+                    processedCount: itemCount,
+                    discardedInvalid: SafeToInt(manifest.discardedInvalid, 0),
+                    discardedDuplicate: SafeToInt(manifest.discardedDuplicate, 0),
+                    uncategorizedCount: SafeToInt(manifest.uncategorizedCount, 0),
+                    rawJsonBytes: rawJsonBytes,
+                    compactBytes: SafeToInt(manifest.bytes, 0),
+                    parseElapsedMs: elapsedParse,
+                    networkElapsedMs: elapsedNetwork,
+                    mem: SampleRokuMemory()
+                }
+                LogMemorySnapshot("disk_" + kind + "_" + category, "raw=" + SafeToInt(manifest.serverRawCount, itemCount).ToStr() + " kept=" + itemCount.ToStr() + " uncat=" + SafeToInt(manifest.uncategorizedCount, 0).ToStr())
+                if category = "all" or manifest.filterIgnored <> true then
                     sidxSeg = SearchIndexWriteFromNavManifest(sidxScopeKey, kind, category, manifest, secrets)
                     if sidxSeg <> invalid then
                         response.sidxSegment = sidxSeg
@@ -728,7 +758,7 @@ sub executeDiskCatalog(url as string, scope as string, reqType as string, catego
                 end if
             end if
         else
-            ' Pure background SearchIndex build: writes ONLY jf_sidx_*, never touching DiskCachePut or 10-category LRU
+            ' Pure background SearchIndex build: writes ONLY jf_sidx_*, never touching DiskCachePut
             sidxSeg = SearchIndexBuildFromRawFile(rawPath, sidxScopeKey, kind, category, secrets, false)
             elapsedParse = clockParse.TotalMilliseconds()
             itemCount = 0
@@ -740,6 +770,20 @@ sub executeDiskCatalog(url as string, scope as string, reqType as string, catego
                 response.sidxSegment = sidxSeg
                 response.sidxIndexed = true
                 response.diskCatalogs = m.diskCache
+                response.diagnostics = {
+                    kind: kind,
+                    categoryId: category,
+                    serverRawCount: SafeToInt(sidxSeg.serverRawCount, itemCount),
+                    processedCount: itemCount,
+                    discardedInvalid: SafeToInt(sidxSeg.discardedInvalid, 0),
+                    discardedDuplicate: SafeToInt(sidxSeg.discardedDuplicate, 0),
+                    uncategorizedCount: SafeToInt(sidxSeg.uncategorizedCount, 0),
+                    rawJsonBytes: rawJsonBytes,
+                    compactBytes: SafeToInt(sidxSeg.bytes, 0),
+                    parseElapsedMs: elapsedParse,
+                    networkElapsedMs: elapsedNetwork,
+                    mem: SampleRokuMemory()
+                }
                 tInfo = sidxSeg.timings
                 pMs = elapsedParse : nMs = 0 : cMs = 0 : dMs = 0 : mMs = 0 : pMode = "native_json"
                 if type(tInfo) = "roAssociativeArray" then

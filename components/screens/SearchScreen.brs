@@ -517,7 +517,7 @@ function onKeyEvent(key as string, press as boolean) as boolean
     end if
 
     if m.focusZone = "top" then
-        if key = "left" and m.topIndex > 1 then
+        if key = "left" and m.topIndex > 0 then
             m.topIndex = m.topIndex - 1
             updateVisualFocus()
             return true
@@ -537,6 +537,13 @@ function onKeyEvent(key as string, press as boolean) as boolean
             else if m.topIndex = 2 then
                 m.queryText = ""
                 m.lastSelectedResultKey = ""
+                m.resPage = 0
+                m.resIndex = 0
+                m.totalResultsKnown = 0
+                m.filteredItems = []
+                m.searchGroups = invalid
+                m.groupedSearch = false
+                m.sourcePages = {live: 0, movies: 0, series: 0}
                 applySearchFilter(true)
                 updateVisualFocus()
             end if
@@ -710,22 +717,32 @@ sub onSearchResponse()
     if qTrim = "" then
         m.resultsStatusLabel.text = "Digite um título para buscar no catálogo."
     else if response.searchFailed = true and grandTotal = 0 then
-        m.resultsStatusLabel.text = "Não foi possível preparar a busca. Verifique a conexão ou atualize a fonte."
+        m.resultsStatusLabel.text = "Falha de rede ao preparar a pesquisa. Verifique a conexão ou atualize a fonte."
     else if m.selectedFilterTab = 0 then
         if grandTotal = 0 then
             if response.allSourcesComplete <> true or m.top.indexUpdating = true then
-                m.resultsStatusLabel.text = "Nenhum resultado até o momento para """ + qTrim + """."
+                m.resultsStatusLabel.text = "Catálogo ainda carregando... nenhum resultado até o momento para """ + qTrim + """."
             else
                 m.resultsStatusLabel.text = "Nenhum resultado encontrado para """ + qTrim + """."
             end if
         else
-            m.resultsStatusLabel.text = grandTotal.ToStr() + " resultado(s) para """ + qTrim + """"
+            if response.allSourcesComplete <> true or m.top.indexUpdating = true then
+                m.resultsStatusLabel.text = grandTotal.ToStr() + " resultado(s) para """ + qTrim + """ (Pesquisa incompleta — catálogo carregando...)"
+            else
+                m.resultsStatusLabel.text = grandTotal.ToStr() + " resultado(s) para """ + qTrim + """"
+            end if
         end if
     else if m.totalResultsKnown = 0 then
         if response.allSourcesComplete <> true or m.top.indexUpdating = true then
-            m.resultsStatusLabel.text = "Nenhum resultado nesta aba até o momento para """ + qTrim + """."
+            m.resultsStatusLabel.text = "Catálogo ainda carregando... nenhum resultado nesta aba até o momento para """ + qTrim + """."
         else
             m.resultsStatusLabel.text = "Nenhum resultado encontrado para """ + qTrim + """."
+        end if
+    else
+        if response.allSourcesComplete <> true or m.top.indexUpdating = true then
+            m.resultsStatusLabel.text = m.totalResultsKnown.ToStr() + " resultado(s) nesta aba (Pesquisa incompleta — catálogo carregando...)"
+        else
+            m.resultsStatusLabel.text = m.totalResultsKnown.ToStr() + " resultado(s) nesta aba para """ + qTrim + """"
         end if
     end if
 

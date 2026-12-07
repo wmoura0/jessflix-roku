@@ -22,9 +22,9 @@ function DiskCatalogDownload(url as string, path as string, timeoutMs as integer
             event = wait(250, port)
             stat = fs.Stat(path)
             if stat <> invalid then
-                if SafeToInt(stat.size, 0) > 67108864 then
+                if SafeToInt(stat.size, 0) > 134217728 then
                     transfer.AsyncCancel()
-                    print "[JESSFLIX_LOG][CATEGORY_RESPONSE_OVERSIZED] raw_file_budget=64MiB"
+                    print "[JESSFLIX_LOG][CATEGORY_RESPONSE_OVERSIZED] raw_file_budget=128MiB"
                     return {isOk: false, httpCode: 0}
                 end if
             end if
@@ -82,47 +82,168 @@ function DiskBuildFingerprint(state as object) as string
     return headStr + "|" + SafeToString(state.lastId, "") + "#" + SafeToInt(state.count, 0).ToStr()
 end function
 
-function DiskParserState(prefix as string, kind as string, category as string) as object
-    return {prefix: prefix, kind: kind, categoryId: category, depth: 0, quoted: false, escaped: false, started: false, ended: false, bomDone: false, expect: "value", failed: false, record: DiskNewBytes(), batch: [], batchBytes: 0, pages: 0, count: 0, mismatch: false, isGlobalDump: false, matchCount: 0, mismatchCount: 0, knownCategoryCount: 0, foreignCats: {}, firstIds: [], lastId: "", skippedInvalid: 0, bytes: 0, recent: []}
+function DiskNavPrimaryRoot() as string
+    if m.diskNavRoot <> invalid and m.diskNavRoot <> "" then return m.diskNavRoot
+    fs = CreateObject("roFileSystem")
+    root = "tmp:/"
+    if fs <> invalid and fs.Exists("cachefs:/") then
+        probePath = "cachefs:/jf_nav_probe.tmp"
+        if WriteAsciiFile(probePath, "ok") then
+            if fs.Exists(probePath) and ReadAsciiFile(probePath) = "ok" then root = "cachefs:/"
+            fs.Delete(probePath)
+        end if
+    end if
+    m.diskNavRoot = root
+    return root
 end function
 
-function DiskMatchesRequestedCategory(raw as object, requestedCategory as string) as boolean
-    reqCat = SafeToString(requestedCategory, "all").Trim()
-    if reqCat = "" or reqCat = "all" or reqCat = "favorites" then return true
-    if raw = invalid or type(raw) <> "roAssociativeArray" then return false
-    primCat = SafeToString(raw.category_id, "").Trim()
-    if primCat = reqCat then return true
+function DiskNavCandidateRoots() as object
+    primary = DiskNavPrimaryRoot()
+    if primary = "cachefs:/" then return ["cachefs:/", "tmp:/"]
+    return ["tmp:/"]
+end function
+
+function DiskNormalizeCatId(rawVal as dynamic, fallback = "" as string) as string
+    if rawVal = invalid then return fallback
+    vt = type(rawVal)
+    clean = ""
+    if vt = "roString" or vt = "String" then
+        clean = rawVal.Trim()
+    else if vt = "roInt" or vt = "Integer" or vt = "roInteger" or vt = "roLongInteger" or vt = "LongInteger" then
+        clean = rawVal.ToStr().Trim()
+    else if vt = "roFloat" or vt = "Float" or vt = "roDouble" or vt = "Double" then
+        clean = Int(rawVal).ToStr().Trim()
+    else
+        clean = SafeToString(rawVal, "").Trim()
+    end if
+    low = LCase(clean)
+    if clean = "" or low = "null" or low = "none" or low = "undefined" then return fallback
+    return clean
+end function
+
+sub DiskCollectCatToken(rawVal as dynamic, outList as object, seen as object)
+    token = DiskNormalizeCatId(rawVal, "")
+    if token = "" or token = "0" then return
+    if seen[token] = true then return
+    seen[token] = true
+    outList.Push(token)
+end sub
+
+function DiskExtractAllCatIdsCsv(raw as object) as string
+    if raw = invalid or type(raw) <> "roAssociativeArray" then return "0"
+    seen = CreateObject("roAssociativeArray")
+    seen.SetModeCaseSensitive()
+    outList = []
+    DiskCollectCatToken(raw.category_id, outList, seen)
     catIds = raw.category_ids
     if catIds <> invalid then
         catIdsType = type(catIds)
         if catIdsType = "roArray" then
             for each cid in catIds
-                if SafeToString(cid, "").Trim() = reqCat then return true
+                DiskCollectCatToken(cid, outList, seen)
             end for
         else if catIdsType = "roAssociativeArray" then
             for each ck in catIds
-                if SafeToString(catIds[ck], "").Trim() = reqCat then return true
+                DiskCollectCatToken(catIds[ck], outList, seen)
             end for
         else if catIdsType = "roString" or catIdsType = "String" then
-            parts = catIds.Split(",")
+            trimmedIds = catIds.Trim()
+            if Left(trimmedIds, 1) = "[" and Right(trimmedIds, 1) = "]" then
+                trimmedIds = Mid(trimmedIds, 2, Len(trimmedIds) - 2)
+            end if
+            parts = trimmedIds.Split(",")
             for each part in parts
-                if SafeToString(part, "").Trim() = reqCat then return true
+                pClean = part.Replace("""", "").Trim()
+                DiskCollectCatToken(pClean, outList, seen)
+            end for
+        end if
+    end if
+    if outList.Count() = 0 then return "0"
+    joined = outList[0]
+    for i = 1 to outList.Count() - 1
+        joined = joined + "," + outList[i]
+    end for
+    return joined
+end function
+
+function DiskRowMatchesCategory(row as object, category as string) as boolean
+    req = DiskNormalizeCatId(category, "")
+    if req = "" or req = "all" then return true
+    if row = invalid or type(row) <> "roArray" or row.Count() < 3 then return false
+    rowCat = DiskNormalizeCatId(row[2], "0")
+    if rowCat = req then return true
+    if row.Count() >= 7 then
+        catsCsv = SafeToString(row[6], "")
+        if catsCsv <> "" and catsCsv <> rowCat then
+            for each part in catsCsv.Split(",")
+                if DiskNormalizeCatId(part, "") = req then return true
             end for
         end if
     end if
     return false
 end function
 
-sub DiskTrackCategoryMismatch(state as object, rowCat as string)
+function DiskParserState(prefix as string, kind as string, category as string) as object
+    seenIds = CreateObject("roAssociativeArray")
+    seenIds.SetModeCaseSensitive()
+    foreignCats = CreateObject("roAssociativeArray")
+    foreignCats.SetModeCaseSensitive()
+    return {prefix: prefix, kind: kind, categoryId: category, depth: 0, quoted: false, escaped: false, started: false, ended: false, bomDone: false, expect: "value", failed: false, record: DiskNewBytes(), batch: [], batchBytes: 0, pages: 0, count: 0, serverRawCount: 0, discardedDuplicate: 0, uncategorizedCount: 0, mismatch: false, isGlobalDump: false, matchCount: 0, mismatchCount: 0, knownCategoryCount: 0, foreignCats: foreignCats, seenIds: seenIds, firstIds: [], lastId: "", skippedInvalid: 0, bytes: 0, recent: []}
+end function
+
+function DiskMatchesRequestedCategory(raw as object, requestedCategory as string) as boolean
+    reqCat = DiskNormalizeCatId(requestedCategory, "all")
+    if reqCat = "" or reqCat = "all" or reqCat = "favorites" then return true
+    if raw = invalid or type(raw) <> "roAssociativeArray" then return false
+    primCat = DiskNormalizeCatId(raw.category_id, "")
+    if primCat = reqCat then return true
+    catIds = raw.category_ids
+    if catIds <> invalid then
+        catIdsType = type(catIds)
+        if catIdsType = "roArray" then
+            for each cid in catIds
+                if DiskNormalizeCatId(cid, "") = reqCat then return true
+            end for
+        else if catIdsType = "roAssociativeArray" then
+            for each ck in catIds
+                if DiskNormalizeCatId(catIds[ck], "") = reqCat then return true
+            end for
+        else if catIdsType = "roString" or catIdsType = "String" then
+            trimmedIds = catIds.Trim()
+            if Left(trimmedIds, 1) = "[" and Right(trimmedIds, 1) = "]" then
+                trimmedIds = Mid(trimmedIds, 2, Len(trimmedIds) - 2)
+            end if
+            parts = trimmedIds.Split(",")
+            for each part in parts
+                if DiskNormalizeCatId(part.Replace("""", ""), "") = reqCat then return true
+            end for
+        end if
+    end if
+    return false
+end function
+
+sub DiskTrackCategoryMismatch(state as object, rowCat as string, catsCsv = "" as string)
     if state = invalid then return
-    reqCat = SafeToString(state.categoryId, "all").Trim()
+    reqCat = DiskNormalizeCatId(state.categoryId, "all")
     if reqCat = "" or reqCat = "all" or reqCat = "favorites" then return
-    cleanRowCat = SafeToString(rowCat, "0").Trim()
-    if cleanRowCat = reqCat then
+    cleanRowCat = DiskNormalizeCatId(rowCat, "0")
+    matched = (cleanRowCat = reqCat)
+    if not matched and catsCsv <> "" then
+        for each part in catsCsv.Split(",")
+            if DiskNormalizeCatId(part, "") = reqCat then
+                matched = true
+                exit for
+            end if
+        end for
+    end if
+    if matched then
         state.matchCount = SafeToInt(state.matchCount, 0) + 1
     else
         state.mismatchCount = SafeToInt(state.mismatchCount, 0) + 1
-        if state.foreignCats = invalid then state.foreignCats = {}
+        if state.foreignCats = invalid then
+            state.foreignCats = CreateObject("roAssociativeArray")
+            state.foreignCats.SetModeCaseSensitive()
+        end if
         if cleanRowCat <> "" and cleanRowCat <> "0" then state.foreignCats[cleanRowCat] = true
     end if
     fCount = 0
@@ -130,14 +251,11 @@ sub DiskTrackCategoryMismatch(state as object, rowCat as string)
     mCount = SafeToInt(state.mismatchCount, 0)
     hCount = SafeToInt(state.matchCount, 0)
     knownCats = SafeToInt(state.knownCategoryCount, 0)
-    ' Prova 1: resposta mistura itens da categoria pedida com >=2 categorias alheias majoritarias (catalogos pequenos/medios)
     if hCount >= 1 and fCount >= 2 and mCount >= 5 and (mCount > hCount or fCount >= 3) then
         state.mismatch = true
         state.isGlobalDump = true
         return
     end if
-    ' Prova 2: dump amplo de multiplas categorias alheias; quando conhecemos o total de categorias da conta,
-    ' exige cobertura ampla (>=1/3 das categorias ou >=250 itens) para nao dar falso positivo em categorias virtuais (Lancamentos/4K)
     if fCount >= 3 and mCount > 50 and state.count > 100 then
         if knownCats <= 0 or (fCount * 3) >= knownCats or mCount >= 250 then
             state.mismatch = true
@@ -149,9 +267,9 @@ end sub
 ' A compact row contains no direct_source, playback URL, synopsis or API credentials.
 function DiskCompactRow(raw as object, kind as string, secrets = invalid as dynamic, requestedCategory = "" as string) as object
     if raw = invalid or type(raw) <> "roAssociativeArray" then return invalid
-    id = SafeToString(raw.stream_id, "")
-    if kind = "series" then id = SafeToString(raw.series_id, "")
-    if id = "" then id = SafeToString(raw.id, "")
+    id = DiskNormalizeCatId(raw.stream_id, "")
+    if kind = "series" then id = DiskNormalizeCatId(raw.series_id, "")
+    if id = "" then id = DiskNormalizeCatId(raw.id, "")
     if id = "" then return invalid
     poster = SafeToString(raw.stream_icon, SafeToString(raw.cover, ""))
     if SanitizeUrl(poster) <> poster then poster = ""
@@ -162,21 +280,31 @@ function DiskCompactRow(raw as object, kind as string, secrets = invalid as dyna
             end if
         end for
     end if
-    reqCat = SafeToString(requestedCategory, "").Trim()
-    effectiveCat = SafeToString(raw.category_id, "0").Trim()
-    if effectiveCat = "" then effectiveCat = "0"
+    allCatsCsv = DiskExtractAllCatIdsCsv(raw)
+    reqCat = DiskNormalizeCatId(requestedCategory, "")
+    effectiveCat = DiskNormalizeCatId(raw.category_id, "0")
+    if effectiveCat = "0" and allCatsCsv <> "" and allCatsCsv <> "0" then
+        parts = allCatsCsv.Split(",")
+        if parts.Count() > 0 and DiskNormalizeCatId(parts[0], "") <> "" then
+            effectiveCat = DiskNormalizeCatId(parts[0], "0")
+        end if
+    end if
+    ' Strict P0: NEVER stamp foreign or "0" items with reqCat unless raw truly belongs to reqCat.
     if reqCat <> "" and reqCat <> "all" and reqCat <> "favorites" then
-        if DiskMatchesRequestedCategory(raw, reqCat) or effectiveCat = "0" then
+        if DiskMatchesRequestedCategory(raw, reqCat) then
             effectiveCat = reqCat
         end if
     end if
-    return [id, SafeToString(raw.name, SafeToString(raw.title,"")), effectiveCat, poster, SafeToString(raw.container_extension, ""), SafeToInt(raw.added, 0)]
+    return [id, SafeToString(raw.name, SafeToString(raw.title,"")), effectiveCat, poster, SafeToString(raw.container_extension, ""), SafeToInt(raw.added, 0), allCatsCsv]
 end function
 
 function DiskHydrate(row as object, kind as string) as object
     mediaType = "movie"
     if kind = "series" then mediaType = "series"
     item = {id: row[0], title: row[1], categoryId: row[2], iconUrl: row[3], containerExtension: row[4], addedTimestamp: row[5], itemType: mediaType, contentType: mediaType}
+    if row.Count() >= 7 and SafeToString(row[6], "") <> "" then
+        item.categoryIds = row[6].Split(",")
+    end if
     if kind = "series" then
         item.seriesId = SafeToInt(row[0], 0)
     else
@@ -185,14 +313,37 @@ function DiskHydrate(row as object, kind as string) as object
     return item
 end function
 
+function DiskMergeCatsCsv(existingCsv as string, extraCsv as string) as string
+    seen = CreateObject("roAssociativeArray")
+    seen.SetModeCaseSensitive()
+    merged = []
+    for each src in [existingCsv, extraCsv]
+        if src <> "" then
+            for each part in src.Split(",")
+                tok = DiskNormalizeCatId(part, "")
+                if tok <> "" and tok <> "0" and seen[tok] <> true then
+                    seen[tok] = true
+                    merged.Push(tok)
+                end if
+            end for
+        end if
+    end for
+    if merged.Count() = 0 then return "0"
+    res = merged[0]
+    for i = 1 to merged.Count() - 1
+        res = res + "," + merged[i]
+    end for
+    return res
+end function
+
 sub DiskFlush(state as object)
     if state.batch.Count() = 0 then return
     path = state.prefix + "_" + state.pages.ToStr() + ".json"
     text = FormatJson(state.batch)
     state.bytes = state.bytes + DiskUtf8Size(text)
     ' Capacity failure is explicit, never a silently truncated successful catalog.
-    if state.bytes > 16777216 then
-        print "[JESSFLIX_LOG][CATEGORY_RESPONSE_OVERSIZED] compact_file_budget=16MiB"
+    if state.bytes > 50331648 then
+        print "[JESSFLIX_LOG][CATEGORY_RESPONSE_OVERSIZED] compact_file_budget=48MiB"
         state.failed = true
         return
     end if
@@ -206,14 +357,30 @@ sub DiskFlush(state as object)
         if state.categoryId <> "all" and state.categoryId <> "favorites" and state.mismatch <> true then
             state.policyContext.trustedCategoryId = state.categoryId
         end if
+        if state.categoryRanges <> invalid then state.categoryRanges.SetModeCaseSensitive()
         count=0
         for each row in state.batch
             if DiskRowAllowed(state.policyContext,row,state.kind,false) then
-                range=state.categoryRanges[row[2]]
-                if range=invalid then range={first:state.pages,last:state.pages,count:0}
-                range.last=state.pages:range.count=range.count+1
-                state.categoryRanges[row[2]]=range
-                if state.categoryId="all" or row[2]=state.categoryId or state.mismatch<>true then count=count+1
+                catList = [DiskNormalizeCatId(row[2], "0")]
+                if row.Count() >= 7 and SafeToString(row[6], "") <> "" then
+                    seenRowCats = CreateObject("roAssociativeArray")
+                    seenRowCats.SetModeCaseSensitive()
+                    seenRowCats[catList[0]] = true
+                    for each pCat in row[6].Split(",")
+                        cleanPCat = DiskNormalizeCatId(pCat, "")
+                        if cleanPCat <> "" and cleanPCat <> "0" and seenRowCats[cleanPCat] <> true then
+                            seenRowCats[cleanPCat] = true
+                            catList.Push(cleanPCat)
+                        end if
+                    end for
+                end if
+                for each rangeCat in catList
+                    range=state.categoryRanges[rangeCat]
+                    if range=invalid then range={first:state.pages,last:state.pages,count:0}
+                    range.last=state.pages:range.count=range.count+1
+                    state.categoryRanges[rangeCat]=range
+                end for
+                if state.categoryId="all" or DiskRowMatchesCategory(row, state.categoryId) then count=count+1
             end if
         end for
         state.policyStats.pages.Push(count)
@@ -271,20 +438,40 @@ sub DiskFeed(state as object, bytes as object)
                 if byte = 125 then state.depth = state.depth - 1
             end if
             if state.depth = 0 then
+                state.serverRawCount = SafeToInt(state.serverRawCount, 0) + 1
                 raw = ParseJson(state.record.ToAsciiString())
                 state.record = DiskNewBytes()
                 if type(raw) = "roAssociativeArray" then
                     row = DiskCompactRow(raw, state.kind, state.secrets, state.categoryId)
                     raw = invalid
                     if row <> invalid then
-                        DiskTrackCategoryMismatch(state, row[2])
-                        DiskRecordFingerprintRow(state, row[0])
-                        rowBytes = DiskUtf8Size(FormatJson(row))
-                        if state.batch.Count() > 0 and state.batchBytes + rowBytes > 65536 then DiskFlush(state)
-                        state.batch.Push(row)
-                        state.batchBytes = state.batchBytes + rowBytes
-                        state.count = state.count + 1
-                        if state.batch.Count() = 64 or state.batchBytes >= 65536 then DiskFlush(state)
+                        dupKey = state.kind + ":" + row[0]
+                        if state.seenIds <> invalid and state.seenIds[dupKey] = true then
+                            state.discardedDuplicate = SafeToInt(state.discardedDuplicate, 0) + 1
+                            ' Merge categories if still in current batch
+                            for each bRow in state.batch
+                                if bRow[0] = row[0] and row.Count() >= 7 then
+                                    oldCsv = row[6]
+                                    if bRow.Count() >= 7 then oldCsv = SafeToString(bRow[6], "")
+                                    mergedCsv = DiskMergeCatsCsv(oldCsv, SafeToString(row[6], ""))
+                                    if bRow.Count() >= 7 then bRow[6] = mergedCsv else bRow.Push(mergedCsv)
+                                    exit for
+                                end if
+                            end for
+                        else
+                            if state.seenIds <> invalid then state.seenIds[dupKey] = true
+                            catsCsv = ""
+                            if row.Count() >= 7 then catsCsv = SafeToString(row[6], "")
+                            if DiskNormalizeCatId(row[2], "0") = "0" then state.uncategorizedCount = SafeToInt(state.uncategorizedCount, 0) + 1
+                            DiskTrackCategoryMismatch(state, row[2], catsCsv)
+                            DiskRecordFingerprintRow(state, row[0])
+                            rowBytes = DiskUtf8Size(FormatJson(row))
+                            if state.batch.Count() > 0 and state.batchBytes + rowBytes > 65536 then DiskFlush(state)
+                            state.batch.Push(row)
+                            state.batchBytes = state.batchBytes + rowBytes
+                            state.count = state.count + 1
+                            if state.batch.Count() = 64 or state.batchBytes >= 65536 then DiskFlush(state)
+                        end if
                     else
                         state.skippedInvalid = SafeToInt(state.skippedInvalid, 0) + 1
                     end if
@@ -325,7 +512,8 @@ function DiskBuildFile(path as string, prefix as string, kind as string, categor
                 state.policyContext={hidden:policy.hidden,diskAdultMaps:{}}
                 state.policyContext.diskAdultMaps[kind]=policy.adult
                 state.policyStats={pages:[],total:0}
-                state.categoryRanges={}
+                state.categoryRanges=CreateObject("roAssociativeArray")
+                state.categoryRanges.SetModeCaseSensitive()
                 state.rangePolicyKey=SafeToString(policy.rangeKey,"")
                 state.policyKey=policy.key
             end if
@@ -335,7 +523,7 @@ function DiskBuildFile(path as string, prefix as string, kind as string, categor
     fileSize = DiskFileSize(path)
     if fileSize <= 0 then return invalid
     usedFastParse = false
-    if category <> "all" and (fileSize <= 786432 or fileSize <= 2621440) then
+    if fileSize <= 262144 then
         rawJsonText = DiskStripUtf8Bom(ReadAsciiFile(path))
         if rawJsonText <> invalid and Len(rawJsonText) > 0 then
             parsedArr = DiskCoerceJsonCatalogArray(ParseJson(rawJsonText))
@@ -353,21 +541,40 @@ function DiskBuildFile(path as string, prefix as string, kind as string, categor
                             exit for
                         end if
                     end if
+                    state.serverRawCount = SafeToInt(state.serverRawCount, 0) + 1
                     raw = parsedArr[idx]
                     parsedArr[idx] = invalid
                     if type(raw) = "roAssociativeArray" then
                         row = DiskCompactRow(raw, state.kind, state.secrets, state.categoryId)
                         raw = invalid
                         if row <> invalid then
-                            DiskTrackCategoryMismatch(state, row[2])
-                            DiskRecordFingerprintRow(state, row[0])
-                            rowBytes = Len(row[0]) + Len(row[1]) + Len(row[2]) + Len(row[3]) + Len(row[4]) + 28
-                            if state.batch.Count() > 0 and state.batchBytes + rowBytes > 65536 then DiskFlush(state)
-                            state.batch.Push(row)
-                            state.batchBytes = state.batchBytes + rowBytes
-                            state.count = state.count + 1
-                            if state.batch.Count() = 64 or state.batchBytes >= 65536 then DiskFlush(state)
-                            if state.failed then exit for
+                            dupKey = state.kind + ":" + row[0]
+                            if state.seenIds <> invalid and state.seenIds[dupKey] = true then
+                                state.discardedDuplicate = SafeToInt(state.discardedDuplicate, 0) + 1
+                                for each bRow in state.batch
+                                    if bRow[0] = row[0] and row.Count() >= 7 then
+                                        oldCsv = row[6]
+                                        if bRow.Count() >= 7 then oldCsv = SafeToString(bRow[6], "")
+                                        mergedCsv = DiskMergeCatsCsv(oldCsv, SafeToString(row[6], ""))
+                                        if bRow.Count() >= 7 then bRow[6] = mergedCsv else bRow.Push(mergedCsv)
+                                        exit for
+                                    end if
+                                end for
+                            else
+                                if state.seenIds <> invalid then state.seenIds[dupKey] = true
+                                catsCsv = ""
+                                if row.Count() >= 7 then catsCsv = SafeToString(row[6], "")
+                                if DiskNormalizeCatId(row[2], "0") = "0" then state.uncategorizedCount = SafeToInt(state.uncategorizedCount, 0) + 1
+                                DiskTrackCategoryMismatch(state, row[2], catsCsv)
+                                DiskRecordFingerprintRow(state, row[0])
+                                rowBytes = Len(row[0]) + Len(row[1]) + Len(row[2]) + Len(row[3]) + Len(row[4]) + 36
+                                if state.batch.Count() > 0 and state.batchBytes + rowBytes > 65536 then DiskFlush(state)
+                                state.batch.Push(row)
+                                state.batchBytes = state.batchBytes + rowBytes
+                                state.count = state.count + 1
+                                if state.batch.Count() = 64 or state.batchBytes >= 65536 then DiskFlush(state)
+                                if state.failed then exit for
+                            end if
                         else
                             state.skippedInvalid = SafeToInt(state.skippedInvalid, 0) + 1
                         end if
@@ -403,6 +610,7 @@ function DiskBuildFile(path as string, prefix as string, kind as string, categor
     end if
     if not state.ended or state.depth <> 0 then state.failed = true
     if not state.failed then DiskFlush(state)
+    state.seenIds = invalid
     if state.failed then
         DiskRemove(prefix + "_" + state.pages.ToStr() + ".json")
         DiskDelete({prefix: prefix, pages: state.pages})
@@ -410,7 +618,7 @@ function DiskBuildFile(path as string, prefix as string, kind as string, categor
     end if
     if state.mismatch then print "[JESSFLIX_LOG][CATEGORY_FILTER_IGNORED] retained_on_disk_only=true"
     if state.count > 5000 then print "[JESSFLIX_LOG][CATEGORY_RESPONSE_OVERSIZED] compact_disk_fallback=true"
-    manifest = {version: 153, schemaRev: 213, kind: kind, categoryId: category, prefix: prefix, pages: state.pages, totalAvailable: state.count, bytes: state.bytes, filterIgnored: (state.mismatch = true), isGlobalDump: (state.isGlobalDump = true), matchCount: SafeToInt(state.matchCount, 0), mismatchCount: SafeToInt(state.mismatchCount, 0), fingerprint: DiskBuildFingerprint(state), residentCount: 0}
+    manifest = {version: 153, schemaRev: 300, kind: kind, categoryId: category, prefix: prefix, pages: state.pages, totalAvailable: state.count, serverRawCount: SafeToInt(state.serverRawCount, state.count), processedCount: state.count, discardedInvalid: SafeToInt(state.skippedInvalid, 0), discardedDuplicate: SafeToInt(state.discardedDuplicate, 0), uncategorizedCount: SafeToInt(state.uncategorizedCount, 0), bytes: state.bytes, filterIgnored: (state.mismatch = true), isGlobalDump: (state.isGlobalDump = true), matchCount: SafeToInt(state.matchCount, 0), mismatchCount: SafeToInt(state.mismatchCount, 0), fingerprint: DiskBuildFingerprint(state), residentCount: 0}
     if state.policyStats<>invalid then
         if not state.mismatch then
             manifest.pageStats=state.policyStats
@@ -464,10 +672,10 @@ function DiskCachePut(cache as object, manifest as object) as object
             if entry.kind = manifest.kind and entry.categoryId <> "all" then categories = categories + 1
             bytes = bytes + entry.bytes
         end for
-        if categories <= 10 and bytes <= 67108864 then exit while
+        if categories <= 24 and bytes <= 134217728 then exit while
         if nextCache.Count() <= 1 then exit while
         index = 0
-        if categories > 10 then
+        if categories > 24 then
             while index < nextCache.Count() - 1
                 if nextCache[index].kind = manifest.kind and nextCache[index].categoryId <> "all" then exit while
                 index = index + 1
@@ -567,7 +775,7 @@ function DiskQuery(store as object, request as object) as object
                 end if
                 countInPage = 0
                 for each row in rows
-                    matches = (category = "all" or category = row[2] or (manifest.categoryId = category and manifest.filterIgnored <> true) or personal or searching or category = "favorites")
+                    matches = (personal or searching or category = "favorites" or DiskRowMatchesCategory(row, category))
                     media = "movie"
                     if currentKind = "series" then media = "series"
                     key = media + ":" + row[0]
@@ -819,7 +1027,7 @@ function DiskReadJson(path as string) as dynamic
     end if
     for each row in rows
         if type(row) <> "roArray" then return invalid
-        if row.Count() <> 6 then return invalid
+        if row.Count() < 6 then return invalid
         for i = 0 to 4
             if type(row[i]) <> "roString" and type(row[i]) <> "String" then return invalid
         end for
@@ -868,7 +1076,7 @@ function DiskQuickPage(store as object, request as object) as dynamic
                     return result
                 end if
                 for each row in rows
-                    if (category = "all" or row[2] = category or (manifest.categoryId = category and manifest.filterIgnored <> true)) and DiskRowAllowed(store, row, kind, false) then
+                    if DiskRowMatchesCategory(row, category) and DiskRowAllowed(store, row, kind, false) then
                         if skip > 0 then
                             skip = skip - 1
                         else
@@ -1121,7 +1329,7 @@ end function
 ' Descriptor validity includes every compact block, not just the manifest marker.
 function DiskManifestValid(entry as object) as boolean
     if entry = invalid or type(entry) <> "roAssociativeArray" then return false
-    if SafeToInt(entry.schemaRev, 0) < 213 then return false
+    if SafeToInt(entry.schemaRev, 0) < 300 then return false
     if SafeToString(entry.categoryId, "") = "" or SafeToString(entry.prefix, "") = "" then return false
     if entry.pages=0 and entry.totalAvailable>0 then return false
     fs=CreateObject("roFileSystem")
@@ -1353,7 +1561,7 @@ function SearchIndexParseValidMeta(rawText as string, scopeHash as string, kind 
     parsed = ParseJson(rawText)
     if type(parsed) <> "roAssociativeArray" then return invalid
     if SafeToInt(parsed.version, 0) <> 1 then return invalid
-    if SafeToInt(parsed.schemaRev, 0) < 213 then return invalid
+    if SafeToInt(parsed.schemaRev, 0) < 300 then return invalid
     if SafeToString(parsed.scopeHash, "") <> scopeHash then return invalid
     if SafeToString(parsed.kind, "") <> kind then return invalid
     if type(parsed.segments) <> "roAssociativeArray" then return invalid
@@ -1382,7 +1590,7 @@ function SearchIndexReadMeta(scopeKey as string, kind as string) as object
     return {
         root: SearchIndexPrimaryRoot(),
         scopeHash: scopeHash,
-        meta: {version: 1, schemaRev: 213, scopeHash: scopeHash, kind: kind, updatedAt: 0, segments: freshSegments},
+        meta: {version: 1, schemaRev: 300, scopeHash: scopeHash, kind: kind, updatedAt: 0, segments: freshSegments},
         existed: false
     }
 end function
@@ -1518,6 +1726,8 @@ function SearchIndexNewSegmentState(root as string, scopeHash as string, kind as
     baseMap.SetModeCaseSensitive()
     seenIds = CreateObject("roAssociativeArray")
     seenIds.SetModeCaseSensitive()
+    foreignCats = CreateObject("roAssociativeArray")
+    foreignCats.SetModeCaseSensitive()
     return {
         root: root,
         scopeHash: scopeHash,
@@ -1542,13 +1752,17 @@ function SearchIndexNewSegmentState(root as string, scopeHash as string, kind as
         chunks: 0,
         chunkSizes: [],
         count: 0,
+        serverRawCount: 0,
+        discardedInvalid: 0,
+        discardedDuplicate: 0,
+        uncategorizedCount: 0,
         bytes: 0,
         mismatch: false,
         isGlobalDump: false,
         matchCount: 0,
         mismatchCount: 0,
         knownCategoryCount: 0,
-        foreignCats: {},
+        foreignCats: foreignCats,
         firstIds: [],
         lastId: "",
         rawPosterBytes: 0,
@@ -1604,20 +1818,36 @@ sub SearchIndexFlushChunk(state as object)
     state.rowBytesAccum = 0
 end sub
 
-sub SearchIndexPushRecord(state as object, stableId as string, titleText as string, rowCatId as string, rawPoster as string, extText as string, addedTs as integer)
+sub SearchIndexPushRecord(state as object, stableId as string, titleText as string, rowCatId as string, rawPoster as string, extText as string, addedTs as integer, allCatsCsv = "" as string)
     if stableId = "" then return
     mediaType = "movie"
     if state.kind = "series" then mediaType = "series"
     dedupKey = mediaType + ":" + stableId
-    if state.seenIds[dedupKey] = true then return
+    if state.seenIds[dedupKey] = true then
+        state.discardedDuplicate = SafeToInt(state.discardedDuplicate, 0) + 1
+        for each existingRow in state.rows
+            if existingRow[0] = stableId and allCatsCsv <> "" then
+                oldCsv = SafeToString(existingRow[3], "")
+                if existingRow.Count() >= 8 then oldCsv = SafeToString(existingRow[7], oldCsv)
+                mergedCsv = DiskMergeCatsCsv(oldCsv, allCatsCsv)
+                if existingRow.Count() >= 8 then existingRow[7] = mergedCsv else existingRow.Push(mergedCsv)
+                exit for
+            end if
+        end for
+        return
+    end if
     state.seenIds[dedupKey] = true
+    if DiskNormalizeCatId(rowCatId, "0") = "0" then
+        state.uncategorizedCount = SafeToInt(state.uncategorizedCount, 0) + 1
+    end if
     clockNorm = PerfStart()
     cleanPoster = SearchIndexSanitizePoster(rawPoster, state.secrets)
     posterRef = SearchIndexEncodePoster(cleanPoster, state.bases, state.baseMap, state)
     normTitle = SearchNormalizeTitle(titleText)
     state.normMs = state.normMs + clockNorm.TotalMilliseconds()
-    sidxRow = [stableId, titleText, normTitle, rowCatId, posterRef, extText, addedTs]
-    rowBytes = Len(stableId) + (Len(titleText) * 2) + Len(normTitle) + Len(rowCatId) + Len(posterRef) + Len(extText) + 32
+    if allCatsCsv = "" then allCatsCsv = DiskNormalizeCatId(rowCatId, "0")
+    sidxRow = [stableId, titleText, normTitle, rowCatId, posterRef, extText, addedTs, allCatsCsv]
+    rowBytes = Len(stableId) + (Len(titleText) * 2) + Len(normTitle) + Len(rowCatId) + Len(posterRef) + Len(extText) + Len(allCatsCsv) + 36
     if state.rows.Count() > 0 and (state.rows.Count() >= 250 or state.rowBytesAccum + rowBytes > 49152) then
         SearchIndexFlushChunk(state)
         if state.failed then return
@@ -1625,8 +1855,8 @@ sub SearchIndexPushRecord(state as object, stableId as string, titleText as stri
         state.rawPosterBytes = state.rawPosterBytes - DiskUtf8Size(cleanPoster)
         state.storedPosterBytes = state.storedPosterBytes - DiskUtf8Size(posterRef)
         posterRef = SearchIndexEncodePoster(cleanPoster, state.bases, state.baseMap, state)
-        sidxRow = [stableId, titleText, normTitle, rowCatId, posterRef, extText, addedTs]
-        rowBytes = Len(stableId) + (Len(titleText) * 2) + Len(normTitle) + Len(rowCatId) + Len(posterRef) + Len(extText) + 32
+        sidxRow = [stableId, titleText, normTitle, rowCatId, posterRef, extText, addedTs, allCatsCsv]
+        rowBytes = Len(stableId) + (Len(titleText) * 2) + Len(normTitle) + Len(rowCatId) + Len(posterRef) + Len(extText) + Len(allCatsCsv) + 36
     end if
     state.rows.Push(sidxRow)
     state.rowBytesAccum = state.rowBytesAccum + rowBytes
@@ -1682,26 +1912,38 @@ sub SearchIndexFeedBytes(state as object, bytes as object)
                 if byte = 125 then state.depth = state.depth - 1
             end if
             if state.depth = 0 then
+                state.serverRawCount = SafeToInt(state.serverRawCount, 0) + 1
                 clockRecParse = PerfStart()
                 rawObj = ParseJson(state.record.ToAsciiString())
                 state.parseJsonMs = state.parseJsonMs + clockRecParse.TotalMilliseconds()
                 state.record = DiskNewBytes()
                 if type(rawObj) = "roAssociativeArray" then
-                    stableId = ResolveStableMediaId(rawObj, mediaType)
+                    stableId = DiskNormalizeCatId(rawObj.stream_id, "")
+                    if state.kind = "series" then stableId = DiskNormalizeCatId(rawObj.series_id, "")
+                    if stableId = "" then stableId = DiskNormalizeCatId(rawObj.id, "")
                     if stableId <> "" then
                         titleText = SafeToString(rawObj.name, SafeToString(rawObj.title, ""))
-                        rowCatId = SafeToString(rawObj.category_id, state.categoryId)
+                        allCatsCsv = DiskExtractAllCatIdsCsv(rawObj)
+                        rowCatId = DiskNormalizeCatId(rawObj.category_id, "0")
+                        if rowCatId = "0" and allCatsCsv <> "" and allCatsCsv <> "0" then
+                            firstParts = allCatsCsv.Split(",")
+                            if firstParts.Count() > 0 then rowCatId = DiskNormalizeCatId(firstParts[0], "0")
+                        end if
                         if state.categoryId <> "" and state.categoryId <> "all" and state.categoryId <> "favorites" then
-                            if DiskMatchesRequestedCategory(rawObj, state.categoryId) or rowCatId = "" or rowCatId = "0" then rowCatId = state.categoryId
+                            if DiskMatchesRequestedCategory(rawObj, state.categoryId) then rowCatId = state.categoryId
                         end if
                         rawPoster = SafeToString(rawObj.stream_icon, SafeToString(rawObj.cover, ""))
                         extText = SafeToString(rawObj.container_extension, "")
                         addedTs = SafeToInt(rawObj.added, 0)
                         rawObj = invalid
-                        DiskTrackCategoryMismatch(state, rowCatId)
+                        DiskTrackCategoryMismatch(state, rowCatId, allCatsCsv)
                         DiskRecordFingerprintRow(state, stableId)
-                        SearchIndexPushRecord(state, stableId, titleText, rowCatId, rawPoster, extText, addedTs)
+                        SearchIndexPushRecord(state, stableId, titleText, rowCatId, rawPoster, extText, addedTs, allCatsCsv)
+                    else
+                        state.discardedInvalid = SafeToInt(state.discardedInvalid, 0) + 1
                     end if
+                else
+                    state.discardedInvalid = SafeToInt(state.discardedInvalid, 0) + 1
                 end if
                 rawObj = invalid
                 state.expect = "separator"
@@ -1743,6 +1985,10 @@ function SearchIndexCommitSegment(metaCtx as object, state as object, oldSeg as 
         chunks: state.chunks,
         chunkSizes: state.chunkSizes,
         count: state.count,
+        serverRawCount: SafeToInt(state.serverRawCount, state.count),
+        discardedInvalid: SafeToInt(state.discardedInvalid, 0),
+        discardedDuplicate: SafeToInt(state.discardedDuplicate, 0),
+        uncategorizedCount: SafeToInt(state.uncategorizedCount, 0),
         bytes: state.bytes,
         filterIgnored: (state.mismatch = true),
         isGlobalDump: (state.isGlobalDump = true),
@@ -1753,7 +1999,7 @@ function SearchIndexCommitSegment(metaCtx as object, state as object, oldSeg as 
         storedPosterBytes: state.storedPosterBytes,
         updatedAt: CreateObject("roDateTime").AsSeconds()
     }
-    metaCtx.meta.schemaRev = 213
+    metaCtx.meta.schemaRev = 300
     metaCtx.meta.segments[state.catHash] = segEntry
     metaCtx.meta.updatedAt = segEntry.updatedAt
     metaPath = SearchIndexMetaPath(state.root, state.scopeHash, state.kind)
@@ -1802,7 +2048,7 @@ function SearchIndexBuildFromRawFile(path as string, scopeKey as string, kind as
         state.knownCategoryCount = SafeToInt(m.top.compactPolicy.totalCategories, 0)
     end if
     usedFastNative = false
-    if fileSize > 0 and (fileSize <= 786432 or fileSize <= 2621440) then
+    if fileSize > 0 and fileSize <= 262144 then
         clockNative = PerfStart()
         rawJsonText = DiskStripUtf8Bom(ReadAsciiFile(path))
         if rawJsonText <> invalid and Len(rawJsonText) > 0 then
@@ -1825,25 +2071,37 @@ function SearchIndexBuildFromRawFile(path as string, scopeKey as string, kind as
                             exit for
                         end if
                     end if
+                    state.serverRawCount = SafeToInt(state.serverRawCount, 0) + 1
                     rawObj = parsedArr[idx]
                     parsedArr[idx] = invalid
                     if type(rawObj) = "roAssociativeArray" then
-                        stableId = ResolveStableMediaId(rawObj, mediaType)
+                        stableId = DiskNormalizeCatId(rawObj.stream_id, "")
+                        if kind = "series" then stableId = DiskNormalizeCatId(rawObj.series_id, "")
+                        if stableId = "" then stableId = DiskNormalizeCatId(rawObj.id, "")
                         if stableId <> "" then
                             titleText = SafeToString(rawObj.name, SafeToString(rawObj.title, ""))
-                            rowCatId = SafeToString(rawObj.category_id, category)
+                            allCatsCsv = DiskExtractAllCatIdsCsv(rawObj)
+                            rowCatId = DiskNormalizeCatId(rawObj.category_id, "0")
+                            if rowCatId = "0" and allCatsCsv <> "" and allCatsCsv <> "0" then
+                                firstParts = allCatsCsv.Split(",")
+                                if firstParts.Count() > 0 then rowCatId = DiskNormalizeCatId(firstParts[0], "0")
+                            end if
                             if category <> "" and category <> "all" and category <> "favorites" then
-                                if DiskMatchesRequestedCategory(rawObj, category) or rowCatId = "" or rowCatId = "0" then rowCatId = category
+                                if DiskMatchesRequestedCategory(rawObj, category) then rowCatId = category
                             end if
                             rawPoster = SafeToString(rawObj.stream_icon, SafeToString(rawObj.cover, ""))
                             extText = SafeToString(rawObj.container_extension, "")
                             addedTs = SafeToInt(rawObj.added, 0)
                             rawObj = invalid
-                            DiskTrackCategoryMismatch(state, rowCatId)
+                            DiskTrackCategoryMismatch(state, rowCatId, allCatsCsv)
                             DiskRecordFingerprintRow(state, stableId)
-                            SearchIndexPushRecord(state, stableId, titleText, rowCatId, rawPoster, extText, addedTs)
+                            SearchIndexPushRecord(state, stableId, titleText, rowCatId, rawPoster, extText, addedTs, allCatsCsv)
                             if state.failed then exit for
+                        else
+                            state.discardedInvalid = SafeToInt(state.discardedInvalid, 0) + 1
                         end if
+                    else
+                        state.discardedInvalid = SafeToInt(state.discardedInvalid, 0) + 1
                     end if
                     rawObj = invalid
                 end for
@@ -2007,10 +2265,14 @@ function SearchIndexMaterializeNavManifest(scopeKey as string, kind as string, c
             hydratedPoster = SearchIndexExpandPoster(SafeToString(sRow[4], ""), bases)
             addedTs = 0
             if sRow.Count() >= 7 then addedTs = SafeToInt(sRow[6], 0)
-            compactRow = [SafeToString(sRow[0], ""), SafeToString(sRow[1], ""), SafeToString(sRow[3], category), hydratedPoster, SafeToString(sRow[5], ""), addedTs]
-            DiskTrackCategoryMismatch(navState, compactRow[2])
+            rowCat = SafeToString(sRow[3], category)
+            allCatsCsv = rowCat
+            if sRow.Count() >= 8 and SafeToString(sRow[7], "") <> "" then allCatsCsv = SafeToString(sRow[7], "")
+            compactRow = [SafeToString(sRow[0], ""), SafeToString(sRow[1], ""), rowCat, hydratedPoster, SafeToString(sRow[5], ""), addedTs, allCatsCsv]
+            if DiskNormalizeCatId(compactRow[2], "0") = "0" then navState.uncategorizedCount = SafeToInt(navState.uncategorizedCount, 0) + 1
+            DiskTrackCategoryMismatch(navState, compactRow[2], allCatsCsv)
             DiskRecordFingerprintRow(navState, compactRow[0])
-            rowBytes = Len(compactRow[0]) + Len(compactRow[1]) + Len(compactRow[2]) + Len(compactRow[3]) + Len(compactRow[4]) + 28
+            rowBytes = Len(compactRow[0]) + Len(compactRow[1]) + Len(compactRow[2]) + Len(compactRow[3]) + Len(compactRow[4]) + Len(allCatsCsv) + 36
             if navState.batch.Count() > 0 and navState.batchBytes + rowBytes > 65536 then DiskFlush(navState)
             navState.batch.Push(compactRow)
             navState.batchBytes = navState.batchBytes + rowBytes
@@ -2027,7 +2289,7 @@ function SearchIndexMaterializeNavManifest(scopeKey as string, kind as string, c
         DiskDelete({prefix: navPrefix, pages: navState.pages})
         return invalid
     end if
-    manifest = {version: 153, schemaRev: 213, kind: kind, categoryId: category, prefix: navPrefix, pages: navState.pages, totalAvailable: navState.count, bytes: navState.bytes, filterIgnored: (navState.mismatch = true), isGlobalDump: (navState.isGlobalDump = true), matchCount: SafeToInt(navState.matchCount, 0), mismatchCount: SafeToInt(navState.mismatchCount, 0), fingerprint: DiskBuildFingerprint(navState), residentCount: 0}
+    manifest = {version: 153, schemaRev: 300, kind: kind, categoryId: category, prefix: navPrefix, pages: navState.pages, totalAvailable: navState.count, serverRawCount: SafeToInt(seg.serverRawCount, navState.count), processedCount: navState.count, discardedInvalid: SafeToInt(seg.discardedInvalid, 0), discardedDuplicate: SafeToInt(seg.discardedDuplicate, 0), uncategorizedCount: SafeToInt(navState.uncategorizedCount, 0), bytes: navState.bytes, filterIgnored: (navState.mismatch = true), isGlobalDump: (navState.isGlobalDump = true), matchCount: SafeToInt(navState.matchCount, 0), mismatchCount: SafeToInt(navState.mismatchCount, 0), fingerprint: DiskBuildFingerprint(navState), residentCount: 0}
     if navState.policyStats <> invalid then
         if not navState.mismatch then
             manifest.pageStats = navState.policyStats
@@ -2520,7 +2782,7 @@ function DiskResolveSearch(request as object, taskCache = invalid as dynamic) as
                                     chunkObj = SearchIndexReadChunk(chunkPath)
                                     if chunkObj <> invalid and type(taskCache) = "roAssociativeArray" and type(taskCache.chunkCache) = "roAssociativeArray" then
                                         if taskCache.chunkCacheOrder = invalid then taskCache.chunkCacheOrder = []
-                                        if taskCache.chunkCacheOrder.Count() >= 50 then
+                                        if taskCache.chunkCacheOrder.Count() >= 8 then
                                             evictedChunkPath = taskCache.chunkCacheOrder.Shift()
                                             taskCache.chunkCache.Delete(evictedChunkPath)
                                         end if

@@ -16,6 +16,7 @@
         <field id="diagnosticRequest" type="assocarray" alwaysNotify="true" />
         <field id="probeResult" type="assocarray" onChange="onProbeResultChanged" />
         <field id="nextEpisodeRequest" type="assocarray" alwaysNotify="true" />
+        <field id="prevEpisodeRequest" type="assocarray" alwaysNotify="true" />
         <field id="seriesEpisodesData" type="assocarray" onChange="onSeriesEpisodesDataChanged" />
         <field id="seriesProgressMap" type="assocarray" onChange="onSeriesProgressMapChanged" />
         <field id="episodeSwitchRequest" type="assocarray" alwaysNotify="true" />
@@ -43,12 +44,12 @@
     <script type="text/brightscript" uri="pkg:/components/screens/VideoPlayerScreen.brs" />
 
     <children>
-        <!-- Node Nativo de Vídeo Roku em Tela Cheia 1920x1080 -->
+        <!-- Node Nativo de Vídeo Roku em Tela Cheia 1920x1080 (Controles R3 Customizados) -->
         <Video
             id="rokuVideo"
             width="1920"
             height="1080"
-            enableUI="true" />
+            enableUI="false" />
 
         <Group id="previewOverlay" translation="[1120,155]" visible="false">
       <Rectangle translation="[0,0]" width="765" height="68" color="0x030304B8" />
@@ -63,55 +64,146 @@
       <Rectangle id="previewFocusRight" translation="[761,0]" width="4" height="420" color="0xEB040BFF" visible="false" />
     </Group>
 
-        <!-- Overlay Superior de Informações e Status do Stream -->
-        <Group id="osdOverlay" visible="true">
-            <Rectangle width="1920" height="136" color="0x030304D8" />
-            <Rectangle translation="[0, 135]" width="1920" height="2" color="0xEB040BFF" />
+        <!-- Overlay Premium R3 (Topo VOLTAR + Relógio + Barra Progresso + 6 Controles) -->
+        <Group id="osdOverlay" visible="false">
+            <Rectangle translation="[0, 0]" width="1920" height="148" color="0x05050EC8" />
+            <Rectangle translation="[0, 148]" width="1920" height="56" color="0x05050E55" />
 
-            <Poster
-                translation="[56, 28]"
-                width="64"
-                height="64"
-                uri="pkg:/images/jessflix_monogram.png"
-                loadDisplayMode="scaleToFit" />
+            <Group id="osdBtnBack" translation="[56, 36]">
+                <Rectangle id="osdBtnBackBorder" width="174" height="54" color="0x433F70FF" />
+                <Rectangle translation="[3, 3]" width="168" height="48" color="0x1B1732E8" />
+                <Label id="osdBtnBackLabel" width="174" height="54" horizAlign="center" vertAlign="center" font="font:SmallBoldSystemFont" color="0xF7F7FAFF" text="←  VOLTAR" />
+            </Group>
 
             <Label
                 id="osdTitleLabel"
-                translation="[140, 24]"
-                width="1240"
-                height="44"
+                translation="[256, 26]"
+                width="1090"
+                height="48"
                 font="font:MediumBoldSystemFont"
                 color="0xF7F7FAFF"
                 text="Carregando reprodução..." />
 
+            <Rectangle id="osdBadgeBg" translation="[256, 82]" width="114" height="32" color="0x2B235EE8" />
             <Label
-                id="osdSubtitleLabel"
-                translation="[140, 70]"
-                width="1240"
-                height="36"
+                id="osdBadgeLabel"
+                translation="[256, 82]"
+                width="114"
+                height="32"
+                horizAlign="center"
+                vertAlign="center"
                 font="font:SmallBoldSystemFont"
-                color="0xEB040BFF"
-                text="Preparando buffer de vídeo..." />
+                color="0xE8EAF6FF"
+                text="VOD" />
 
             <Label
-                id="osdEpisodesHint"
-                translation="[140, 106]"
-                width="1240"
-                height="26"
-                font="font:SmallSystemFont"
-                color="0x38D9A9FF"
-                visible="false"
-                text="[Baixo] Trocar Temporada ou Episódio   •   [*] Áudio e Legendas" />
+                id="osdSubtitleLabel"
+                translation="[384, 82]"
+                width="960"
+                height="34"
+                font="font:SmallBoldSystemFont"
+                color="0xC6CADFFF"
+                text="Preparando buffer de vídeo..." />
+
+            <Rectangle translation="[1430, 34]" width="194" height="48" color="0x1A182EE0" />
+            <Label
+                id="osdClockLabel"
+                translation="[1430, 34]"
+                width="194"
+                height="48"
+                horizAlign="center"
+                vertAlign="center"
+                font="font:SmallBoldSystemFont"
+                color="0xF7F7FAFF"
+                text="--:--" />
+
+            <Rectangle translation="[1638, 34]" width="226" height="48" color="0x1A182EE0" />
+            <Label
+                id="osdDateLabel"
+                translation="[1638, 34]"
+                width="226"
+                height="48"
+                horizAlign="center"
+                vertAlign="center"
+                font="font:SmallBoldSystemFont"
+                color="0xD6DAE8FF"
+                text="--/--/----" />
 
             <Label
                 id="osdTimeLabel"
-                translation="[1420, 44]"
+                translation="[1420, 90]"
                 width="440"
-                height="40"
+                height="28"
                 horizAlign="right"
+                visible="false"
                 font="font:SmallBoldSystemFont"
                 color="0xF7F7FAFF"
                 text="00:00 / 00:00" />
+
+            <Rectangle translation="[0, 740]" width="1920" height="70" color="0x05050E55" />
+            <Rectangle translation="[0, 810]" width="1920" height="270" color="0x05050EE6" />
+
+            <Rectangle id="osdProgressTrack" translation="[72, 822]" width="1776" height="8" color="0xFFFFFF36" />
+            <Rectangle id="osdProgressFill" translation="[72, 822]" width="0" height="8" color="0x38D9A9FF" />
+            <Rectangle id="osdProgressDot" translation="[64, 818]" width="16" height="16" color="0xFFFFFFFF" />
+
+            <Label translation="[72, 838]" width="220" height="26" font="font:SmallSystemFont" color="0x9FA6BEFF" text="DECORRIDO" />
+            <Label id="osdElapsedLabel" translation="[72, 864]" width="260" height="36" font="font:SmallBoldSystemFont" color="0xF7F7FAFF" text="00:00" />
+
+            <Label translation="[1628, 838]" width="220" height="26" horizAlign="right" font="font:SmallSystemFont" color="0x9FA6BEFF" text="FALTAM" />
+            <Label id="osdRemainingLabel" translation="[1588, 864]" width="260" height="36" horizAlign="right" font="font:SmallBoldSystemFont" color="0xF7F7FAFF" text="--:--" />
+
+            <Group id="ctrlBtnPrev" translation="[504, 892]">
+                <Rectangle id="ctrlBtnPrevBorder" width="136" height="106" color="0x00000000" />
+                <Rectangle id="ctrlBtnPrevBg" translation="[3, 3]" width="130" height="100" color="0x1A1830CC" />
+                <Label id="ctrlBtnPrevIcon" translation="[0, 12]" width="136" height="44" horizAlign="center" vertAlign="center" font="font:MediumBoldSystemFont" color="0xF7F7FAFF" text="|◀" />
+                <Label id="ctrlBtnPrevLbl" translation="[0, 62]" width="136" height="30" horizAlign="center" vertAlign="center" font="font:SmallBoldSystemFont" color="0xD6DAE8FF" text="Anterior" />
+            </Group>
+
+            <Group id="ctrlBtnRew" translation="[652, 892]">
+                <Rectangle id="ctrlBtnRewBorder" width="136" height="106" color="0x00000000" />
+                <Rectangle id="ctrlBtnRewBg" translation="[3, 3]" width="130" height="100" color="0x1A1830CC" />
+                <Label id="ctrlBtnRewIcon" translation="[0, 12]" width="136" height="44" horizAlign="center" vertAlign="center" font="font:MediumBoldSystemFont" color="0xF7F7FAFF" text="↺" />
+                <Label id="ctrlBtnRewLbl" translation="[0, 62]" width="136" height="30" horizAlign="center" vertAlign="center" font="font:SmallBoldSystemFont" color="0xD6DAE8FF" text="30 s" />
+            </Group>
+
+            <Group id="ctrlBtnPlay" translation="[800, 882]">
+                <Rectangle id="ctrlBtnPlayBorder" width="128" height="126" color="0xFFFFFFFF" />
+                <Rectangle id="ctrlBtnPlayBg" translation="[5, 5]" width="118" height="116" color="0x16C784FF" />
+                <Label id="ctrlBtnPlayIcon" translation="[0, 26]" width="128" height="74" horizAlign="center" vertAlign="center" font="font:LargeBoldSystemFont" color="0x04120BFF" text="⏸" />
+            </Group>
+
+            <Group id="ctrlBtnFwd" translation="[940, 892]">
+                <Rectangle id="ctrlBtnFwdBorder" width="136" height="106" color="0x00000000" />
+                <Rectangle id="ctrlBtnFwdBg" translation="[3, 3]" width="130" height="100" color="0x1A1830CC" />
+                <Label id="ctrlBtnFwdIcon" translation="[0, 12]" width="136" height="44" horizAlign="center" vertAlign="center" font="font:MediumBoldSystemFont" color="0xF7F7FAFF" text="↻" />
+                <Label id="ctrlBtnFwdLbl" translation="[0, 62]" width="136" height="30" horizAlign="center" vertAlign="center" font="font:SmallBoldSystemFont" color="0xD6DAE8FF" text="30 s" />
+            </Group>
+
+            <Group id="ctrlBtnNext" translation="[1088, 892]">
+                <Rectangle id="ctrlBtnNextBorder" width="136" height="106" color="0x00000000" />
+                <Rectangle id="ctrlBtnNextBg" translation="[3, 3]" width="130" height="100" color="0x1A1830CC" />
+                <Label id="ctrlBtnNextIcon" translation="[0, 12]" width="136" height="44" horizAlign="center" vertAlign="center" font="font:MediumBoldSystemFont" color="0xF7F7FAFF" text="▶|" />
+                <Label id="ctrlBtnNextLbl" translation="[0, 62]" width="136" height="30" horizAlign="center" vertAlign="center" font="font:SmallBoldSystemFont" color="0xD6DAE8FF" text="Próximo" />
+            </Group>
+
+            <Group id="ctrlBtnEpisodes" translation="[1236, 892]">
+                <Rectangle id="ctrlBtnEpisodesBorder" width="152" height="106" color="0x00000000" />
+                <Rectangle id="ctrlBtnEpisodesBg" translation="[3, 3]" width="146" height="100" color="0x1A1830CC" />
+                <Label id="ctrlBtnEpisodesIcon" translation="[0, 12]" width="152" height="44" horizAlign="center" vertAlign="center" font="font:MediumBoldSystemFont" color="0xF7F7FAFF" text="☰" />
+                <Label id="ctrlBtnEpisodesLbl" translation="[0, 62]" width="152" height="30" horizAlign="center" vertAlign="center" font="font:SmallBoldSystemFont" color="0xD6DAE8FF" text="Episódios" />
+            </Group>
+
+            <Label
+                id="osdEpisodesHint"
+                translation="[72, 1012]"
+                width="1776"
+                height="26"
+                horizAlign="center"
+                font="font:SmallSystemFont"
+                color="0x9FA6BEFF"
+                visible="true"
+                text="[Setas] Mover foco   •   [OK] Ativar controle   •   [*] Áudio e Legendas" />
         </Group>
 
         <!-- Painel Central de Erro / Recuperação Controlada (Visível apenas em falhas) -->
@@ -172,68 +264,51 @@
         <Timer id="zappingHideTimer" repeat="false" duration="4" />
         <Timer id="postPlaySeekTimer" repeat="false" duration="0.8" />
 
-        <!-- Gaveta Lateral In-Player de Temporadas e Episodios (sem segundo <Video>) -->
-        <Group id="episodeDrawerOverlay" translation="[952, 48]" visible="false">
+        <!-- Painel Tela Cheia Translúcido de Episódios Sem Fechar o Player (P6 / Foto 2) -->
+        <Group id="episodeDrawerOverlay" translation="[0, 0]" visible="false">
             <Group id="episodeDrawerFocusCatcher" focusable="true" />
-            <Rectangle width="920" height="984" color="0x1D283BFF" />
-            <Rectangle translation="[2, 2]" width="916" height="980" color="0x090D16ED" />
-            <Rectangle translation="[0, 0]" width="920" height="4" color="0xEB040BFF" />
+            <Rectangle width="1920" height="1080" color="0x050510EB" />
 
             <Label
                 id="epDrawerTitle"
-                translation="[28, 22]"
-                width="864"
-                height="44"
-                font="font:MediumBoldSystemFont"
+                translation="[110, 56]"
+                width="1080"
+                height="48"
+                font="font:LargeBoldSystemFont"
                 color="0xF7F7FAFF"
-                text="Episódios da Série" />
+                text="Episódios" />
 
             <Label
                 id="epDrawerSubtitle"
-                translation="[28, 70]"
-                width="864"
-                height="32"
+                translation="[1200, 66]"
+                width="610"
+                height="34"
+                horizAlign="right"
                 font="font:SmallSystemFont"
-                color="0xAEB8CCFF"
-                text="[Esq/Dir] Temporada/Episódio • [OK] Reproduzir • [Voltar] Fechar" />
+                color="0xC2C6D8FF"
+                text="Direita p/ opções do episódio" />
 
-            <Label
-                id="epDrawerSeasonHeader"
-                translation="[28, 114]"
-                width="236"
-                height="30"
-                font="font:SmallBoldSystemFont"
-                color="0xEB040BFF"
-                text="TEMPORADAS" />
+            <FocusableCard id="drawerSeason0" translation="[110, 148]" cardWidth="236" cardHeight="64" figmaStyle="category" />
+            <FocusableCard id="drawerSeason1" translation="[110, 224]" cardWidth="236" cardHeight="64" figmaStyle="category" />
+            <FocusableCard id="drawerSeason2" translation="[110, 300]" cardWidth="236" cardHeight="64" figmaStyle="category" />
+            <FocusableCard id="drawerSeason3" translation="[110, 376]" cardWidth="236" cardHeight="64" figmaStyle="category" />
+            <FocusableCard id="drawerSeason4" translation="[110, 452]" cardWidth="236" cardHeight="64" figmaStyle="category" />
+            <FocusableCard id="drawerSeason5" translation="[110, 528]" cardWidth="236" cardHeight="64" figmaStyle="category" />
+            <FocusableCard id="drawerSeason6" translation="[110, 604]" cardWidth="236" cardHeight="64" figmaStyle="category" />
 
-            <Label
-                id="epDrawerEpHeader"
-                translation="[284, 114]"
-                width="608"
-                height="30"
-                font="font:SmallBoldSystemFont"
-                color="0xEB040BFF"
-                text="EPISÓDIOS" />
-
-            <FocusableCard id="drawerSeason0" translation="[28, 152]" cardWidth="236" cardHeight="84" figmaStyle="category" />
-            <FocusableCard id="drawerSeason1" translation="[28, 248]" cardWidth="236" cardHeight="84" figmaStyle="category" />
-            <FocusableCard id="drawerSeason2" translation="[28, 344]" cardWidth="236" cardHeight="84" figmaStyle="category" />
-            <FocusableCard id="drawerSeason3" translation="[28, 440]" cardWidth="236" cardHeight="84" figmaStyle="category" />
-            <FocusableCard id="drawerSeason4" translation="[28, 536]" cardWidth="236" cardHeight="84" figmaStyle="category" />
-
-            <FocusableCard id="drawerEp0" translation="[284, 152]" cardWidth="608" cardHeight="136" figmaStyle="episode" />
-            <FocusableCard id="drawerEp1" translation="[284, 300]" cardWidth="608" cardHeight="136" figmaStyle="episode" />
-            <FocusableCard id="drawerEp2" translation="[284, 448]" cardWidth="608" cardHeight="136" figmaStyle="episode" />
-            <FocusableCard id="drawerEp3" translation="[284, 596]" cardWidth="608" cardHeight="136" figmaStyle="episode" />
-            <FocusableCard id="drawerEp4" translation="[284, 744]" cardWidth="608" cardHeight="136" figmaStyle="episode" />
+            <FocusableCard id="drawerEp0" translation="[382, 144]" cardWidth="1428" cardHeight="144" figmaStyle="episode" />
+            <FocusableCard id="drawerEp1" translation="[382, 304]" cardWidth="1428" cardHeight="144" figmaStyle="episode" />
+            <FocusableCard id="drawerEp2" translation="[382, 464]" cardWidth="1428" cardHeight="144" figmaStyle="episode" />
+            <FocusableCard id="drawerEp3" translation="[382, 624]" cardWidth="1428" cardHeight="144" figmaStyle="episode" />
+            <FocusableCard id="drawerEp4" translation="[382, 784]" cardWidth="1428" cardHeight="144" figmaStyle="episode" />
 
             <Label
                 id="epDrawerFooterLabel"
-                translation="[284, 902]"
-                width="608"
-                height="48"
+                translation="[382, 954]"
+                width="1428"
+                height="40"
                 font="font:SmallSystemFont"
-                color="0x9E9EA8FF"
+                color="0x9FA6BEFF"
                 text="Carregando episódios..." />
         </Group>
 

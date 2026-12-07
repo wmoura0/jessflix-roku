@@ -268,6 +268,61 @@ function BuildStableM3uSeriesId(seriesTitle as string, groupTitle = "" as string
     return "ser_m3u_" + cleanSlug + "_" + LCase(StrI(hashInt, 16).Trim())
 end function
 
+' Normaliza category_id preservando zeros a esquerda (ex: "04" -> "04") e tratando nulos/vazios como "0"
+function NormalizeCategoryId(rawVal as dynamic, defaultCat = "0" as string) as string
+    s = SafeToString(rawVal, "").Trim()
+    if s = "" then return defaultCat
+    low = LCase(s)
+    if low = "null" or low = "none" or low = "undefined" or low = "false" or low = "nan" then return defaultCat
+    if s = "0" then return "0"
+    return s
+end function
+
+' Extrai todos os IDs de categoria reais (category_id + category_ids) em ordem e sem duplicatas
+function ExtractCategoryIdsList(raw as dynamic, defaultCat = "0" as string) as object
+    ids = []
+    seen = CreateObject("roAssociativeArray")
+    seen.SetModeCaseSensitive()
+    if raw <> invalid and type(raw) = "roAssociativeArray" then
+        prim = NormalizeCategoryId(raw.category_id, "")
+        if prim <> "" and prim <> "0" and not seen.DoesExist(prim) then
+            seen[prim] = true
+            ids.Push(prim)
+        end if
+        catIds = raw.category_ids
+        if catIds <> invalid then
+            cType = type(catIds)
+            if cType = "roArray" then
+                for each cid in catIds
+                    cNorm = NormalizeCategoryId(cid, "")
+                    if cNorm <> "" and cNorm <> "0" and not seen.DoesExist(cNorm) then
+                        seen[cNorm] = true
+                        ids.Push(cNorm)
+                    end if
+                end for
+            else if cType = "roAssociativeArray" then
+                for each ck in catIds
+                    cNorm = NormalizeCategoryId(catIds[ck], "")
+                    if cNorm <> "" and cNorm <> "0" and not seen.DoesExist(cNorm) then
+                        seen[cNorm] = true
+                        ids.Push(cNorm)
+                    end if
+                end for
+            else if cType = "roString" or cType = "String" then
+                for each part in catIds.Split(",")
+                    cNorm = NormalizeCategoryId(part, "")
+                    if cNorm <> "" and cNorm <> "0" and not seen.DoesExist(cNorm) then
+                        seen[cNorm] = true
+                        ids.Push(cNorm)
+                    end if
+                end for
+            end if
+        end if
+    end if
+    if ids.Count() = 0 then ids.Push(defaultCat)
+    return ids
+end function
+
 ' Normaliza tipo de mídia para comparações consistentes em Favoritos e Progresso
 function NormalizeMediaTypeKey(rawType as dynamic) as string
     tStr = LCase(SafeToString(rawType, "live"))
@@ -289,15 +344,19 @@ end function
 ' Verifica se um item de mídia pertence a grupo/categoria adulto para ocultá-lo das vitrines da Home
 function IsAdultMediaItem(itemObj as object, catNameMap = invalid as dynamic) as boolean
     if itemObj = invalid or type(itemObj) <> "roAssociativeArray" then return false
-    cId = SafeToString(itemObj.categoryId, "")
+    cId = NormalizeCategoryId(itemObj.categoryId, "")
     if catNameMap <> invalid and type(catNameMap) = "roAssociativeArray" and cId <> "" and cId <> "0" then
         if catNameMap.DoesExist(cId) then
             value = catNameMap[cId]
-            if type(value) = "Boolean" or type(value) = "roBoolean" then return (value = true)
-            return IsAdultCategoryText(value)
+            if type(value) = "Boolean" or type(value) = "roBoolean" then
+                if value = true then return true
+                grp0 = SafeToString(itemObj.groupTitle, SafeToString(itemObj.category, ""))
+                if IsAdultCategoryText(grp0) then return true
+                return IsAdultCategoryText(SafeToString(itemObj.title, SafeToString(itemObj.name, "")))
+            end if
+            if IsAdultCategoryText(value) then return true
         end if
-        ' Unknown category IDs are withheld until category metadata is available.
-        return true
+        ' Categoria ausente do mapa (ex: ID antigo/secundario ou sem metadado): nao descartar item valido como adulto.
     end if
     grp = SafeToString(itemObj.groupTitle, SafeToString(itemObj.category, ""))
     if IsAdultCategoryText(grp) then return true
@@ -356,8 +415,7 @@ end function
 ' Parseia uma categoria XtreamCategory
 function ParseXtreamCategory(json as object) as object
     if json = invalid or type(json) <> "roAssociativeArray" then return invalid
-    catId = SafeToString(json.category_id, SafeToString(json.id, "0")).Trim()
-    if catId = "" then catId = "0"
+    catId = NormalizeCategoryId(json.category_id, NormalizeCategoryId(json.id, "0"))
     catName = SafeToString(json.category_name, SafeToString(json.name, "Sem categoria")).Trim()
     if catName = "" then catName = "Sem categoria"
     parentId = SafeToInt(json.parent_id, 0)
@@ -374,23 +432,27 @@ end function
 ' Parseia um canal de TV ao vivo XtreamLiveStream
 function ParseXtreamLiveStream(json as object) as object
     if json = invalid or type(json) <> "roAssociativeArray" then return invalid
-    streamId = SafeToInt(json.stream_id, 0)
+    rawId = SafeToString(json.stream_id, SafeToString(json.id, "")).Trim()
+    streamId = SafeToInt(rawId, 0)
+    if rawId = "" then rawId = streamId.ToStr()
     name = SafeToString(json.name, "Canal sem nome")
     icon = SafeToString(json.stream_icon, "")
-    catId = SafeToString(json.category_id, "0")
+    catIds = ExtractCategoryIdsList(json, "0")
+    catId = catIds[0]
     epgId = SafeToString(json.epg_channel_id, "")
     directSrc = SafeToString(json.direct_source, "")
     num = SafeToInt(json.num, 0)
 
     return {
-        id: streamId.ToStr(),
+        id: rawId,
         streamId: streamId,
         num: num,
         title: name,
         name: name,
-        subtitle: "Canal #" + streamId.ToStr() + " • TV ao Vivo",
+        subtitle: "Canal #" + rawId + " • TV ao Vivo",
         iconUrl: icon,
         categoryId: catId,
+        categoryIds: catIds,
         epgChannelId: epgId,
         directSource: directSrc,
         badge: "AO VIVO",
@@ -402,11 +464,14 @@ end function
 ' Parseia um filme XtreamVodStream
 function ParseXtreamVodStream(json as object) as object
     if json = invalid or type(json) <> "roAssociativeArray" then return invalid
-    streamId = SafeToInt(json.stream_id, 0)
+    rawId = SafeToString(json.stream_id, SafeToString(json.id, "")).Trim()
+    streamId = SafeToInt(rawId, 0)
+    if rawId = "" then rawId = streamId.ToStr()
     name = SafeToString(json.name, "Filme sem título")
     icon = SafeToString(json.stream_icon, "")
     rating = SafeToString(json.rating, "")
-    catId = SafeToString(json.category_id, "0")
+    catIds = ExtractCategoryIdsList(json, "0")
+    catId = catIds[0]
     ext = LCase(SafeToString(json.container_extension, ""))
     addedTs = SafeToInt(json.added, 0)
 
@@ -416,7 +481,7 @@ function ParseXtreamVodStream(json as object) as object
     end if
 
     return {
-        id: streamId.ToStr(),
+        id: rawId,
         streamId: streamId,
         title: name,
         name: name,
@@ -424,6 +489,7 @@ function ParseXtreamVodStream(json as object) as object
         iconUrl: icon,
         rating: rating,
         categoryId: catId,
+        categoryIds: catIds,
         containerExtension: ext,
         directSource: SafeToString(json.direct_source, ""),
         addedTimestamp: addedTs,
@@ -436,13 +502,16 @@ end function
 ' Parseia uma serie XtreamSeriesItem
 function ParseXtreamSeriesItem(json as object) as object
     if json = invalid or type(json) <> "roAssociativeArray" then return invalid
-    seriesId = SafeToInt(json.series_id, 0)
+    rawId = SafeToString(json.series_id, SafeToString(json.id, "")).Trim()
+    seriesId = SafeToInt(rawId, 0)
+    if rawId = "" then rawId = seriesId.ToStr()
     name = SafeToString(json.name, "Série sem título")
     cover = SafeToString(json.cover, "")
     plot = SafeToString(json.plot, "")
     genre = SafeToString(json.genre, "")
     rating = SafeToString(json.rating, "")
-    catId = SafeToString(json.category_id, "0")
+    catIds = ExtractCategoryIdsList(json, "0")
+    catId = catIds[0]
     lastMod = SafeToInt(json.last_modified, SafeToInt(json.added, 0))
 
     subText = "Série sob demanda"
@@ -450,7 +519,7 @@ function ParseXtreamSeriesItem(json as object) as object
     if rating <> "" and rating <> "0" then subText = "Nota " + rating + " • " + subText
 
     return {
-        id: seriesId.ToStr(),
+        id: rawId,
         seriesId: seriesId,
         title: name,
         name: name,
@@ -461,6 +530,7 @@ function ParseXtreamSeriesItem(json as object) as object
         genre: genre,
         rating: rating,
         categoryId: catId,
+        categoryIds: catIds,
         addedTimestamp: SafeToInt(json.added, 0),
         lastModifiedTimestamp: lastMod,
         badge: "SÉRIE",
@@ -573,6 +643,7 @@ function ParseXtreamSeriesInfo(json as object, fallbackSeriesId as integer, fall
                     if type(epJson) = "roAssociativeArray" then
                         epObj = ParseXtreamSeriesEpisode(epJson, seasonNum, idx)
                         if epObj <> invalid then
+                            epObj.seriesId = fallbackSeriesId.ToStr()
                             if sCoverUrl <> "" then epObj.seasonCover = sCoverUrl
                             if cover <> "" then epObj.seriesCover = cover
                             parsedList.Push(epObj)
@@ -598,6 +669,7 @@ function ParseXtreamSeriesInfo(json as object, fallbackSeriesId as integer, fall
                 end if
                 epObj = ParseXtreamSeriesEpisode(epJson, sNum, idx)
                 if epObj <> invalid then
+                    epObj.seriesId = fallbackSeriesId.ToStr()
                     sCoverUrl = SafeToString(seasonCovers[sKey], "")
                     if sCoverUrl <> "" then epObj.seasonCover = sCoverUrl
                     if cover <> "" then epObj.seriesCover = cover
@@ -688,10 +760,10 @@ function ParseXtreamSeriesEpisode(epJson as object, fallbackSeason as integer, f
         info = epJson.info
     end if
 
-    rawEpId = SafeToString(epJson.id, SafeToString(epJson.episode_id, SafeToString(epJson.stream_id, SafeToString(info.id, ""))))
+    rawEpId = SafeToString(epJson.id, SafeToString(epJson.episode_id, SafeToString(epJson.stream_id, SafeToString(info.id, "")))).Trim()
     epId = SafeToInt(rawEpId, 0)
     idStr = rawEpId
-    if epId > 0 then idStr = epId.ToStr()
+    if idStr = "" and epId > 0 then idStr = epId.ToStr()
     if idStr = "" then idStr = "0"
 
     altStreamId = SafeToInt(epJson.stream_id, 0)
@@ -784,6 +856,53 @@ function FindNextSeriesEpisode(seriesInfo as object, currentSeason as integer, c
         end for
     end if
 
+    return invalid
+end function
+
+' Localiza o episodio anterior sequencial de uma serie para o botao Anterior do Player Premium
+function FindPrevSeriesEpisode(seriesInfo as object, currentSeason as integer, currentEpId as dynamic) as object
+    if seriesInfo = invalid or seriesInfo.episodesBySeason = invalid then return invalid
+    targetIdStr = SafeToString(currentEpId, "")
+    if seriesInfo.episodeLocations <> invalid and targetIdStr <> "" then
+        location = seriesInfo.episodeLocations[targetIdStr]
+        if location <> invalid then
+            season = seriesInfo.seasons[location.seasonIndex]
+            episodes = seriesInfo.episodesBySeason[season.seasonNumber.ToStr()]
+            if location.episodeIndex > 0 and episodes <> invalid then return episodes[location.episodeIndex - 1]
+            if location.seasonIndex > 0 then
+                prevSeason = seriesInfo.seasons[location.seasonIndex - 1]
+                prevEpisodes = seriesInfo.episodesBySeason[prevSeason.seasonNumber.ToStr()]
+                if prevEpisodes <> invalid and prevEpisodes.Count() > 0 then return prevEpisodes[prevEpisodes.Count() - 1]
+            end if
+            return invalid
+        end if
+    end if
+    if targetIdStr = "" or seriesInfo.seasons = invalid then return invalid
+
+    sKey = currentSeason.ToStr()
+    if seriesInfo.episodesBySeason.DoesExist(sKey) then
+        eps = seriesInfo.episodesBySeason[sKey]
+        for i = 0 to eps.Count() - 1
+            if SafeToString(eps[i].id, "") = targetIdStr then
+                if i > 0 then return eps[i - 1]
+                exit for
+            end if
+        end for
+    end if
+
+    bestSeason = invalid
+    for each sObj in seriesInfo.seasons
+        if sObj.seasonNumber < currentSeason then
+            bestSeason = sObj
+        end if
+    end for
+    if bestSeason <> invalid then
+        prevKey = bestSeason.seasonNumber.ToStr()
+        if seriesInfo.episodesBySeason.DoesExist(prevKey) then
+            prevEps = seriesInfo.episodesBySeason[prevKey]
+            if prevEps <> invalid and prevEps.Count() > 0 then return prevEps[prevEps.Count() - 1]
+        end if
+    end if
     return invalid
 end function
 
@@ -1107,8 +1226,7 @@ function GetPositionFromProgressList(progressList as dynamic, itemType as string
                 isMatch = false
                 if normTargetType = "series" then
                     sId = SafeToString(item.seriesId, SafeToString(item.id, ""))
-                    epId = SafeToString(item.episodeId, SafeToString(item.resumeEpisodeId, ""))
-                    if sId = stableTargetId or epId = stableTargetId or SafeToString(item.id, "") = stableTargetId then
+                    if sId <> "" and sId = stableTargetId then
                         isMatch = true
                     end if
                 else
@@ -1132,13 +1250,13 @@ function GetEpisodeProgressFromList(progressList as dynamic, seriesId as string,
     if progressList = invalid or type(progressList) <> "roArray" then return res
     cleanSeriesId = SafeToString(seriesId, "")
     cleanEpId = SafeToString(episodeId, "")
-    if cleanSeriesId = "" and cleanEpId = "" then return res
+    if cleanSeriesId = "" then return res
     for each entry in progressList
         if type(entry) = "roAssociativeArray" then
             itType = NormalizeMediaTypeKey(SafeToString(entry.itemType, SafeToString(entry.contentType, "movie")))
             if itType = "series" then
                 eSeries = SafeToString(entry.seriesId, SafeToString(entry.id, ""))
-                if (cleanSeriesId <> "" and eSeries = cleanSeriesId) or cleanSeriesId = "" then
+                if cleanSeriesId <> "" and eSeries = cleanSeriesId then
                     curEp = SafeToString(entry.resumeEpisodeId, SafeToString(entry.episodeId, ""))
                     res.syncSource = SafeToString(entry.syncSource, "")
                     res.updatedAtMs = SafeToLongMs(entry.updatedAtMs, cdbl(SafeToInt(entry.updatedAt, 0)) * 1000.0#)

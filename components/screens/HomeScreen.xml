@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <component name="HomeScreen" extends="Group">
   <interface>
-        <field id="homeModel" type="assocarray" onChange="onHomeModelChanged" />
+    <field id="homeModel" type="assocarray" onChange="onHomeModelChanged" />
     <field id="removeContinueWatching" type="assocarray" alwaysNotify="true" />
     <function name="restoreFocus" />
     <field id="selectedAction" type="assocarray" alwaysNotify="true" />
@@ -24,44 +24,202 @@
   <script type="text/brightscript" uri="pkg:/source/utils/PerfDiagnostics.brs" />
   <script type="text/brightscript" uri="pkg:/components/screens/HomeScreen.brs" />
   <children>
-    <Rectangle translation="[0,0]" width="1920" height="1080" color="0x030304FF" />
-    <Group focusable="true" id="homeFocusCatcher" />
-    <Group clippingRect="[356,0,1564,1080]" id="viewportContainer">
-      <Group id="contentScrollGroup">
-        <Label id="homeTitle" translation="[384,28]" width="760" height="62" text="Início" font="font:LargeBoldSystemFont" color="0xF7F7FAFF" />
-        <Group translation="[384,104]" visible="false" id="cwRowGroup">
-          <Label translation="[0,0]" width="1240" height="46" text="Continuar assistindo" color="0xFAFAFFFF" font="font:MediumBoldSystemFont" id="cwTitle" />
-          <FocusableCard translation="[0,54]" cardWidth="352" cardHeight="258" figmaStyle="landscape" titleText="" id="cwCard0" />
-          <FocusableCard translation="[372,54]" cardWidth="352" cardHeight="258" figmaStyle="landscape" titleText="" id="cwCard1" />
-          <FocusableCard translation="[744,54]" cardWidth="352" cardHeight="258" figmaStyle="landscape" titleText="" id="cwCard2" />
-          <FocusableCard translation="[1116,54]" cardWidth="352" cardHeight="258" figmaStyle="landscape" titleText="" id="cwCard3" />
-          <Label translation="[1000,4]" width="450" height="38" text="" color="0xCFCFD9FF" font="font:SmallSystemFont" id="cwCountLabel" visible="false" />
+    <Group id="homeFocusCatcher" focusable="true" />
+    <Timer id="heroRotateTimer" repeat="true" duration="8" />
+
+    <!-- Fundo cinematográfico escuro JessFlix FHD 1920x1080 -->
+    <Rectangle width="1920" height="1080" color="0x030304FF" />
+    <Rectangle width="1920" height="1080" color="0x06060EFF" />
+
+    <!-- Viewport com rolagem suave (Hero Banner + Trilhos Horizontais) -->
+    <Group id="scrollViewportGroup" translation="[0, 0]">
+      <!-- HERO MAIN BANNER (Foto 1) -->
+      <Group id="heroBannerGroup" translation="[0, 0]" visible="true">
+        <Poster id="heroBackdrop" translation="[520, 0]" width="1400" height="620" loadDisplayMode="scaleToZoom" loadWidth="1280" loadHeight="560" />
+        <Rectangle translation="[0, 0]" width="620" height="620" color="0x05050CE8" />
+        <Poster uri="pkg:/images/vignette_hero_left.png" translation="[420, 0]" width="1100" height="620" loadDisplayMode="scaleToFill" />
+        <Poster uri="pkg:/images/vignette_bottom.png" translation="[0, 350]" width="1920" height="270" loadDisplayMode="scaleToFill" />
+
+        <!-- Badge + Metadados (Tipo • Ano • Gênero • Avaliação) -->
+        <Rectangle id="heroTagBg" translation="[56, 128]" width="176" height="32" color="0x2B2848E8" />
+        <Label id="heroTagLabel" translation="[56, 128]" width="176" height="32" horizAlign="center" vertAlign="center" font="font:SmallBoldSystemFont" color="0xF7F7FAFF" text="DESTAQUE" />
+        <Label id="heroMetaLabel" translation="[248, 128]" width="760" height="32" vertAlign="center" font="font:SmallBoldSystemFont" color="0xD6DAE8FF" text="Catálogo JessFlix" />
+
+        <!-- Título Hero Grande -->
+        <Label id="heroTitleLabel" translation="[56, 172]" width="780" height="114" wrap="true" maxLines="2" font="font:LargeBoldSystemFont" color="0xF7F7FAFF" text="JESSFLIX" />
+
+        <!-- Descrição -->
+        <Label id="heroDescLabel" translation="[56, 294]" width="750" height="72" wrap="true" maxLines="2" font="font:SmallSystemFont" color="0xCFD4E4FF" text="Explore filmes, séries e canais ao vivo no seu dispositivo Roku TV." />
+
+        <!-- Botões Hero (Assistir, Favoritar, Info) + Indicadores -->
+        <Group id="heroBtnPlay" translation="[56, 386]">
+          <Rectangle id="heroBtnPlayBorder" width="186" height="58" color="0xFFFFFFFF" />
+          <Rectangle id="heroBtnPlayBg" translation="[3, 3]" width="180" height="52" color="0xEB3B46FF" />
+          <Label id="heroBtnPlayLbl" width="186" height="58" horizAlign="center" vertAlign="center" font="font:SmallBoldSystemFont" color="0xFFFFFFFF" text="▶  Assistir" />
         </Group>
-        <Group translation="[384,438]" visible="false" id="moviesRowGroup">
-          <Label translation="[0,0]" width="1240" height="46" text="Novos Filmes" color="0xFAFAFFFF" font="font:MediumBoldSystemFont" id="moviesRowTitleLabel" />
-          <PosterItemCard translation="[0,54]" cardWidth="276" cardHeight="448" figmaStyle="poster" titleText="" id="movCard0" />
-          <PosterItemCard translation="[298,54]" cardWidth="276" cardHeight="448" figmaStyle="poster" titleText="" id="movCard1" />
-          <PosterItemCard translation="[596,54]" cardWidth="276" cardHeight="448" figmaStyle="poster" titleText="" id="movCard2" />
-          <PosterItemCard translation="[894,54]" cardWidth="276" cardHeight="448" figmaStyle="poster" titleText="" id="movCard3" />
-          <PosterItemCard translation="[1192,54]" cardWidth="276" cardHeight="448" figmaStyle="poster" titleText="" id="movCard4" />
-          <PosterItemCard translation="[1490,54]" cardWidth="276" cardHeight="448" figmaStyle="poster" titleText="" id="movCard5" />
+
+        <Group id="heroBtnFav" translation="[258, 386]">
+          <Rectangle id="heroBtnFavBorder" width="196" height="58" color="0x424064FF" />
+          <Rectangle id="heroBtnFavBg" translation="[3, 3]" width="190" height="52" color="0x151428DD" />
+          <Label id="heroBtnFavLbl" width="196" height="58" horizAlign="center" vertAlign="center" font="font:SmallBoldSystemFont" color="0xF7F7FAFF" text="☆  Favoritar" />
         </Group>
-        <Group translation="[384,968]" visible="false" id="seriesRowGroup">
-          <Label translation="[0,0]" width="1240" height="46" text="Novas Séries" color="0xFAFAFFFF" font="font:MediumBoldSystemFont" id="seriesRowTitleLabel" />
-          <PosterItemCard translation="[0,54]" cardWidth="276" cardHeight="448" figmaStyle="poster" titleText="" id="serCard0" />
-          <PosterItemCard translation="[298,54]" cardWidth="276" cardHeight="448" figmaStyle="poster" titleText="" id="serCard1" />
-          <PosterItemCard translation="[596,54]" cardWidth="276" cardHeight="448" figmaStyle="poster" titleText="" id="serCard2" />
-          <PosterItemCard translation="[894,54]" cardWidth="276" cardHeight="448" figmaStyle="poster" titleText="" id="serCard3" />
-          <PosterItemCard translation="[1192,54]" cardWidth="276" cardHeight="448" figmaStyle="poster" titleText="" id="serCard4" />
-          <PosterItemCard translation="[1490,54]" cardWidth="276" cardHeight="448" figmaStyle="poster" titleText="" id="serCard5" />
+
+        <Group id="heroBtnInfo" translation="[470, 386]">
+          <Rectangle id="heroBtnInfoBorder" width="58" height="58" color="0x424064FF" />
+          <Rectangle id="heroBtnInfoBg" translation="[3, 3]" width="52" height="52" color="0x151428DD" />
+          <Label width="58" height="58" horizAlign="center" vertAlign="center" font="font:MediumBoldSystemFont" color="0xF7F7FAFF" text="i" />
         </Group>
-        <Group translation="[384,112]" id="stateBannerGroup">
-          <Label translation="[0,0]" width="1420" height="52" text="" color="0xFAFAFFFF" font="font:SmallSystemFont" id="stateBannerHeader" />
-          <FocusableCard translation="[0,70]" cardWidth="500" cardHeight="92" figmaStyle="pill" titleText="" id="stateCard0" />
-          <FocusableCard translation="[530,70]" cardWidth="500" cardHeight="92" figmaStyle="pill" titleText="" id="stateCard1" />
+
+        <!-- Indicadores do Carrossel de Destaques -->
+        <Group id="heroDotsGroup" translation="[548, 411]">
+          <Rectangle id="heroDot0" translation="[0, 0]" width="26" height="8" color="0xFFFFFFFF" />
+          <Rectangle id="heroDot1" translation="[34, 0]" width="10" height="8" color="0xFFFFFF55" />
+          <Rectangle id="heroDot2" translation="[52, 0]" width="10" height="8" color="0xFFFFFF55" />
+          <Rectangle id="heroDot3" translation="[70, 0]" width="10" height="8" color="0xFFFFFF55" />
+          <Rectangle id="heroDot4" translation="[88, 0]" width="10" height="8" color="0xFFFFFF55" />
+          <Rectangle id="heroDot5" translation="[106, 0]" width="10" height="8" color="0xFFFFFF55" />
+          <Rectangle id="heroDot6" translation="[124, 0]" width="10" height="8" color="0xFFFFFF55" />
+          <Rectangle id="heroDot7" translation="[142, 0]" width="10" height="8" color="0xFFFFFF55" />
+        </Group>
+      </Group>
+
+      <!-- TRILHOS HORIZONTAIS DINÂMICOS -->
+      <Group id="contentScrollGroup" translation="[0, 486]">
+        <!-- 1. Lançamentos -->
+        <Group id="releasesRowGroup" translation="[56, 0]" visible="false">
+          <Label id="releasesRowTitleLabel" translation="[0, 0]" width="1400" height="40" font="font:MediumBoldSystemFont" color="0xF7F7FAFF" text="Lançamentos" />
+          <PosterItemCard id="relCard0" translation="[0, 48]" cardWidth="236" cardHeight="368" figmaStyle="poster" />
+          <PosterItemCard id="relCard1" translation="[262, 48]" cardWidth="236" cardHeight="368" figmaStyle="poster" />
+          <PosterItemCard id="relCard2" translation="[524, 48]" cardWidth="236" cardHeight="368" figmaStyle="poster" />
+          <PosterItemCard id="relCard3" translation="[786, 48]" cardWidth="236" cardHeight="368" figmaStyle="poster" />
+          <PosterItemCard id="relCard4" translation="[1048, 48]" cardWidth="236" cardHeight="368" figmaStyle="poster" />
+          <PosterItemCard id="relCard5" translation="[1310, 48]" cardWidth="236" cardHeight="368" figmaStyle="poster" />
+          <PosterItemCard id="relCard6" translation="[1572, 48]" cardWidth="236" cardHeight="368" figmaStyle="poster" />
+        </Group>
+
+        <!-- 2. Continuar assistindo -->
+        <Group id="cwRowGroup" translation="[56, 444]" visible="false">
+          <Label translation="[0, 0]" width="480" height="40" font="font:MediumBoldSystemFont" color="0xF7F7FAFF" text="Continuar assistindo" />
+          <Label id="cwCountLabel" translation="[500, 6]" width="900" height="32" font="font:SmallSystemFont" color="0x9FA6BEFF" text="[OK] Retomar • [*] Gerenciar" />
+          <PosterItemCard id="cwCard0" translation="[0, 48]" cardWidth="236" cardHeight="368" figmaStyle="poster" />
+          <PosterItemCard id="cwCard1" translation="[262, 48]" cardWidth="236" cardHeight="368" figmaStyle="poster" />
+          <PosterItemCard id="cwCard2" translation="[524, 48]" cardWidth="236" cardHeight="368" figmaStyle="poster" />
+          <PosterItemCard id="cwCard3" translation="[786, 48]" cardWidth="236" cardHeight="368" figmaStyle="poster" />
+          <PosterItemCard id="cwCard4" translation="[1048, 48]" cardWidth="236" cardHeight="368" figmaStyle="poster" />
+          <PosterItemCard id="cwCard5" translation="[1310, 48]" cardWidth="236" cardHeight="368" figmaStyle="poster" />
+          <PosterItemCard id="cwCard6" translation="[1572, 48]" cardWidth="236" cardHeight="368" figmaStyle="poster" />
+        </Group>
+
+        <!-- 3. Mais assistidos -->
+        <Group id="mostWatchedRowGroup" translation="[56, 888]" visible="false">
+          <Label id="mostWatchedTitleLabel" translation="[0, 0]" width="1400" height="40" font="font:MediumBoldSystemFont" color="0xF7F7FAFF" text="Mais assistidos" />
+          <PosterItemCard id="mwCard0" translation="[0, 48]" cardWidth="236" cardHeight="368" figmaStyle="poster" />
+          <PosterItemCard id="mwCard1" translation="[262, 48]" cardWidth="236" cardHeight="368" figmaStyle="poster" />
+          <PosterItemCard id="mwCard2" translation="[524, 48]" cardWidth="236" cardHeight="368" figmaStyle="poster" />
+          <PosterItemCard id="mwCard3" translation="[786, 48]" cardWidth="236" cardHeight="368" figmaStyle="poster" />
+          <PosterItemCard id="mwCard4" translation="[1048, 48]" cardWidth="236" cardHeight="368" figmaStyle="poster" />
+          <PosterItemCard id="mwCard5" translation="[1310, 48]" cardWidth="236" cardHeight="368" figmaStyle="poster" />
+          <PosterItemCard id="mwCard6" translation="[1572, 48]" cardWidth="236" cardHeight="368" figmaStyle="poster" />
+        </Group>
+
+        <!-- 4. Filmes -->
+        <Group id="moviesRowGroup" translation="[56, 1332]" visible="false">
+          <Label id="moviesRowTitleLabel" translation="[0, 0]" width="1400" height="40" font="font:MediumBoldSystemFont" color="0xF7F7FAFF" text="Filmes" />
+          <PosterItemCard id="movCard0" translation="[0, 48]" cardWidth="236" cardHeight="368" figmaStyle="poster" />
+          <PosterItemCard id="movCard1" translation="[262, 48]" cardWidth="236" cardHeight="368" figmaStyle="poster" />
+          <PosterItemCard id="movCard2" translation="[524, 48]" cardWidth="236" cardHeight="368" figmaStyle="poster" />
+          <PosterItemCard id="movCard3" translation="[786, 48]" cardWidth="236" cardHeight="368" figmaStyle="poster" />
+          <PosterItemCard id="movCard4" translation="[1048, 48]" cardWidth="236" cardHeight="368" figmaStyle="poster" />
+          <PosterItemCard id="movCard5" translation="[1310, 48]" cardWidth="236" cardHeight="368" figmaStyle="poster" />
+          <PosterItemCard id="movCard6" translation="[1572, 48]" cardWidth="236" cardHeight="368" figmaStyle="poster" />
+        </Group>
+
+        <!-- 5. Séries -->
+        <Group id="seriesRowGroup" translation="[56, 1776]" visible="false">
+          <Label id="seriesRowTitleLabel" translation="[0, 0]" width="1400" height="40" font="font:MediumBoldSystemFont" color="0xF7F7FAFF" text="Séries" />
+          <PosterItemCard id="serCard0" translation="[0, 48]" cardWidth="236" cardHeight="368" figmaStyle="poster" />
+          <PosterItemCard id="serCard1" translation="[262, 48]" cardWidth="236" cardHeight="368" figmaStyle="poster" />
+          <PosterItemCard id="serCard2" translation="[524, 48]" cardWidth="236" cardHeight="368" figmaStyle="poster" />
+          <PosterItemCard id="serCard3" translation="[786, 48]" cardWidth="236" cardHeight="368" figmaStyle="poster" />
+          <PosterItemCard id="serCard4" translation="[1048, 48]" cardWidth="236" cardHeight="368" figmaStyle="poster" />
+          <PosterItemCard id="serCard5" translation="[1310, 48]" cardWidth="236" cardHeight="368" figmaStyle="poster" />
+          <PosterItemCard id="serCard6" translation="[1572, 48]" cardWidth="236" cardHeight="368" figmaStyle="poster" />
+        </Group>
+
+        <!-- 6. Favoritos -->
+        <Group id="favoritesRowGroup" translation="[56, 2220]" visible="false">
+          <Label id="favoritesRowTitleLabel" translation="[0, 0]" width="1400" height="40" font="font:MediumBoldSystemFont" color="0xF7F7FAFF" text="Favoritos" />
+          <PosterItemCard id="favCard0" translation="[0, 48]" cardWidth="236" cardHeight="368" figmaStyle="poster" />
+          <PosterItemCard id="favCard1" translation="[262, 48]" cardWidth="236" cardHeight="368" figmaStyle="poster" />
+          <PosterItemCard id="favCard2" translation="[524, 48]" cardWidth="236" cardHeight="368" figmaStyle="poster" />
+          <PosterItemCard id="favCard3" translation="[786, 48]" cardWidth="236" cardHeight="368" figmaStyle="poster" />
+          <PosterItemCard id="favCard4" translation="[1048, 48]" cardWidth="236" cardHeight="368" figmaStyle="poster" />
+          <PosterItemCard id="favCard5" translation="[1310, 48]" cardWidth="236" cardHeight="368" figmaStyle="poster" />
+          <PosterItemCard id="favCard6" translation="[1572, 48]" cardWidth="236" cardHeight="368" figmaStyle="poster" />
+        </Group>
+
+        <!-- Banner defensivo caso catálogo esteja sincronizando ou vazio -->
+        <Group id="stateBannerGroup" translation="[56, 0]" visible="false">
+          <Label id="stateBannerHeader" translation="[0, 8]" width="1600" height="42" font="font:MediumBoldSystemFont" color="0xF7F7FAFF" text="Sincronizando catálogo..." />
+          <FocusableCard id="stateCard0" translation="[0, 66]" cardWidth="460" cardHeight="92" figmaStyle="pill" titleText="Sincronizar Agora" />
+          <FocusableCard id="stateCard1" translation="[488, 66]" cardWidth="460" cardHeight="92" figmaStyle="pill" titleText="Configurações" />
         </Group>
       </Group>
     </Group>
+
+    <!-- MENU SUPERIOR FIXO INTEGRADO NA HOME (Foto 1) -->
+    <Group id="topNavGroup" translation="[0, 0]">
+      <Rectangle id="topNavScrim" width="1920" height="92" color="0x05050CC8" />
+      <Poster translation="[54, 22]" width="154" height="44" uri="pkg:/images/jessflix_logo.png" loadDisplayMode="scaleToFit" />
+
+      <!-- Abas de Navegação Dinâmicas -->
+      <Group id="topNavBtn0" translation="[244, 20]">
+        <Rectangle id="topNavBorder0" width="112" height="46" color="0x00000000" />
+        <Rectangle id="topNavBg0" translation="[2, 2]" width="108" height="42" color="0x2B2848E8" />
+        <Label id="topNavLbl0" width="112" height="46" horizAlign="center" vertAlign="center" font="font:SmallBoldSystemFont" color="0xFFFFFFFF" text="Início" />
+      </Group>
+      <Group id="topNavBtn1" translation="[366, 20]">
+        <Rectangle id="topNavBorder1" width="124" height="46" color="0x00000000" />
+        <Rectangle id="topNavBg1" translation="[2, 2]" width="120" height="42" color="0x00000000" />
+        <Label id="topNavLbl1" width="124" height="46" horizAlign="center" vertAlign="center" font="font:SmallBoldSystemFont" color="0xCFD4E4FF" text="Ao vivo" />
+      </Group>
+      <Group id="topNavBtn2" translation="[500, 20]">
+        <Rectangle id="topNavBorder2" width="118" height="46" color="0x00000000" />
+        <Rectangle id="topNavBg2" translation="[2, 2]" width="114" height="42" color="0x00000000" />
+        <Label id="topNavLbl2" width="118" height="46" horizAlign="center" vertAlign="center" font="font:SmallBoldSystemFont" color="0xCFD4E4FF" text="Filmes" />
+      </Group>
+      <Group id="topNavBtn3" translation="[628, 20]">
+        <Rectangle id="topNavBorder3" width="116" height="46" color="0x00000000" />
+        <Rectangle id="topNavBg3" translation="[2, 2]" width="112" height="42" color="0x00000000" />
+        <Label id="topNavLbl3" width="116" height="46" horizAlign="center" vertAlign="center" font="font:SmallBoldSystemFont" color="0xCFD4E4FF" text="Séries" />
+      </Group>
+      <Group id="topNavBtn4" translation="[754, 20]" visible="false">
+        <Rectangle id="topNavBorder4" width="126" height="46" color="0x00000000" />
+        <Rectangle id="topNavBg4" translation="[2, 2]" width="122" height="42" color="0x00000000" />
+        <Label id="topNavLbl4" width="126" height="46" horizAlign="center" vertAlign="center" font="font:SmallBoldSystemFont" color="0xCFD4E4FF" text="Futebol" />
+      </Group>
+      <Group id="topNavBtn5" translation="[890, 20]">
+        <Rectangle id="topNavBorder5" width="118" height="46" color="0x00000000" />
+        <Rectangle id="topNavBg5" translation="[2, 2]" width="114" height="42" color="0x00000000" />
+        <Label id="topNavLbl5" width="118" height="46" horizAlign="center" vertAlign="center" font="font:SmallBoldSystemFont" color="0xCFD4E4FF" text="Buscar" />
+      </Group>
+      <Group id="topNavBtn6" translation="[1018, 20]">
+        <Rectangle id="topNavBorder6" width="136" height="46" color="0x00000000" />
+        <Rectangle id="topNavBg6" translation="[2, 2]" width="132" height="42" color="0x00000000" />
+        <Label id="topNavLbl6" width="136" height="46" horizAlign="center" vertAlign="center" font="font:SmallBoldSystemFont" color="0xCFD4E4FF" text="Favoritos" />
+      </Group>
+      <Group id="topNavBtn7" translation="[1164, 20]">
+        <Rectangle id="topNavBorder7" width="124" height="46" color="0x00000000" />
+        <Rectangle id="topNavBg7" translation="[2, 2]" width="120" height="42" color="0x00000000" />
+        <Label id="topNavLbl7" width="124" height="46" horizAlign="center" vertAlign="center" font="font:SmallBoldSystemFont" color="0xCFD4E4FF" text="Ajustes" />
+      </Group>
+
+      <!-- Status da Conta + Relógio -->
+      <Rectangle translation="[1414, 23]" width="332" height="40" color="0x1B1830C8" />
+      <Label id="topStatusLabel" translation="[1424, 23]" width="312" height="40" horizAlign="center" vertAlign="center" font="font:SmallBoldSystemFont" color="0xD6DAE8FF" text="Sincronizando..." />
+      <Label id="topClockLabel" translation="[1760, 22]" width="106" height="42" horizAlign="right" vertAlign="center" font="font:MediumBoldSystemFont" color="0xF7F7FAFF" text="--:--" />
+    </Group>
+
     <!-- MENU CONTEXTUAL PARA CONTINUAR ASSISTINDO -->
     <Group id="cwContextMenuGroup" visible="false">
       <Rectangle width="1920" height="1080" color="0x000000CC" />

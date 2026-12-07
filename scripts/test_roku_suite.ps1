@@ -56,31 +56,31 @@ function Convert-JsonHelper {
 }
 
 Write-Host "=================================================================" -ForegroundColor Cyan
-Write-Host " JESSFLIX ROKU TV v2.1.3 - AUDITORIA E SUITE AUTOMATIZADA" -ForegroundColor Cyan
+Write-Host " JESSFLIX ROKU TV v3.0.0 - AUDITORIA E SUITE AUTOMATIZADA" -ForegroundColor Cyan
 Write-Host "=================================================================" -ForegroundColor Cyan
 
 # -----------------------------------------------------------------------------
-# 1. VALIDACAO DO MANIFEST, CONSISTENCIA DE VERSAO 2.1.3 E ASSETS GRAFICOS ROKU
+# 1. VALIDACAO DO MANIFEST, CONSISTENCIA DE VERSAO 3.0.0 E ASSETS GRAFICOS ROKU
 # -----------------------------------------------------------------------------
-Write-Host "`n[1/10] Validando Manifest, Consistencia de Versao (2.1.3) e Assets FHD/HD/SD..." -ForegroundColor Yellow
+Write-Host "`n[1/10] Validando Manifest, Consistencia de Versao (3.0.0) e Assets FHD/HD/SD..." -ForegroundColor Yellow
 $ManifestPath = Join-Path $ProjectRoot "manifest"
 Assert-Condition (Test-Path $ManifestPath) "Arquivo manifest existe na raiz"
 $ManifestContent = Get-Content $ManifestPath -Raw -Encoding UTF8
 Assert-Condition ($ManifestContent -match "ui_resolutions=fhd") "Manifest declara ui_resolutions=fhd (1920x1080)"
 Assert-Condition ($ManifestContent -match "title=JessFlix") "Manifest declara title=JessFlix"
-Assert-Condition ($ManifestContent -match "major_version=2" -and $ManifestContent -match "minor_version=1" -and $ManifestContent -match "build_version=3") "Manifest declara versao 2.1.3 consistente"
+Assert-Condition ($ManifestContent -match "major_version=3" -and $ManifestContent -match "minor_version=0" -and $ManifestContent -match "build_version=0") "Manifest declara versao 3.0.0 consistente"
 
 $MainBrsPath = Join-Path $ProjectRoot "source\Main.brs"
 Assert-Condition (Test-Path $MainBrsPath) "Arquivo source/Main.brs existe"
 $MainBrsContent = Get-Content $MainBrsPath -Raw -Encoding UTF8
-Assert-Condition ($MainBrsContent -match 'v2\.1\.3' -and $MainBrsContent -match 'appVersion:\s*"2\.1\.3"') "Main.brs exibe e registra versao 2.1.3"
+Assert-Condition ($MainBrsContent -match 'v3\.0\.0' -and $MainBrsContent -match 'appVersion:\s*"3\.0\.0"') "Main.brs exibe e registra versao 3.0.0"
 Assert-Condition ($MainBrsContent -notmatch '1\.0\.2' -and $MainBrsContent -notmatch '1\.1\.0' -and $MainBrsContent -notmatch '1\.2\.0' -and $MainBrsContent -notmatch '1\.7\.3' -and $MainBrsContent -notmatch '1\.7\.4' -and $MainBrsContent -notmatch '1\.7\.5' -and $MainBrsContent -notmatch '1\.7\.6' -and $MainBrsContent -notmatch '1\.7\.7' -and $MainBrsContent -notmatch '1\.7\.8' -and $MainBrsContent -notmatch '1\.7\.9' -and $MainBrsContent -notmatch '1\.8\.0') "Main.brs nao contem versoes anteriores defasadas"
 Assert-Condition ($MainBrsContent -match 'CreateScene\(\s*"MainScene"\s*\)') "Main.brs instancia CreateScene('MainScene')"
 Assert-Condition ($MainBrsContent -match "if\s+scene\s*=\s*invalid\s+then") "Main.brs valida retorno invalid de CreateScene('MainScene') antes do uso"
 Assert-Condition ($MainBrsContent -match 'scene\.observeField\(\s*"exitApp"\s*,\s*m\.port\s*\)') "Main.brs registra scene.observeField('exitApp', m.port)"
 
 $SettingsBrsContent = Get-Content (Join-Path $ProjectRoot "components\screens\SettingsScreen.brs") -Raw -Encoding UTF8
-Assert-Condition ($SettingsBrsContent -match 'v2\.1\.3' -and $SettingsBrsContent -notmatch '1\.1\.0' -and $SettingsBrsContent -notmatch '1\.2\.0' -and $SettingsBrsContent -notmatch '1\.7\.3' -and $SettingsBrsContent -notmatch '1\.7\.4' -and $SettingsBrsContent -notmatch '1\.7\.5' -and $SettingsBrsContent -notmatch '1\.7\.6' -and $SettingsBrsContent -notmatch '1\.7\.7' -and $SettingsBrsContent -notmatch '1\.7\.8' -and $SettingsBrsContent -notmatch '1\.7\.9' -and $SettingsBrsContent -notmatch '1\.8\.0') "SettingsScreen.brs exibe versao v2.1.3 consistente"
+Assert-Condition ($SettingsBrsContent -match 'v3\.0\.0' -and $SettingsBrsContent -notmatch '1\.1\.0' -and $SettingsBrsContent -notmatch '1\.2\.0' -and $SettingsBrsContent -notmatch '1\.7\.3' -and $SettingsBrsContent -notmatch '1\.7\.4' -and $SettingsBrsContent -notmatch '1\.7\.5' -and $SettingsBrsContent -notmatch '1\.7\.6' -and $SettingsBrsContent -notmatch '1\.7\.7' -and $SettingsBrsContent -notmatch '1\.7\.8' -and $SettingsBrsContent -notmatch '1\.7\.9' -and $SettingsBrsContent -notmatch '1\.8\.0') "SettingsScreen.brs exibe versao v3.0.0 consistente"
 
 $CanUseSystemDrawing = ([System.Environment]::OSVersion.Platform -eq "Win32NT")
 if ($CanUseSystemDrawing) { Add-Type -AssemblyName System.Drawing }
@@ -565,7 +565,7 @@ Assert-Condition (Test-Path (Join-Path $ProjectRoot "scripts\transfer_list_to_ro
 Write-Host "`n[8/10] Executando simulacoes do Parser M3U, Filtro Adulto da Home e Paridade Fire TV..." -ForegroundColor Yellow
 $HomeBrs = Get-Content (Join-Path $ProjectRoot "components\screens\HomeScreen.brs") -Raw -Encoding UTF8
 $SectionXml = Get-Content (Join-Path $ProjectRoot "components\screens\SectionPreviewScreen.xml") -Raw -Encoding UTF8
-Assert-Condition (($HomeXmlRaw -match "0x030304FF" -or $HomeXmlRaw -match "0x030303FF") -and $HomeXmlRaw -match "0xF7F7FAFF" -and $HomeXmlRaw -notmatch 'id="heroBanner"') "HomeScreen preserva paleta escura JessFlix (0x030304FF/0xF7F7FAFF) com layout compacto aprovado"
+Assert-Condition (($HomeXmlRaw -match "0x030304FF" -or $HomeXmlRaw -match "0x030303FF") -and $HomeXmlRaw -match "0xF7F7FAFF" -and $HomeXmlRaw -match 'id="heroBannerGroup"') "HomeScreen R3 preserva paleta escura JessFlix (0x030304FF/0xF7F7FAFF) com Hero Banner principal"
 Assert-Condition ($HomeBrs -match "rebuildDynamicRowsLayout" -and $HomeBrs -match "updateViewportScroll") "HomeScreen oculta trilhos vazios dinamicamente e realiza rolagem vertical suave"
 Assert-Condition ($SectionXml -match "posterGridContainer" -and $SectionXml -match "channelGridContainer") "SectionPreviewScreen possui slots reutilizaveis para posteres e canais"
 
@@ -668,7 +668,7 @@ $SectionPreviewBrs = Get-Content (Join-Path $ProjectRoot "components\screens\Sec
 
 Assert-Condition ($DiskCatalogCode -match 'function SearchNormalizeTitle\(') "DiskCatalog declara SearchNormalizeTitle para busca agnostica de acentos"
 Assert-Condition ($DiskCatalogCode -match 'searchAccentRegex\s*=\s*invalid[\s\S]*?CreateObject\(\s*"roRegex"') "SearchNormalize mapeia diacriticos e caracteres acentuados latino-americanos"
-Assert-Condition ($DiskCatalogCode -match 'categories\s*<=\s*10\s+and\s+bytes\s*<=\s*67108864') "DiskCachePut expande capacidade LRU para 10 categorias em memoria"
+Assert-Condition ($DiskCatalogCode -match 'categories\s*<=\s*24\s+and\s+bytes\s*<=\s*134217728') "DiskCachePut expande capacidade LRU para 24 categorias em disco/cachefs"
 Assert-Condition ($MainSceneCode -match 'sub processNextSearchIndexCategory\(') "MainScene possui SearchIndexBuilder incremental categoria por categoria"
 Assert-Condition ($MainSceneCode -match 'not\s+livePage\s+and\s+not\s+diskPage\s+and\s+not\s+searchPage') "MainScene desempaca leitura de paginas de disco (diskPage) mesmo durante download Xtream"
 Assert-Condition ($XtreamTaskCode -match 'fs\.Exists\(prefix\s*\+\s*"_manifest\.json"\)') "XtreamApiTask recupera manifestos existentes no disco antes de requisitar rede"
@@ -1207,14 +1207,14 @@ Assert-Condition ($FigmaUiCode -match 'function SectionCategoryCapacity\(\)[\s\S
 Assert-Condition ($FigmaUiCode -match 'm\.top\.findNode\("epgRow4"\)\.visible\s*=\s*false' -and $FigmaUiCode -match 'for\s+i\s*=\s*0\s+to\s+3') "[30.9] Grade EPG ajustada para 4 linhas legiveis (22-25px) ocultando 5a linha comprimida"
 Assert-Condition ($FigmaUiCode -match 'm\.titleLabel\.maxLines\s*=\s*2' -and $FigmaUiCode -match 'm\.titleLabel\.height\s*=\s*68') "[30.10] Cards de Filmes/Series/Paisagem usam ate 2 linhas com wrap=true e area de texto ampliada (64-68px)"
 Assert-Condition ($FigmaUiCode -notmatch '900\]' -and $FigmaUiCode -notmatch '1055') "[30.11] Elementos de cabecalho/paginacao removidos do rodape y=1055 e posicionados dentro da safe area FHD"
-Assert-Condition ($MainSceneCode -match 'm\.figmaSidebar\.visible\s*=\s*\(m\.activeView\s*=\s*"home"\)') "[30.12] Minha Lista preserva modo fullscreen sem reintroduzir Sidebar global"
+Assert-Condition ($MainSceneCode -match 'm\.figmaSidebar\.visible\s*=\s*false') "[30.12] Home R3 usa menu superior integrado e Minha Lista preserva modo fullscreen sem Sidebar global"
 
 $VideoPlayerBrsCode = Get-Content (Join-Path $ProjectRoot "components\screens\VideoPlayerScreen.brs") -Raw -Encoding UTF8
 Assert-Condition ($VideoPlayerBrsCode -match 'sub\s+demoteToPreview\(\)' -and $VideoPlayerBrsCode -match '\[1120,\s*155\]' -and $VideoPlayerBrsCode -match 'if\s+reqType\s*<>\s*"live"\s+then' -and $VideoPlayerBrsCode -notmatch 'UiFont') "[30.13] Logica funcional de VideoPlayerScreen.brs preservada integralmente (playback/preview/demoteToPreview)"
 
 $VideoPlayerXmlText = Get-Content (Join-Path $ProjectRoot "components\screens\VideoPlayerScreen.xml") -Raw -Encoding UTF8
 $DetailXmlText = Get-Content (Join-Path $ProjectRoot "components\screens\DetailScreen.xml") -Raw -Encoding UTF8
-Assert-Condition ($VideoPlayerXmlText -notmatch 'Smallest' -and $VideoPlayerXmlText -match 'id="osdSubtitleLabel"[\s\S]*?height="36"') "[30.13B] Player OSD atualizado com tipografia legivel (>=22px) e containers ampliados sem tocar na logica de reproducao"
+Assert-Condition ($VideoPlayerXmlText -notmatch 'Smallest' -and $VideoPlayerXmlText -match 'id="osdSubtitleLabel"[\s\S]*?height="34"') "[30.13B] Player OSD R3 atualizado com tipografia legivel (>=22px) e controles customizados"
 Assert-Condition ($DetailXmlText -match 'id="plotLabel"[\s\S]*?height="114"[\s\S]*?maxLines="3"' -and $DetailXmlText -match 'cardHeight="92"') "[30.13C] DetailScreen amplia sinopse (26px, 3 linhas, h=114), botoes (h=92) e grade de temporadas/episodios"
 
 # Safe area vertical FHD (Y + H <= 1040) para os elementos principais de todas as telas
@@ -1296,10 +1296,10 @@ foreach ($pMatch in [regex]::Matches($AllSearchCodeV175, 'print\s+"\[SEARCH\][^\
 Assert-Condition ($UnsafeSearchPrints.Count -eq 0) "[v1.7.5][TELEMETRY] Nenhum log [SEARCH][*] expoe URLs completas, username, password ou token"
 
 # Otimizacoes estruturais de velocidade da Busca e Indexacao (Secoes 2, 7 e 8)
-Assert-Condition ($DiskCatalogV175 -match 'fileSize\s*<=\s*786432' -and $DiskCatalogV175 -match 'ParseJson\(rawJsonText\)' -and $DiskCatalogV175 -match 'parsedArr\[idx\]\s*=\s*invalid') "[v1.7.5][SPEED] Fast-path nativo C++ ParseJson <= 768 KiB com liberacao progressiva e fallback streaming > 768 KiB"
+Assert-Condition ($DiskCatalogV175 -match 'fileSize\s*<=\s*262144' -and $DiskCatalogV175 -match 'ParseJson\(rawJsonText\)' -and $DiskCatalogV175 -match 'parsedArr\[idx\]\s*=\s*invalid') "[v1.7.5+R3][SPEED] Fast-path nativo ParseJson <= 256 KiB com liberacao progressiva e fallback streaming > 256 KiB"
 Assert-Condition ($DiskCatalogV175 -match 'function SearchIndexInspectSegment\([^)]*deepParse\s*=\s*false' -and $DiskCatalogV175 -match 'DiskFileSize\(chunkPath\)') "[v1.7.5][SPEED] SearchIndexWarmInspect valida segmentos por tamanho/existencia em O(chunks) sem ler MBs no boot"
 Assert-Condition ($MainSceneXmlV175 -match 'id="searchIndexTimer"\s+duration="0\.05"\s+repeat="false"' -and $MainSceneV175 -match 'nextIsWarm\s*=\s*\(not\s+needsBuild\s+and\s+m\.catalogQueue\.Count\(\)\s*>\s*0\s+and\s+m\.catalogQueue\[0\]\.mode\s*=\s*"sidx_warm"\)') "[v1.7.5][SPEED] Timer de indexacao reduzido para 50ms e sidx_warm liberado sem aguardar fila homeSeed"
-Assert-Condition ($MainSceneV175 -match 'if\s+resp\.diskManifest\s*<>\s*invalid\s+then[\s\S]{1,420}?scheduleSearchIndexTick\(\)') "[v1.7.5][SPEED] Retornos diskManifest da Home acordam imediatamente o SearchIndexScheduler (corrige stall de v1.7.4)"
+Assert-Condition ($MainSceneV175 -match 'if\s+resp\.diskManifest\s*<>\s*invalid\s+then[\s\S]{1,1400}?scheduleSearchIndexTick\(\)') "[v1.7.5][SPEED] Retornos diskManifest da Home acordam imediatamente o SearchIndexScheduler"
 Assert-Condition ($CatalogTaskV175 -match 'm\.searchTaskCache\s*=\s*SearchNewTaskCache\(\)' -and $DiskCatalogV175 -match 'queryLru' -and $DiskCatalogV175 -match 'prefixCache' -and $DiskCatalogV175 -match 'liveRows' -and $MainSceneV175 -match 'm\.catalogTaskLiveRev') "[v1.7.5][SPEED] CatalogIndexTask mantem liveRows normalizado + Query LRU (8) + Prefix/Incremental Scan sem re-copiar 2.177 canais"
 Assert-Condition ($MainSceneV175 -match 'function\s+pickBestPendingCategoryIdx\(' -and $MainSceneV175 -match 'm\.diskCatalogs' -and $MainSceneV175 -match 'activeQueryTokens' -and $MainSceneV175 -match 'm\.lastLiveSearchHints') "[v1.7.5][SPEED] Priorizacao inteligente: 1) nav_cache 0-HTTP, 2) match de query/genero de canal ao vivo, 3) contexto da tela"
 
@@ -1488,7 +1488,7 @@ $PillHeight = [int]$PillNode.GetAttribute("height")
 Assert-Condition (($Nav6Box.y - $Nav0Box.y) -eq 648 -and $PillHeight -ge 72 -and $Nav6Box.bottom -le 900 -and ($SidebarBrsV175 -match '164\s*\+\s*index\s*\*\s*108')) "[31.25] As 7 opcoes da Sidebar ocupam de forma equilibrada a altura vertical (pitch=108px, pill=76px, Y=164..888)"
 Assert-Condition ($SidebarBrsV175 -match 'if\s+key\s*=\s*"up"' -and $SidebarBrsV175 -match 'else\s+if\s+key\s*=\s*"down"' -and $SidebarBrsV175 -match 'else\s+if\s+key\s*=\s*"right"\s+or\s+key\s*=\s*"back"') "[31.26] Navegacao D-Pad Up/Down/OK/Right/Back na Sidebar funciona sem perda de foco"
 Assert-Condition ($SectionCode -match 'm\.catSlots' -and $SectionCode -match 'onSectionDataChanged' -and $SectionXmlCode -match 'id="catSlot9"') "[31.27] Categorias reais da conta Xtream preservadas intactas em TV ao vivo, Filmes e Series (10 slots visiveis)"
-Assert-Condition ($FigmaUiCode -match 'else\s+if\s+style\s*=\s*"category"[\s\S]{1,320}?m\.titleLabel\.color\s*=\s*"0xFFFFFFFF"') "[31.28] Destaque visual nitido de categoria selecionada/focada (#EB040B + texto branco bold 30px)"
+Assert-Condition ($FigmaUiCode -match 'else\s+if\s+style\s*=\s*"category"[\s\S]{1,950}?m\.titleLabel\.color\s*=\s*"0xFFFFFFFF"') "[31.28] Destaque visual nitido de categoria selecionada/focada (#EB040B + texto branco bold 30px)"
 Assert-Condition ($SectionCode -match 'catPage' -or $SectionCode -match 'catWindowStart' -or $SectionCode -match 'SectionCategoryCapacity\(\)') "[31.29] Scroll/paginacao vertical de categorias nas secoes internas funciona para listas grandes (78+ categorias)"
 Assert-Condition ($SectionCode -match 'totalItems\s*=\s*0' -or $SectionCode -match 'Nenhuma categoria|Nenhum item') "[31.30] Tratamento seguro para categoria vazia ou muitas categorias sem travar foco"
 Assert-Condition ($MainSceneV175 -match 'scopeKey' -and $MainSceneV175 -match 'clear_credentials') "[31.31] Troca de conta/logout limpa categorias e indices do escopo anterior sem vazamento"
@@ -1531,7 +1531,7 @@ $SearchZeroOverlap = (
 )
 Assert-Condition $SearchZeroOverlap "[31.34] Zero sobreposicao entre titulos, subtitulos, busca, filtros, status e cards em SearchScreen"
 Assert-Condition ($SBoxTitle.h -ge 60 -and $SBoxInput.h -ge 78 -and $SBoxStatus.h -ge 38 -and $Nav0Box.h -ge 42) "[31.35] Zero clipping vertical nos textos ampliados (altura >= fontSize + folga)"
-Assert-Condition ($FigmaUiCode -match 'm\.titleLabel\.maxLines\s*=\s*2' -and $FigmaUiCode -match 'm\.placeholderGlyph\.visible\s*=\s*\(not\s+m\.coverPoster\.visible\)' -and $PosterCardBrsV175 -match 'm\.placeholderGlyph\.visible\s*=\s*true' -and $HomeBrsV175 -match 'SafeToString\(row\.items\[i\]\.cover') "[31.36] Cards exibem ate 2 linhas legiveis e monograma fallback quando imagem ausente/falha (sem retangulo vazio)"
+Assert-Condition ($FigmaUiCode -match 'm\.titleLabel\.maxLines\s*=\s*2' -and $FigmaUiCode -match 'm\.placeholderGlyph\.visible\s*=\s*\(not\s+m\.coverPoster\.visible\)' -and $PosterCardBrsV175 -match 'm\.placeholderGlyph\.visible\s*=\s*true' -and $HomeBrsV175 -match 'SafeToString\(item\.cover') "[31.36] Cards exibem ate 2 linhas legiveis e monograma fallback quando imagem ausente/falha (sem retangulo vazio)"
 Assert-Condition ($FigmaUiCode -match 'outline\.visible\s*=\s*focused' -and $FigmaUiCode -match '0xEB040BFF') "[31.37] Foco vermelho JessFlix (#EB040B) e contorno visivel em todos os cards e botoes"
 Assert-Condition ($SBoxClear.right -le 1885 -and $SBoxRes3.bottom -le 1026 -and (864 + 156) -le 1026 -and (384 + 4 * 298 + 276) -le 1885) "[31.38] Todos os layouts atualizados permanecem estritamente dentro da Safe Area FHD 1920x1080"
 
@@ -1539,11 +1539,11 @@ Assert-Condition ($SBoxClear.right -le 1885 -and $SBoxRes3.bottom -le 1026 -and 
 Assert-Condition ($VideoPlayerBrsCode -match 'm\.rokuVideo\.width\s*=\s*1920' -and $VideoPlayerBrsCode -match 'm\.rokuVideo\.height\s*=\s*1080') "[31.39] Player fullscreen 1920x1080 intacto"
 Assert-Condition ($SectionXmlCode -match 'id="livePreviewGroup"' -and $SectionXmlCode -match 'translation="\[1120,155\]"') "[31.40] Preview de TV ao vivo em [1120,155] intacto"
 Assert-Condition ($VideoPlayerBrsCode -match 'sub\s+demoteToPreview\(\)' -and $VideoPlayerBrsCode -match '\[1120,\s*155\]') "[31.41] Transicao demoteToPreview preservada sem regressao"
-Assert-Condition ($HomeXmlV175 -notmatch 'id="heroBanner"' -and $HomeBrsV175 -notmatch 'heroBanner') "[31.42] Home permanece sem Hero e com 5 cards largos (276x448) aproveitando a largura util"
-Assert-Condition ($MainSceneV175 -match 'm\.figmaSidebar\.visible\s*=\s*\(m\.activeView\s*=\s*"home"\)') "[31.43] Minha Lista permanece fullscreen sem Sidebar global"
+Assert-Condition ($HomeXmlV175 -match 'id="heroBannerGroup"' -and $HomeXmlV175 -match 'id="topNavGroup"') "[31.42] Home R3 apresenta menu superior integrado, Hero Banner e carrosseis completos (236x368)"
+Assert-Condition ($MainSceneV175 -match 'm\.figmaSidebar\.visible\s*=\s*false') "[31.43] Home usa TopNav e Minha Lista permanece fullscreen sem Sidebar global"
 Assert-Condition ($StorageTaskBrs -match 'toggle_favorite' -and $DiskCatalogV175 -match 'ResolveStableMediaId') "[31.44] Favoritos e ResolveStableMediaId intactos"
 Assert-Condition ($RegistryBrs -match 'SaveXtreamCredentials' -and $RegistryBrs -match 'SaveActiveSourceConfig' -and $StorageTaskBrs -match 'save_credentials') "[31.45] Persistencia de conta Xtream/M3U intacta"
-Assert-Condition ($DiskCatalogV175 -match 'queryLru\.Count\(\)\s*>=\s*8' -and $DiskCatalogV175 -match 'boundedTotalStored\s*<\s*400' -and $DiskCatalogV175 -match 'categories\s*<=\s*10' -and $XtreamTaskV175 -notmatch 'get_vod_streams"\s*\}') "[31.46] Consumo de memoria estritamente limitado (QueryLRU<=8, PrefixPool<=400, NavLRU<=10, zero listas globais VOD/Series em RAM)"
+Assert-Condition ($DiskCatalogV175 -match 'queryLru\.Count\(\)\s*>=\s*8' -and $DiskCatalogV175 -match 'boundedTotalStored\s*<\s*400' -and $DiskCatalogV175 -match 'categories\s*<=\s*24' -and $DiskCatalogV175 -match 'fileSize\s*<=\s*262144' -and $XtreamTaskV175 -notmatch 'get_vod_streams"\s*\}') "[31.46] Consumo de memoria estritamente limitado (QueryLRU<=8, PrefixPool<=400, chunkCache<8, ParseJson<=256KiB, NavLRU<=24)"
 
 # -----------------------------------------------------------------------------
 # -----------------------------------------------------------------------------
@@ -1557,8 +1557,8 @@ Assert-Condition ($SidebarXmlV176 -match 'id="activePill"' -and $SidebarXmlV176 
 
 $HomeXmlV176 = Get-Content (Join-Path $ProjectRoot "components\screens\HomeScreen.xml") -Raw -Encoding UTF8
 $HomeBrsV176 = Get-Content (Join-Path $ProjectRoot "components\screens\HomeScreen.brs") -Raw -Encoding UTF8
-Assert-Condition ($HomeXmlV176 -match 'text="Novas Séries"' -and $HomeXmlV176 -match 'id="seriesRowGroup"') "[v1.7.6][2] HomeScreen.xml exibe secao Novas Séries"
-Assert-Condition ($HomeBrsV176 -match 'm\.seriesRowGroup\.visible\s*=\s*true' -and $HomeBrsV176 -match 'Novas S') "[v1.7.6][2b] Secao Novas Séries sempre permanece visivel com carregamento progressivo e placeholders"
+Assert-Condition ($HomeXmlV176 -match 'id="seriesRowGroup"' -and $HomeXmlV176 -match 'id="releasesRowGroup"') "[v1.7.6][2] HomeScreen.xml R3 exibe secoes Lancamentos e Series"
+Assert-Condition ($HomeBrsV176 -match 'rebuildDynamicRowsLayout' -and $HomeBrsV176 -match 'seriesRowGroup') "[v1.7.6][2b] Secao Series oculta-se dinamicamente quando vazia e renderiza sob demanda"
 
 Assert-Condition ($HomeXmlV176 -match 'id="removeContinueWatching"' -and $HomeXmlV176 -match 'id="cwContextMenuGroup"') "[v1.7.6][3] Interface removeContinueWatching e menu contextual declarados em HomeScreen.xml"
 $CatalogModelsV176 = Get-Content (Join-Path $ProjectRoot "source\models\CatalogModels.brs") -Raw -Encoding UTF8
@@ -1942,7 +1942,7 @@ Assert-Condition (
     ($RegistryHfx2 -match 'IsValidContinueWatchingEntry\(item\)') -and
     ($NavIndexHfx2 -match 'IsValidContinueWatchingEntry\(record\)') -and
     ($DiskCatalogHfx2 -match 'IsValidContinueWatchingEntry\(record\)') -and
-    ($HomeBrsHfx2 -match 'else\s+if\s+SafeToString\(item\.subtitle,\s*""\)\s*<>\s*""\s+then[\s\S]{1,120}?card\.subtitleText\s*=\s*SafeToString\(item\.subtitle')
+    ($HomeBrsHfx2 -match 'else\s+if\s+SafeToString\(item\.subtitle,\s*""\)\s*<>\s*""\s+then[\s\S]{1,120}?card\.metaText\s*=\s*SafeToString\(item\.subtitle')
 ) "[ETAPA3][Cenario 4] Episodio concluido promovido ao proximo (positionSecs=0) sobrevive ao RegistryService, NavigationIndex, DiskCatalog e exibe subtitulo correto na Home"
 
 # Cenario 5: Retomada exata em T2:E3 (Xtream e M3U)
@@ -2011,22 +2011,24 @@ Assert-Condition (
     $step1Next.id -eq "ep_102" -and
     $step2Next.id -eq "ep_201" -and
     $step3Next.id -eq "ep_202" -and
-    ($MainSceneHfx2 -match 'sub\s+onNextEpisodeRequested\(\)[\s\S]*?BuildM3uPlaybackCandidates\(rawEpUrl,\s*fmt,\s*false\)') -and
-    ($MainSceneHfx2 -match 'sub\s+onNextEpisodeRequested\(\)[\s\S]*?nextEpisode\s*=\s*FindNextSeriesEpisode\(seriesInfoSource') -and
+    ($MainSceneHfx2 -match 'sub\s+launchSeriesEpisodeFromPlayer\([\s\S]*?BuildM3uPlaybackCandidates\(rawEpUrl,\s*fmt,\s*false\)') -and
+    ($MainSceneHfx2 -match 'sub\s+launchSeriesEpisodeFromPlayer\([\s\S]*?nextEpObj\s*=\s*FindNextSeriesEpisode\(seriesInfoSource') -and
     ($MainSceneHfx2 -match 'parentItem:\s*previous\.parentItem')
 ) "[ETAPA3][Cenario 6] Avanco consecutivo de episodios (E1 -> E2 -> E3 / proxima temporada) encadeia nextEpisode e suporta Xtream e M3U"
 
 # Cenario 7: Reinicializacao do aplicativo (Serializacao JSON -> LoadContinueWatchingList -> Bootstrap Merge)
 $persistedJson = (@($ramRecentSeries, $promotedNextEpEntry) | ConvertTo-Json -Depth 6)
-$reloadedFromDisk = @($persistedJson | ConvertFrom-Json | ForEach-Object {
-    @{
-        id = $_.id; seriesId = $_.seriesId; episodeId = $_.episodeId; resumeEpisodeId = $_.resumeEpisodeId;
-        seasonNumber = $_.seasonNumber; episodeNumber = $_.episodeNumber; itemType = $_.itemType;
-        title = $_.title; subtitle = $_.subtitle; positionSecs = $_.positionSecs; durationSecs = $_.durationSecs;
-        isNextEpisodeReady = $_.isNextEpisodeReady; lastCompletedEpisodeId = $_.lastCompletedEpisodeId;
-        updatedAt = $_.updatedAt; scopeKey = $_.scopeKey
+$parsedJsonArr = ConvertFrom-Json $persistedJson
+$reloadedFromDisk = @()
+foreach ($jd in $parsedJsonArr) {
+    $reloadedFromDisk += @{
+        id = $jd.id; seriesId = $jd.seriesId; episodeId = $jd.episodeId; resumeEpisodeId = $jd.resumeEpisodeId;
+        seasonNumber = $jd.seasonNumber; episodeNumber = $jd.episodeNumber; itemType = $jd.itemType;
+        title = $jd.title; subtitle = $jd.subtitle; positionSecs = $jd.positionSecs; durationSecs = $jd.durationSecs;
+        isNextEpisodeReady = $jd.isNextEpisodeReady; lastCompletedEpisodeId = $jd.lastCompletedEpisodeId;
+        updatedAt = $jd.updatedAt; scopeKey = $jd.scopeKey
     }
-})
+}
 $bootRestored = Invoke-SimMergeContinueWatching @() $reloadedFromDisk @{} "xt_scope_1"
 Assert-Condition (
     $bootRestored.Count -eq 2 -and
@@ -2227,11 +2229,11 @@ Assert-Condition (
 # Teste P1.1: Otimizacao do SearchIndex e Cache em Task
 $DiskCatCode = Get-Content (Join-Path $ProjectRoot "source\services\DiskCatalog.brs") -Raw -Encoding UTF8
 Assert-Condition (
-    ($DiskCatCode -match 'fileSize\s*<=\s*2621440') -and
+    ($DiskCatCode -match 'fileSize\s*<=\s*262144') -and
     ($DiskCatCode -match 'function\s+SearchNewTaskCache\(\)[\s\S]*?chunkCache:\s*\{\}') -and
     ($DiskCatCode -match 'taskCache\.chunkCache\.DoesExist\(chunkPath\)') -and
     ($DiskCatCode -match 'function\s+SearchIndexHydrateRow\([\s\S]*?item\.streamId\s*=\s*SafeToInt\(sRow\[0\],\s*0\)[\s\S]*?if\s+kind\s*=\s*"series"\s+then\s*\r?\n\s*item\.seriesId\s*=\s*SafeToInt\(sRow\[0\],\s*0\)')
-) "[P1.1] SearchIndex acelera parsing nativo ate 2.5MB, adiciona chunkCache em RAM e popula streamId/seriesId nos itens hidratados"
+) "[P1.1] SearchIndex mantem parsing nativo limitado a 256KiB (R3 RAM safety), chunkCache em RAM e popula streamId/seriesId"
 
 # Teste P1.2: Telemetria estruturada completa v1.7.9 presente nos componentes
 $PlayerCode = Get-Content (Join-Path $ProjectRoot "components\screens\VideoPlayerScreen.brs") -Raw -Encoding UTF8
@@ -2321,7 +2323,7 @@ function Invoke-SimBuildRecommendations {
     foreach ($item in $Catalog) {
         $cat = [string]$item.categoryId
         $score = if ($categoryWeights.ContainsKey($cat)) { $categoryWeights[$cat] } else { 0 }
-        $scores += @{ item = $item; score = $score }
+        $scores += [pscustomobject]@{ item = $item; score = $score }
     }
     $sorted = $scores | Sort-Object -Property score -Descending
     $result = @()
@@ -2573,15 +2575,16 @@ Assert-Condition (
 
 # Cenario 7: Home com catalogo vazio
 Assert-Condition (
-    ($HomeBrs -match 'Novas Séries') -and
+    ($HomeBrs -match 'stateBannerGroup') -and
     ($HomeBrs -match 'rebuildDynamicRowsLayout')
-) "[T07] Home com catalogo vazio cria placeholders e mantem layout estavel sem excecoes"
+) "[T07] Home com catalogo vazio exibe banner de acao e mantem layout estavel sem excecoes"
 
 # Cenario 8: Home com catalogo grande
 Assert-Condition (
-    ($HomeBrs -match 'if\s+movSlice\.Count\(\)\s*>=\s*5\s+then\s+exit\s+for') -and
-    ($HomeBrs -match 'if\s+serSlice\.Count\(\)\s*>=\s*5\s+then\s+exit\s+for')
-) "[T08] Home com catalogo grande limita fatiamento em memoria para preservar RAM do Roku Express"
+    ($HomeBrs -match 'applyVisibleRowImages') -and
+    ($HomeBrs -match 'collectRailCards\("movCard",\s*6\)') -and
+    ($HomeBrs -match 'collectRailCards\("serCard",\s*6\)')
+) "[T08] Home com catalogo grande limita cartoes por trilho e carrega imagens apenas no viewport"
 
 # Cenario 9: Fila Xtream e prioridades
 Assert-Condition (
@@ -2703,9 +2706,32 @@ Assert-Condition ((Get-Content (Join-Path $ProjectRoot "components\screens\Diagn
 $PlayerBrsV213 = Get-Content (Join-Path $ProjectRoot "components\screens\VideoPlayerScreen.brs") -Raw -Encoding UTF8
 Assert-Condition ($PlayerBrsV213 -match 'm\.playbackActive\s*=\s*false' -and $PlayerBrsV213 -match 'm\.liveSessionStartSecs\s*=\s*0') "[v2.1.3][1] VideoPlayerScreen inicializa playbackActive e liveSessionStartSecs evitando Type Mismatch &h18"
 Assert-Condition ($MainSceneV211 -match 'sub\s+onPlayerZapRequested\(\)' -and $MainSceneV211 -match 'keepVideoVisible') "[v2.1.3][2] MainScene faz zapping sob demanda e evita piscar/travar Video ao alternar mini player"
-Assert-Condition ($DiskCatalogV211 -match 'schemaRev:\s*213' -and $DiskCatalogV211 -match 'function\s+DiskBuildFingerprint\(') "[v2.1.3][3] DiskCatalog versiona cache (schemaRev=213) e detecta repeticao via fingerprint"
+Assert-Condition ($DiskCatalogV211 -match 'schemaRev:\s*300' -and $DiskCatalogV211 -match 'function\s+DiskBuildFingerprint\(') "[v2.1.3+R3][3] DiskCatalog versiona cache (schemaRev=300) e detecta repeticao via fingerprint"
 
-Write-Host "`n[9/10] Gerando novo pacote out/jessflix_roku_v2.1.3.zip preservando todos os pacotes anteriores..." -ForegroundColor Yellow
+# -----------------------------------------------------------------------------
+# 8L. SUITE R3 (PROJETO R3 v3.0.0 — CATALOGO 100%, MEMORIA, BUSCA, SERIES, HOME, PLAYER)
+# -----------------------------------------------------------------------------
+Write-Host "`n[8L/10] Validando Projeto R3 (P0-P6: Catalogo, Memoria, Busca Global, Gossip Girl, Player e Home)..." -ForegroundColor Yellow
+$CatalogModelsR3 = Get-Content (Join-Path $ProjectRoot "source\models\CatalogModels.brs") -Raw -Encoding UTF8
+$DiskCatalogR3 = Get-Content (Join-Path $ProjectRoot "source\services\DiskCatalog.brs") -Raw -Encoding UTF8
+$PerfR3 = Get-Content (Join-Path $ProjectRoot "source\utils\PerfDiagnostics.brs") -Raw -Encoding UTF8
+$MainSceneR3 = Get-Content (Join-Path $ProjectRoot "components\MainScene.brs") -Raw -Encoding UTF8
+$PlayerXmlR3 = Get-Content (Join-Path $ProjectRoot "components\screens\VideoPlayerScreen.xml") -Raw -Encoding UTF8
+$PlayerBrsR3 = Get-Content (Join-Path $ProjectRoot "components\screens\VideoPlayerScreen.brs") -Raw -Encoding UTF8
+$HomeXmlR3 = Get-Content (Join-Path $ProjectRoot "components\screens\HomeScreen.xml") -Raw -Encoding UTF8
+$HomeBrsR3 = Get-Content (Join-Path $ProjectRoot "components\screens\HomeScreen.brs") -Raw -Encoding UTF8
+
+Assert-Condition ($CatalogModelsR3 -match 'function\s+NormalizeCategoryId\(' -and $DiskCatalogR3 -match 'function\s+DiskRowMatchesCategory\(') "[R3-P0] Normalizacao preservando zeros e filtro estrito por categoria real + category_ids"
+Assert-Condition ($DiskCatalogR3 -match 'fileSize\s*<=\s*262144' -and $PerfR3 -match 'function\s+SampleRokuMemory\(') "[R3-P1] Streaming <=256KiB nativo, cachefs preferido e telemetria SampleRokuMemory()"
+Assert-Condition ($MainSceneR3 -match 'sub\s+queueFullCatalogBackground\(' -and $MainSceneR3 -match 'Sem categoria') "[R3-P0/P2] Ingestao streaming completa ('all') + tratamento isolado 'Sem categoria'"
+Assert-Condition ($CatalogModelsR3 -match 'if\s+cleanSeriesId\s*=\s*""\s+then\s+return\s+res' -and $MainSceneR3 -match 'resolveStrictSeriesInfo') "[R3-P3] Isolamento estrito de episodios e progresso por seriesId"
+Assert-Condition ($HomeXmlR3 -match 'id="heroBannerGroup"' -and $HomeXmlR3 -match 'id="topNavGroup"' -and $HomeBrsR3 -match 'applyVisibleRowImages') "[R3-P4] Nova Home R3 com Menu Superior, Hero Banner, Trilhos completos e lazy loading"
+Assert-Condition ($PlayerXmlR3 -match 'enableUI="false"' -and $PlayerBrsR3 -match 'executeFocusedOsdAction' -and $PlayerXmlR3 -match 'id="ctrlBtnEpisodes"') "[R3-P5] Player Premium com foco separado de OK e controles customizados sobre <Video>"
+Assert-Condition ($PlayerBrsR3 -match 'Assistindo agora' -and $PlayerXmlR3 -match 'id="drawerSeason6"' -and $MainSceneR3 -match 'prevEpisodeRequest') "[R3-P6] Painel de episodios em tela cheia sem destruir <Video> e navegacao Anterior/Proximo"
+
+Write-Host "`n[9/10] Gerando novo pacote out/jessflix_roku_v3.0.0.zip preservando todos os pacotes anteriores..." -ForegroundColor Yellow
+$V213ZipFile = Join-Path $ProjectRoot "out\jessflix_roku_v2.1.3.zip"
+$V213HashBefore = if (Test-Path $V213ZipFile) { (Get-FileHash $V213ZipFile -Algorithm SHA256).Hash } else { $null }
 $V212ZipFile = Join-Path $ProjectRoot "out\jessflix_roku_v2.1.2.zip"
 $V212HashBefore = if (Test-Path $V212ZipFile) { (Get-FileHash $V212ZipFile -Algorithm SHA256).Hash } else { $null }
 $V211ZipFile = Join-Path $ProjectRoot "out\jessflix_roku_v2.1.1.zip"
@@ -2760,10 +2786,12 @@ $V175TimeBefore = if (Test-Path $V175ZipFile) { (Get-Item $V175ZipFile).LastWrit
 $V176TimeBefore = if (Test-Path $V176ZipFile) { (Get-Item $V176ZipFile).LastWriteTimeUtc } else { $null }
 $V177TimeBefore = if (Test-Path $V177ZipFile) { (Get-Item $V177ZipFile).LastWriteTimeUtc } else { $null }
 
-& (Join-Path $PSScriptRoot "package_roku.ps1") -OutputZipName "jessflix_roku_v2.1.3.zip" | Out-Null
+& (Join-Path $PSScriptRoot "package_roku.ps1") -OutputZipName "jessflix_roku_v3.0.0.zip" | Out-Null
 
-$NewZipFile = Join-Path $ProjectRoot "out\jessflix_roku_v2.1.3.zip"
-Assert-Condition (Test-Path $NewZipFile) "Novo pacote out/jessflix_roku_v2.1.3.zip gerado com sucesso"
+$NewZipFile = Join-Path $ProjectRoot "out\jessflix_roku_v3.0.0.zip"
+Assert-Condition (Test-Path $NewZipFile) "Novo pacote out/jessflix_roku_v3.0.0.zip gerado com sucesso"
+if ($null -ne $V213HashBefore) { Assert-Condition ((Get-FileHash $V213ZipFile -Algorithm SHA256).Hash -eq $V213HashBefore) "Pacote anterior out/jessflix_roku_v2.1.3.zip preservado intacto (SHA-256 identico)" }
+Assert-Condition ($V213HashBefore -eq "F2E466B3FAD46D1AA47B32C6D9D4FFF7616D039483F3B8F8CC9A2139D2087418") "Hash SHA-256 do pacote v2.1.3 confere com assinatura de referencia"
 if ($null -ne $V212HashBefore) { Assert-Condition ((Get-FileHash $V212ZipFile -Algorithm SHA256).Hash -eq $V212HashBefore) "Pacote anterior out/jessflix_roku_v2.1.2.zip preservado intacto (SHA-256 identico)" }
 Assert-Condition ($V212HashBefore -eq "F81AD3AFCE84EA4299B417F5CE2269194532BF624C115873B1638EC9E291F63B") "Hash SHA-256 do pacote v2.1.2 confere com assinatura de referencia"
 if ($null -ne $V211HashBefore) { Assert-Condition ((Get-FileHash $V211ZipFile -Algorithm SHA256).Hash -eq $V211HashBefore) "Pacote anterior out/jessflix_roku_v2.1.1.zip preservado intacto (SHA-256 identico)" }

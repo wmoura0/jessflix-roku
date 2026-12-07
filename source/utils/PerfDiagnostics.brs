@@ -76,3 +76,47 @@ sub LogPerfMetric(metricName as string, durationMs as dynamic, extra = "" as str
     if extra <> "" then extraStr = " " + extra
     print "[PERF][" + metricName + "] ms=" + msStr + extraStr
 end sub
+
+function SampleRokuMemory() as object
+    snap = {
+        available: false,
+        level: "unknown",
+        usedBytes: 0,
+        limitBytes: 0,
+        usedMB: 0,
+        limitMB: 0,
+        usedPct: 0,
+        model: "Roku"
+    }
+    dev = CreateObject("roDeviceInfo")
+    if dev <> invalid then
+        snap.model = dev.GetModel()
+    end if
+    mon = CreateObject("roAppMemoryMonitor")
+    if mon <> invalid then
+        snap.available = true
+        usedB = mon.GetChannelMemoryUsage()
+        limB = mon.GetMemoryLimitPercent()
+        snap.usedBytes = usedB
+        snap.usedMB = Int(usedB / 1048576)
+        pct = Int(limB)
+        if pct < 0 then pct = 0
+        if pct > 100 then pct = 100
+        snap.usedPct = pct
+        if pct >= 85 then
+            snap.level = "critical"
+        else if pct >= 65 then
+            snap.level = "warning"
+        else
+            snap.level = "normal"
+        end if
+    end if
+    return snap
+end function
+
+sub LogMemorySnapshot(stage as string, extra = "" as string)
+    snap = SampleRokuMemory()
+    extraStr = ""
+    if extra <> "" then extraStr = " " + extra
+    print "[PERF][MEMORY] stage=" + stage + " model=" + snap.model + " level=" + snap.level + " usedMB=" + snap.usedMB.ToStr() + " usedPct=" + snap.usedPct.ToStr() + "%" + extraStr
+end sub

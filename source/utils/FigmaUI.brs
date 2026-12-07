@@ -420,8 +420,24 @@ sub UiFocusableLayout()
         if not focused and not selected and m.top.isPrimary <> true then m.titleLabel.color = "0xDCDCE8FF"
         UiFont(m.titleLabel, typo.cardLarge, true)
     else if style = "category" then
+        catCountBadge = ""
+        if m.top.badgeText <> invalid then catCountBadge = m.top.badgeText.Trim()
         m.titleLabel.translation = [18, Int((h - 40) / 2)]
-        m.titleLabel.width = w - 36
+        if catCountBadge <> "" then
+            m.titleLabel.width = w - 82
+            m.badgeBg.visible = true
+            m.badgeBg.width = 46
+            m.badgeBg.height = 30
+            m.badgeBg.translation = [w - 58, Int((h - 30) / 2)]
+            m.badgeBg.color = "0x262152E0"
+            m.badgeLabel.width = 46
+            m.badgeLabel.height = 30
+            m.badgeLabel.text = catCountBadge
+            m.badgeLabel.color = "0xD5D7E8FF"
+            UiFont(m.badgeLabel, typo.small, true)
+        else
+            m.titleLabel.width = w - 36
+        end if
         m.titleLabel.height = 40
         isBoldCat = (focused or selected)
         if isBoldCat then
@@ -577,11 +593,11 @@ sub UiFocusableLayout()
                 m.badgeBg.color = "0x0F3329FF"
                 m.badgeLabel.color = "0x38D9A9FF"
             else if selected then
-                m.badgeBg.color = "0x3B0A10FF"
-                m.badgeLabel.color = "0xFF6B73FF"
+                m.badgeBg.color = "0x154F3AFF"
+                m.badgeLabel.color = "0x38D9A9FF"
             else
-                m.badgeBg.color = "0x182336FF"
-                m.badgeLabel.color = "0xD5DCE8FF"
+                m.badgeBg.color = "0x2B2459FF"
+                m.badgeLabel.color = "0xE0E2F2FF"
             end if
             UiFont(m.badgeLabel, typo.small, true)
         end if

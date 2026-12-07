@@ -231,6 +231,12 @@ sub onDetailedInfoChanged()
         end if
         populateSeasonsAndEpisodesUI()
         updateVisualFocus()
+    else if m.isSeries then
+        m.seasonsData = []
+        m.episodesMap = {}
+        m.seasonsHeaderLabel.text = "TEMPORADAS & EPISÓDIOS — Nenhum episódio disponível no servidor."
+        populateSeasonsAndEpisodesUI()
+        updateVisualFocus()
     else if not m.isSeries then
         ext = UCase(SafeToString(info.containerExtension, "MP4"))
         dur = SafeToString(info.duration, "")
