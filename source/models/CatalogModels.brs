@@ -983,14 +983,23 @@ end function
 
 function BuildRokuLiveStreamCandidates(serverUrl as string, username as string, password as string, streamId as integer, directSource = "" as string, allowedFormats = invalid as dynamic) as object
     result = []
+    directCand = invalid
     if directSource <> "" then
         fmt = PlaybackContainerFormat(PlaybackUrlContainer(directSource))
         if fmt = "" then fmt = "hls"
-        if Left(LCase(directSource), 7) = "http://" or Left(LCase(directSource), 8) = "https://" then result.Push({url: directSource, streamFormat: fmt, isLive: true})
+        if Left(LCase(directSource), 7) = "http://" or Left(LCase(directSource), 8) = "https://" then
+            directCand = {url: directSource, streamFormat: fmt, isLive: true}
+        end if
+    end if
+    if directCand <> invalid and directCand.streamFormat = "hls" then
+        result.Push(directCand)
     end if
     rawFormats = ["m3u8"] ' Existing working live contract; alternatives require provider metadata.
     if type(allowedFormats) = "roArray" and allowedFormats.Count() > 0 then rawFormats = allowedFormats
-    if streamId <= 0 then return result
+    if streamId <= 0 then
+        if directCand <> invalid and directCand.streamFormat <> "hls" then result.Push(directCand)
+        return result
+    end if
     ' Roku <Video> reproduz HLS (.m3u8) de forma muito mais rapida e estavel que .ts bruto.
     ' Sempre prioriza m3u8 antes de ts quando ambos sao permitidos pelo provedor, mantendo ts como fallback.
     hasM3u8 = false
@@ -1007,7 +1016,12 @@ function BuildRokuLiveStreamCandidates(serverUrl as string, username as string, 
     for each ext in orderedFormats
         url = NormalizeServerUrl(serverUrl) + "/live/" + PercentEncodeComponent(username) + "/" + PercentEncodeComponent(password) + "/" + streamId.ToStr() + "." + ext
         result.Push({url: url, streamFormat: PlaybackContainerFormat(ext), isLive: true})
+        if ext = "m3u8" and directCand <> invalid and directCand.streamFormat <> "hls" then
+            result.Push(directCand)
+            directCand = invalid
+        end if
     end for
+    if directCand <> invalid and directCand.streamFormat <> "hls" then result.Push(directCand)
     return result
 end function
 

@@ -1674,11 +1674,43 @@ end sub
 
 sub syncLiveZappingContext(targetItem as object)
     if m.videoPlayerScreen = invalid or targetItem = invalid then return
-    m.liveZapCategoryId = SafeToString(targetItem.categoryId, "")
-    m.liveZapCurrentId = SafeToString(targetItem.id, "")
-    ' Zapping sob demanda via zapRequest evita construir 120 listas de candidatos na Render Thread ao abrir canal ao vivo.
-    m.videoPlayerScreen.channelList = []
-    m.videoPlayerScreen.channelIndex = 0
+    targetCat = SafeToString(targetItem.categoryId, "")
+    curId = SafeToString(targetItem.id, "")
+    m.liveZapCategoryId = targetCat
+    m.liveZapCurrentId = curId
+
+    ' P1-1: popula channelList leve (sem gerar candidatos para todos os canais na Render Thread)
+    ' para permitir zap direto via zapToChannel() sem restart completo pelo MainScene.
+    zapList = []
+    matchIdx = 0
+    if type(m.liveStreams) = "roArray" and m.liveStreams.Count() > 1 then
+        catPool = []
+        for each ch in m.liveStreams
+            if type(ch) = "roAssociativeArray" then
+                if targetCat = "" or targetCat = "all" or targetCat = "favorites" or SafeToString(ch.categoryId, "") = targetCat then
+                    catPool.Push(ch)
+                end if
+            end if
+        end for
+        if catPool.Count() <= 1 then catPool = m.liveStreams
+        for i = 0 to catPool.Count() - 1
+            chItem = catPool[i]
+            chId = SafeToString(chItem.id, "")
+            if chId = curId then matchIdx = i
+            zapList.Push({
+                id: chId,
+                streamId: SafeToInt(chItem.streamId, SafeToInt(chItem.id, 0)),
+                title: SafeToString(chItem.title, "TV ao vivo"),
+                categoryId: SafeToString(chItem.categoryId, ""),
+                directSource: SafeToString(chItem.directSource, ""),
+                streamUrl: SafeToString(chItem.streamUrl, ""),
+                streamFormat: SafeToString(chItem.streamFormat, "hls"),
+                epgTitle: SafeToString(chItem.epgTitle, "")
+            })
+        end for
+    end if
+    m.videoPlayerScreen.channelList = zapList
+    m.videoPlayerScreen.channelIndex = matchIdx
 end sub
 
 sub onPlayerZapRequested()
@@ -1836,6 +1868,22 @@ sub openMediaItem(rawItem as object, asPreview = false as boolean)
             candidates = BuildM3uPlaybackCandidates(SafeToString(item.streamUrl, ""), SafeToString(item.streamFormat, "hls"), true)
         end if
 
+        fmtList = []
+        for each cand in candidates
+            if type(cand) = "roAssociativeArray" then fmtList.Push(SafeToString(cand.streamFormat, "hls"))
+        end for
+        print "[LIVE_TRACE] stage=request streamId=" + SafeToString(item.id, "live_0") + " candidates=" + candidates.Count().ToStr() + " formats=" + fmtList.Join(",") + " preview=" + asPreview.ToStr() + " ms=0"
+
+        liveAuthCtx = invalid
+        if m.activeSourceMode = "xtream" and m.currentAccount.isAuthenticated = true and m.currentAccount.serverUrl <> "" then
+            liveAuthCtx = {
+                serverUrl: m.currentAccount.serverUrl,
+                username: m.currentAccount.username,
+                password: m.currentAccount.password,
+                allowedOutputFormats: m.currentAccount.allowedOutputFormats
+            }
+        end if
+
         request = {
             id: SafeToString(item.id, "live_0"),
             title: SafeToString(item.title, "TV ao vivo"),
@@ -1848,6 +1896,7 @@ sub openMediaItem(rawItem as object, asPreview = false as boolean)
             streamUrl: SafeToString(item.streamUrl, ""),
             streamFormat: SafeToString(item.streamFormat, "hls"),
             candidates: candidates,
+            liveAuthContext: liveAuthCtx,
             initialPositionSecs: 0,
             isDemo: false
         }

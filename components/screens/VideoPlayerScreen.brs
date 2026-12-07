@@ -78,6 +78,8 @@ sub init()
     m.liveReconnectAttempts = 0
     m.playbackActive = false
     m.liveSessionStartSecs = 0
+    m.liveStageClock = invalid
+    m.liveAuthContext = invalid
 
     m.currentRequest = invalid
     m.channelList = []
@@ -170,6 +172,12 @@ sub init()
     m.lastKnownDur = 0
 end sub
 
+function liveStageElapsedMs() as integer
+    if m.liveStageClock <> invalid then return m.liveStageClock.TotalMilliseconds()
+    if m.videoLoadClock <> invalid then return m.videoLoadClock.TotalMilliseconds()
+    return 0
+end function
+
 function normalizeRokuStreamFormat(rawFmt as string, streamUrl as string, isLive as boolean) as string
     fLower = LCase(SafeToString(rawFmt, ""))
     uLower = LCase(SafeToString(streamUrl, ""))
@@ -203,6 +211,8 @@ sub onPlaybackRequestChanged()
     m.playbackActive = true
     m.currentRequest = nextRequest
     m.videoLoadClock = PerfStart()
+    m.liveStageClock = PerfStart()
+    if nextRequest.liveAuthContext <> invalid then m.liveAuthContext = nextRequest.liveAuthContext
     req = m.currentRequest
     m.lastSavedPosition = -1
     m.lastSavedDuration = -1
@@ -262,6 +272,14 @@ sub onPlaybackRequestChanged()
 
     m.candidates = normalizeCandidatesList(req.candidates, req.streamUrl, req.streamFormat, isLive)
     m.candidateIndex = findNextValidCandidateIndex(0)
+
+    if isLive then
+        cFmts = []
+        for each cItem in m.candidates
+            if type(cItem) = "roAssociativeArray" then cFmts.Push(SafeToString(cItem.streamFormat, "hls"))
+        end for
+        print "[LIVE_TRACE] stage=candidates streamId=" + SafeToString(req.id, "") + " count=" + m.candidates.Count().ToStr() + " formats=" + cFmts.Join(",") + " ms=" + liveStageElapsedMs().ToStr()
+    end if
 
     if m.candidates.Count() = 0 or m.candidateIndex < 0 then
         showMissingUrlError()
@@ -405,7 +423,7 @@ sub startCandidateStream(index as integer)
         m.openWatchdogTimer.control = "start"
     end if
     if cand.isLive = true then
-        print "[LIVE_TRACE] stage=start_candidate streamId=" + SafeToString(req.id, "") + " fmt=" + content.streamFormat + " idx=" + index.ToStr() + "/" + m.candidates.Count().ToStr() + " preview=" + m.top.previewMode.ToStr()
+        print "[LIVE_TRACE] stage=start_candidate streamId=" + SafeToString(req.id, "") + " fmt=" + content.streamFormat + " idx=" + index.ToStr() + "/" + m.candidates.Count().ToStr() + " preview=" + m.top.previewMode.ToStr() + " ms=" + liveStageElapsedMs().ToStr()
     end if
     if m.progressSaveTimer <> invalid then
         m.progressSaveTimer.control = "stop"
@@ -423,7 +441,13 @@ sub onVideoStateChanged()
         dt = CreateObject("roDateTime")
         sessionAge = 0
         if SafeToInt(m.liveSessionStartSecs, 0) > 0 then sessionAge = dt.AsSeconds() - SafeToInt(m.liveSessionStartSecs, 0)
+        if sessionAge < 0 then sessionAge = 0
         print "[LIVE][PLAY_STATE] state=" + state + " sessionAge=" + sessionAge.ToStr() + "s"
+        if state = "buffering" or state = "playing" or state = "error" then
+            curFmt = ""
+            if m.candidateIndex >= 0 and m.candidateIndex < m.candidates.Count() then curFmt = SafeToString(m.candidates[m.candidateIndex].streamFormat, "")
+            print "[LIVE_TRACE] stage=" + state + " streamId=" + SafeToString(m.currentRequest.id, "") + " fmt=" + curFmt + " preview=" + m.top.previewMode.ToStr() + " ms=" + liveStageElapsedMs().ToStr()
+        end if
     end if
     print "[PLAYER][STATE_CHANGE] state=" + state
     print "[JESSFLIX_LOG][VIDEO_STATE] playbackGeneration=" + SafeToInt(m.currentRequest.sessionId, 0).ToStr() + " navigationGeneration=" + SafeToInt(m.currentRequest.navigationGeneration, 0).ToStr() + " state=" + state
@@ -466,7 +490,6 @@ sub onVideoStateChanged()
         if m.videoLoadClock <> invalid then
             loadMs = m.videoLoadClock.TotalMilliseconds()
             print "[PERF][VIDEO_START] ms=" + loadMs.ToStr()
-            if isLiveItem then print "[LIVE_TRACE] stage=playing streamId=" + SafeToString(m.currentRequest.id, "") + " ms=" + loadMs.ToStr() + " preview=" + m.top.previewMode.ToStr()
             m.videoLoadClock = invalid
         end if
         if m.resumeApplied <> true then
@@ -1958,11 +1981,22 @@ sub zapToChannel(targetIndex as integer)
     m.liveReconnectAttempts = 0
     m.hasStartedPlaying = false
     m.failedUrls = {}
+    m.videoLoadClock = PerfStart()
+    m.liveStageClock = PerfStart()
     m.currentRequest = newCh
     m.osdTitleLabel.text = chName
     if m.previewChannelLabel <> invalid then m.previewChannelLabel.text = chName
     m.top.previewStatus = {id: SafeToString(newCh.id, ""), state: "buffering", title: chName}
-    m.candidates = normalizeCandidatesList(newCh.candidates, newCh.streamUrl, newCh.streamFormat, true)
+
+    zapCandidates = newCh.candidates
+    if (zapCandidates = invalid or type(zapCandidates) <> "roArray" or zapCandidates.Count() = 0) and m.liveAuthContext <> invalid then
+        zStreamId = SafeToInt(newCh.streamId, SafeToInt(newCh.id, 0))
+        if zStreamId > 0 then
+            zapCandidates = BuildRokuLiveStreamCandidates(SafeToString(m.liveAuthContext.serverUrl, ""), SafeToString(m.liveAuthContext.username, ""), SafeToString(m.liveAuthContext.password, ""), zStreamId, SafeToString(newCh.directSource, ""), m.liveAuthContext.allowedOutputFormats)
+        end if
+    end if
+    print "[LIVE_TRACE] stage=zap_direct index=" + targetIndex.ToStr() + " streamId=" + SafeToString(newCh.id, "") + " total=" + cnt.ToStr() + " ms=0"
+    m.candidates = normalizeCandidatesList(zapCandidates, newCh.streamUrl, newCh.streamFormat, true)
     m.candidateIndex = findNextValidCandidateIndex(0)
     if m.candidateIndex >= 0 then
         startCandidateStream(m.candidateIndex)
