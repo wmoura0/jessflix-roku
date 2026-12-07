@@ -70,52 +70,52 @@
       <Rectangle id="previewFocusRight" translation="[761,0]" width="4" height="420" color="0xEB040BFF" visible="false" />
     </Group>
 
-        <!-- Overlay Premium R3 (Topo VOLTAR + Relógio + Barra Progresso + 6 Controles) -->
+        <!-- Overlay Premium v3.1.0 (Foto 3: Pílula VOLTAR + Título + Relógio/Data + Barra + Controles Arredondados) -->
         <Group id="osdOverlay" visible="false">
-            <Rectangle translation="[0, 0]" width="1920" height="148" color="0x05050EC8" />
-            <Rectangle translation="[0, 148]" width="1920" height="56" color="0x05050E55" />
+            <Rectangle translation="[0, 0]" width="1920" height="148" color="0x09071CD4" />
+            <Rectangle translation="[0, 148]" width="1920" height="56" color="0x09071C55" />
 
             <Group id="osdBtnBack" translation="[56, 36]">
-                <Rectangle id="osdBtnBackBorder" width="174" height="54" color="0x433F70FF" />
-                <Rectangle translation="[3, 3]" width="168" height="48" color="0x1B1732E8" />
-                <Label id="osdBtnBackLabel" width="174" height="54" horizAlign="center" vertAlign="center" font="font:SmallBoldSystemFont" color="0xF7F7FAFF" text="←  VOLTAR" />
+                <RoundedPanel id="osdBtnBackBorder" panelWidth="180" panelHeight="54" radius="27" fillColor="0x524B84FF" />
+                <RoundedPanel translation="[3, 3]" panelWidth="174" panelHeight="48" radius="24" fillColor="0x241D48E8" />
+                <Label id="osdBtnBackLabel" width="180" height="54" horizAlign="center" vertAlign="center" font="font:SmallBoldSystemFont" color="0xF7F7FAFF" text="←  VOLTAR" />
             </Group>
 
             <Label
                 id="osdTitleLabel"
-                translation="[256, 26]"
-                width="1090"
+                translation="[262, 26]"
+                width="1084"
                 height="48"
                 font="font:MediumBoldSystemFont"
-                color="0xF7F7FAFF"
+                color="0xFFFFFFFF"
                 text="Carregando reprodução..." />
 
-            <Rectangle id="osdBadgeBg" translation="[256, 82]" width="114" height="32" color="0x2B235EE8" />
+            <RoundedPanel id="osdBadgeBg" translation="[262, 82]" panelWidth="118" panelHeight="32" radius="16" fillColor="0x4B3AB2E8" />
             <Label
                 id="osdBadgeLabel"
-                translation="[256, 82]"
-                width="114"
+                translation="[262, 82]"
+                width="118"
                 height="32"
                 horizAlign="center"
                 vertAlign="center"
                 font="font:SmallBoldSystemFont"
-                color="0xE8EAF6FF"
+                color="0xF0F1FAFF"
                 text="VOD" />
 
             <Label
                 id="osdSubtitleLabel"
-                translation="[384, 82]"
-                width="960"
+                translation="[394, 82]"
+                width="950"
                 height="34"
                 font="font:SmallBoldSystemFont"
                 color="0xC6CADFFF"
                 text="Preparando buffer de vídeo..." />
 
-            <Rectangle translation="[1430, 34]" width="194" height="48" color="0x1A182EE0" />
+            <RoundedPanel translation="[1428, 34]" panelWidth="196" panelHeight="48" radius="24" fillColor="0x1C1838E4" />
             <Label
                 id="osdClockLabel"
-                translation="[1430, 34]"
-                width="194"
+                translation="[1428, 34]"
+                width="196"
                 height="48"
                 horizAlign="center"
                 vertAlign="center"
@@ -123,7 +123,7 @@
                 color="0xF7F7FAFF"
                 text="--:--" />
 
-            <Rectangle translation="[1638, 34]" width="226" height="48" color="0x1A182EE0" />
+            <RoundedPanel translation="[1638, 34]" panelWidth="226" panelHeight="48" radius="24" fillColor="0x1C1838E4" />
             <Label
                 id="osdDateLabel"
                 translation="[1638, 34]"
@@ -146,56 +146,56 @@
                 color="0xF7F7FAFF"
                 text="00:00 / 00:00" />
 
-            <Rectangle translation="[0, 740]" width="1920" height="70" color="0x05050E55" />
-            <Rectangle translation="[0, 810]" width="1920" height="270" color="0x05050EE6" />
+            <Rectangle translation="[0, 740]" width="1920" height="70" color="0x09071C55" />
+            <Rectangle translation="[0, 810]" width="1920" height="270" color="0x09071CE8" />
 
             <Rectangle id="osdProgressTrack" translation="[72, 822]" width="1776" height="8" color="0xFFFFFF36" />
-            <Rectangle id="osdProgressFill" translation="[72, 822]" width="0" height="8" color="0x38D9A9FF" />
-            <Rectangle id="osdProgressDot" translation="[64, 818]" width="16" height="16" color="0xFFFFFFFF" />
+            <Rectangle id="osdProgressFill" translation="[72, 822]" width="0" height="8" color="0x2EE08EFF" />
+            <RoundedPanel id="osdProgressDot" translation="[64, 817]" panelWidth="18" panelHeight="18" radius="9" fillColor="0xFFFFFFFF" />
 
-            <Label translation="[72, 838]" width="220" height="26" font="font:SmallSystemFont" color="0x9FA6BEFF" text="DECORRIDO" />
-            <Label id="osdElapsedLabel" translation="[72, 864]" width="260" height="36" font="font:SmallBoldSystemFont" color="0xF7F7FAFF" text="00:00" />
+            <Label translation="[72, 838]" width="220" height="26" font="font:SmallSystemFont" color="0xA5ACC8FF" text="DECORRIDO" />
+            <Label id="osdElapsedLabel" translation="[72, 864]" width="260" height="36" font="font:SmallBoldSystemFont" color="0xFFFFFFFF" text="00:00" />
 
-            <Label translation="[1628, 838]" width="220" height="26" horizAlign="right" font="font:SmallSystemFont" color="0x9FA6BEFF" text="FALTAM" />
-            <Label id="osdRemainingLabel" translation="[1588, 864]" width="260" height="36" horizAlign="right" font="font:SmallBoldSystemFont" color="0xF7F7FAFF" text="--:--" />
+            <Label translation="[1628, 838]" width="220" height="26" horizAlign="right" font="font:SmallSystemFont" color="0xA5ACC8FF" text="FALTAM" />
+            <Label id="osdRemainingLabel" translation="[1588, 864]" width="260" height="36" horizAlign="right" font="font:SmallBoldSystemFont" color="0xA799FFFF" text="--:--" />
 
             <Group id="ctrlBtnPrev" translation="[504, 892]">
-                <Rectangle id="ctrlBtnPrevBorder" width="136" height="106" color="0x00000000" />
-                <Rectangle id="ctrlBtnPrevBg" translation="[3, 3]" width="130" height="100" color="0x1A1830CC" />
+                <RoundedPanel id="ctrlBtnPrevBorder" panelWidth="136" panelHeight="106" radius="20" fillColor="0x00000000" />
+                <RoundedPanel id="ctrlBtnPrevBg" translation="[3, 3]" panelWidth="130" panelHeight="100" radius="18" fillColor="0x1B1738D6" />
                 <Label id="ctrlBtnPrevIcon" translation="[0, 12]" width="136" height="44" horizAlign="center" vertAlign="center" font="font:MediumBoldSystemFont" color="0xF7F7FAFF" text="|◀" />
                 <Label id="ctrlBtnPrevLbl" translation="[0, 62]" width="136" height="30" horizAlign="center" vertAlign="center" font="font:SmallBoldSystemFont" color="0xD6DAE8FF" text="Anterior" />
             </Group>
 
             <Group id="ctrlBtnRew" translation="[652, 892]">
-                <Rectangle id="ctrlBtnRewBorder" width="136" height="106" color="0x00000000" />
-                <Rectangle id="ctrlBtnRewBg" translation="[3, 3]" width="130" height="100" color="0x1A1830CC" />
+                <RoundedPanel id="ctrlBtnRewBorder" panelWidth="136" panelHeight="106" radius="20" fillColor="0x00000000" />
+                <RoundedPanel id="ctrlBtnRewBg" translation="[3, 3]" panelWidth="130" panelHeight="100" radius="18" fillColor="0x1B1738D6" />
                 <Label id="ctrlBtnRewIcon" translation="[0, 12]" width="136" height="44" horizAlign="center" vertAlign="center" font="font:MediumBoldSystemFont" color="0xF7F7FAFF" text="↺" />
                 <Label id="ctrlBtnRewLbl" translation="[0, 62]" width="136" height="30" horizAlign="center" vertAlign="center" font="font:SmallBoldSystemFont" color="0xD6DAE8FF" text="30 s" />
             </Group>
 
             <Group id="ctrlBtnPlay" translation="[800, 882]">
-                <Rectangle id="ctrlBtnPlayBorder" width="128" height="126" color="0xFFFFFFFF" />
-                <Rectangle id="ctrlBtnPlayBg" translation="[5, 5]" width="118" height="116" color="0x16C784FF" />
+                <RoundedPanel id="ctrlBtnPlayBorder" panelWidth="128" panelHeight="128" radius="64" fillColor="0xFFFFFFFF" />
+                <RoundedPanel id="ctrlBtnPlayBg" translation="[6, 6]" panelWidth="116" panelHeight="116" radius="58" fillColor="0x16C784FF" />
                 <Label id="ctrlBtnPlayIcon" translation="[0, 26]" width="128" height="74" horizAlign="center" vertAlign="center" font="font:LargeBoldSystemFont" color="0x04120BFF" text="⏸" />
             </Group>
 
             <Group id="ctrlBtnFwd" translation="[940, 892]">
-                <Rectangle id="ctrlBtnFwdBorder" width="136" height="106" color="0x00000000" />
-                <Rectangle id="ctrlBtnFwdBg" translation="[3, 3]" width="130" height="100" color="0x1A1830CC" />
+                <RoundedPanel id="ctrlBtnFwdBorder" panelWidth="136" panelHeight="106" radius="20" fillColor="0x00000000" />
+                <RoundedPanel id="ctrlBtnFwdBg" translation="[3, 3]" panelWidth="130" panelHeight="100" radius="18" fillColor="0x1B1738D6" />
                 <Label id="ctrlBtnFwdIcon" translation="[0, 12]" width="136" height="44" horizAlign="center" vertAlign="center" font="font:MediumBoldSystemFont" color="0xF7F7FAFF" text="↻" />
                 <Label id="ctrlBtnFwdLbl" translation="[0, 62]" width="136" height="30" horizAlign="center" vertAlign="center" font="font:SmallBoldSystemFont" color="0xD6DAE8FF" text="30 s" />
             </Group>
 
             <Group id="ctrlBtnNext" translation="[1088, 892]">
-                <Rectangle id="ctrlBtnNextBorder" width="136" height="106" color="0x00000000" />
-                <Rectangle id="ctrlBtnNextBg" translation="[3, 3]" width="130" height="100" color="0x1A1830CC" />
+                <RoundedPanel id="ctrlBtnNextBorder" panelWidth="136" panelHeight="106" radius="20" fillColor="0x00000000" />
+                <RoundedPanel id="ctrlBtnNextBg" translation="[3, 3]" panelWidth="130" panelHeight="100" radius="18" fillColor="0x1B1738D6" />
                 <Label id="ctrlBtnNextIcon" translation="[0, 12]" width="136" height="44" horizAlign="center" vertAlign="center" font="font:MediumBoldSystemFont" color="0xF7F7FAFF" text="▶|" />
                 <Label id="ctrlBtnNextLbl" translation="[0, 62]" width="136" height="30" horizAlign="center" vertAlign="center" font="font:SmallBoldSystemFont" color="0xD6DAE8FF" text="Próximo" />
             </Group>
 
             <Group id="ctrlBtnEpisodes" translation="[1236, 892]">
-                <Rectangle id="ctrlBtnEpisodesBorder" width="152" height="106" color="0x00000000" />
-                <Rectangle id="ctrlBtnEpisodesBg" translation="[3, 3]" width="146" height="100" color="0x1A1830CC" />
+                <RoundedPanel id="ctrlBtnEpisodesBorder" panelWidth="152" panelHeight="106" radius="20" fillColor="0x00000000" />
+                <RoundedPanel id="ctrlBtnEpisodesBg" translation="[3, 3]" panelWidth="146" panelHeight="100" radius="18" fillColor="0x1B1738D6" />
                 <Label id="ctrlBtnEpisodesIcon" translation="[0, 12]" width="152" height="44" horizAlign="center" vertAlign="center" font="font:MediumBoldSystemFont" color="0xF7F7FAFF" text="☰" />
                 <Label id="ctrlBtnEpisodesLbl" translation="[0, 62]" width="152" height="30" horizAlign="center" vertAlign="center" font="font:SmallBoldSystemFont" color="0xD6DAE8FF" text="Episódios" />
             </Group>

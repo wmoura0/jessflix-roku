@@ -933,12 +933,12 @@ sub updateOsdFocusVisual()
     if m.osdBtnBackBorder <> invalid then
         if m.osdFocusedZone = "back" then
             if m.backZoneConfirmed = true then
-                m.osdBtnBackBorder.color = "0xFFB300FF"
+                m.osdBtnBackBorder.fillColor = "0xFFB300FF"
             else
-                m.osdBtnBackBorder.color = "0x38D9A9FF"
+                m.osdBtnBackBorder.fillColor = "0x2EE08EFF"
             end if
         else
-            m.osdBtnBackBorder.color = "0x433F70FF"
+            m.osdBtnBackBorder.fillColor = "0x524B84FF"
         end if
     end if
     if m.osdBtnBackLabel <> invalid then
@@ -949,22 +949,22 @@ sub updateOsdFocusVisual()
         end if
     end if
     if m.ctrlBtnPrevBorder <> invalid then
-        if focusedBtnId = 0 then m.ctrlBtnPrevBorder.color = "0x38D9A9FF" else m.ctrlBtnPrevBorder.color = "0x00000000"
+        if focusedBtnId = 0 then m.ctrlBtnPrevBorder.fillColor = "0x2EE08EFF" else m.ctrlBtnPrevBorder.fillColor = "0x00000000"
     end if
     if m.ctrlBtnRewBorder <> invalid then
-        if focusedBtnId = 1 then m.ctrlBtnRewBorder.color = "0x38D9A9FF" else m.ctrlBtnRewBorder.color = "0x00000000"
+        if focusedBtnId = 1 then m.ctrlBtnRewBorder.fillColor = "0x2EE08EFF" else m.ctrlBtnRewBorder.fillColor = "0x00000000"
     end if
     if m.ctrlBtnPlayBorder <> invalid then
-        if focusedBtnId = 2 then m.ctrlBtnPlayBorder.color = "0xFFFFFFFF" else m.ctrlBtnPlayBorder.color = "0x16C78466"
+        if focusedBtnId = 2 then m.ctrlBtnPlayBorder.fillColor = "0xFFFFFFFF" else m.ctrlBtnPlayBorder.fillColor = "0x5248A8AA"
     end if
     if m.ctrlBtnFwdBorder <> invalid then
-        if focusedBtnId = 3 then m.ctrlBtnFwdBorder.color = "0x38D9A9FF" else m.ctrlBtnFwdBorder.color = "0x00000000"
+        if focusedBtnId = 3 then m.ctrlBtnFwdBorder.fillColor = "0x2EE08EFF" else m.ctrlBtnFwdBorder.fillColor = "0x00000000"
     end if
     if m.ctrlBtnNextBorder <> invalid then
-        if focusedBtnId = 4 then m.ctrlBtnNextBorder.color = "0x38D9A9FF" else m.ctrlBtnNextBorder.color = "0x00000000"
+        if focusedBtnId = 4 then m.ctrlBtnNextBorder.fillColor = "0x2EE08EFF" else m.ctrlBtnNextBorder.fillColor = "0x00000000"
     end if
     if m.ctrlBtnEpisodesBorder <> invalid then
-        if focusedBtnId = 5 then m.ctrlBtnEpisodesBorder.color = "0x38D9A9FF" else m.ctrlBtnEpisodesBorder.color = "0x00000000"
+        if focusedBtnId = 5 then m.ctrlBtnEpisodesBorder.fillColor = "0x2EE08EFF" else m.ctrlBtnEpisodesBorder.fillColor = "0x00000000"
     end if
 end sub
 
