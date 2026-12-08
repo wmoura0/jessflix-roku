@@ -265,7 +265,7 @@ sub refreshDiagnosticPanel()
     end if
 
     lines = [
-        "• Aplicativo: JessFlix Roku TV v3.1.1 (SceneGraph FHD 1920x1080 • Esquema v2)",
+        "• Aplicativo: JessFlix Roku TV v3.2.0 (SceneGraph FHD 1920x1080 • Esquema v2)",
         "• Dispositivo Roku: " + modelName + " (Roku OS " + osVer + ")  •  Rede LAN: " + localIp,
         "• Fonte Ativa: " + sourceLabel,
         "• Endereço Sanitizado: " + srvSanitized,

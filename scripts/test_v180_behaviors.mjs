@@ -1617,10 +1617,10 @@ test("[V303-09] Regressao v3.0.2 (catalogo, EPG, busca) preservada + telemetria 
   const settingsBrs = readRepoFile("components/screens/SettingsScreen.brs");
   const diskBrs = readRepoFile("source/services/DiskCatalog.brs");
   const mainBrs = readRepoFile("components/MainScene.brs");
-  assert.match(manifest, /major_version=3[\s\S]*minor_version=[01][\s\S]*build_version=[013]/);
+  assert.match(manifest, /major_version=3[\s\S]*minor_version=[012][\s\S]*build_version=[013]/);
   assert.match(playerXml, /id="lastErrorSummary"/);
   assert.match(playerBrs, /\[PLAYER_TRACE\]\s+key=/);
-  assert.match(settingsBrs, /v3\.(0\.3|1\.[01])/);
+  assert.match(settingsBrs, /v3\.(0\.3|1\.[01]|2\.0)/);
   assert.match(settingsBrs, /Último Erro do Player:/);
   // Verifica ausencia de vazamento de senha/token nos novos logs
   assert.doesNotMatch(playerBrs, /\[PLAYER_TRACE\][^\n]*(password|username|cand\.url)/i);
@@ -1807,9 +1807,9 @@ test("[V310-06] Home v3.1.0 (Foto 1): marca JessFlix (sem MAX PRO), hero/pilulas
   const urlBrs = readRepoFile("source/utils/UrlSanitizer.brs");
   assert.doesNotMatch(homeXml + homeBrs, /MAX\s*PRO/i);
   assert.match(homeXml, /jessflix_logo\.png/);
-  assert.match(homeXml, /<RoundedPanel\s+id="heroBtnPlayBg"[^>]+fillColor="0xE83B48FF"/);
-  assert.match(homeXml, /<RoundedPanel\s+id="heroBtnInfoBg"[^>]+radius="26"/);
-  assert.match(homeXml, /<RoundedPanel\s+id="topStatusPill"/);
+  assert.match(homeXml, /<(RoundedPanel|Poster)\s+id="heroBtnPlayBg"[^>]+(fillColor="0xE83B48FF"|uri="pkg:\/images\/ui\/pill_primary\.9\.png")/);
+  assert.match(homeXml, /<(RoundedPanel|Poster)\s+id="heroBtnInfoBg"[^>]+(radius="26"|uri="pkg:\/images\/ui\/circle_glass\.9\.png")/);
+  assert.match(homeXml, /<(RoundedPanel|Poster)\s+id="topStatusPill"/);
   assert.match(homeXml, /id="releasesRowGroup"/);
   assert.match(homeXml, /id="heroBackdrop"[^>]+loadWidth="640"\s+loadHeight="360"/);
   assert.match(homeBrs, /Ativo até /);
@@ -2033,13 +2033,13 @@ test("[V311-05] Busca nao devolve 0 definitivo (Series (0)) enquanto o catalogo 
   assert.equal(formatTab("Séries", 5, false), "Séries (5)");
 });
 
-test("[V311-06] Regressao obrigatoria: manifest 3.1.1, player v3.0.3 (osdFocusCatcher) e correcoes v3.1.0 preservadas", () => {
+test("[V311-06] Regressao obrigatoria: player v3.0.3 (osdFocusCatcher) e correcoes v3.1.0 preservadas", () => {
   const manifest = readRepoFile("manifest");
   const playerXml = readRepoFile("components/screens/VideoPlayerScreen.xml");
   const playerBrs = readRepoFile("components/screens/VideoPlayerScreen.brs");
   const diskBrs = readRepoFile("source/services/DiskCatalog.brs");
   const mainBrs = readRepoFile("components/MainScene.brs");
-  assert.match(manifest, /major_version=3[\s\S]*minor_version=1[\s\S]*build_version=1/);
+  assert.match(manifest, /major_version=3[\s\S]*minor_version=[12][\s\S]*build_version=[01]/);
   assert.match(playerXml, /<Group\s+id="osdFocusCatcher"\s+focusable="true"\s*\/>/);
   assert.match(playerXml, /enableUI="false"/);
   assert.match(playerBrs, /m\.osdFocusCatcher\.setFocus\(true\)/);
@@ -2049,4 +2049,162 @@ test("[V311-06] Regressao obrigatoria: manifest 3.1.1, player v3.0.3 (osdFocusCa
   assert.match(mainBrs, /bg_all_retry_backoff/);
 });
 
-console.log(`\nTotal comportamental R3 v3.1.1: ${passed} testes aprovados com 0 falhas.`);
+// ============================================================================
+// v3.2.0 — Redesign Visual (Assets Reais PNG/9-Patch) + Catalogo Particionado + Busca A-Z
+// Cenarios obrigatorios [V320-01] a [V320-05]
+// ============================================================================
+test("[V320-01] Motor de catalogo particionado estrito (cat_vod/series/live_<id>.dat, category_counts.json TTL 6h, search_a..z.idx) sem vazamento global", () => {
+  const diskBrs = readRepoFile("source/services/DiskCatalog.brs");
+  const xtreamBrs = readRepoFile("components/tasks/XtreamApiTask.brs");
+  const mainBrs = readRepoFile("components/MainScene.brs");
+
+  // 1) Proibicao de fallback para dump global em categoria especifica
+  assert.match(diskBrs, /function\s+DiskManifestTrustsServerCategory[\s\S]{1,400}?return\s+false/);
+  assert.match(diskBrs, /function\s+PartitionWriteFromManifest\(/);
+  assert.match(diskBrs, /function\s+PartitionWriteLiveStreams\(/);
+  assert.match(diskBrs, /function\s+PartitionReadCategoryPage\(/);
+  assert.match(diskBrs, /function\s+PartitionSearchLetterIndex\(/);
+  assert.match(diskBrs, /function\s+PartitionCacheIsFresh\(/);
+  assert.match(diskBrs, /category_counts\.json/);
+  assert.match(diskBrs, /search_num\.idx/);
+  assert.match(xtreamBrs, /PartitionWriteLiveStreams\(/);
+  assert.match(xtreamBrs, /PartitionWriteFromManifest\(/);
+  assert.match(xtreamBrs, /PartitionCacheIsFresh\(/);
+  assert.match(mainBrs, /m\.categoryCounts/);
+
+  // 2) Simulacao comportamental de particionamento estrito: Novelas ("901") NUNCA recebe Dragon Ball/Krypton
+  const rawCatalog = [
+    { id: "101", title: "Dragon Ball Z", category_id: "10", category_ids: ["10", "11"] },
+    { id: "102", title: "Krypton", category_id: "20", category_ids: ["20"] },
+    { id: "103", title: "Avenida Brasil", category_id: "901", category_ids: ["901", "50"] },
+    { id: "104", title: "Terra Nostra", category_id: "901", category_ids: ["901"] }
+  ];
+  const buckets = {};
+  for (const item of rawCatalog) {
+    const ids = new Set([String(item.category_id), ...(item.category_ids || []).map(String)]);
+    for (const cid of ids) {
+      if (!buckets[cid]) buckets[cid] = [];
+      buckets[cid].push(item);
+    }
+  }
+  const novelas = buckets["901"] || [];
+  assert.equal(novelas.length, 2);
+  assert.equal(novelas.some((x) => /Dragon Ball|Krypton/i.test(x.title)), false);
+  const emptyCat = buckets["9999"] || [];
+  assert.equal(emptyCat.length, 0);
+});
+
+test("[V320-02] Assets visuais reais PNG/9-patch gerados em images/ui/ com cabecalho PNG valido e usados em MaskGroup/Poster", () => {
+  const expectedUiAssets = [
+    "mask_poster_rounded.png",
+    "mask_card_wide.png",
+    "pill_primary.9.png",
+    "pill_glass.9.png",
+    "circle_glass.9.png",
+    "sidebar_focus.9.png",
+    "badge_new.9.png",
+    "poster_focus_ring.9.png",
+    "channel_row_focus.9.png",
+    "key_focus.9.png",
+    "key_idle.9.png",
+    "card_dark.9.png",
+    "pill_focus.9.png",
+    "grad_hero_left.png",
+    "grad_hero_bottom.png",
+    "ic_play.png",
+    "ic_star.png",
+    "ic_info.png",
+    "ic_search.png",
+    "ic_history.png",
+    "ic_plus.png",
+    "ic_live_eq.png",
+    "ic_settings.png"
+  ];
+  const pngMagic = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  for (const fname of expectedUiAssets) {
+    const fullPath = path.join(projectRoot, "images", "ui", fname);
+    assert.equal(fs.existsSync(fullPath), true, `Asset obrigatorio ausente: images/ui/${fname}`);
+    const bytes = fs.readFileSync(fullPath);
+    assert.equal(bytes.subarray(0, 8).equals(pngMagic), true, `Header PNG invalido em images/ui/${fname}`);
+  }
+  const posterXml = readRepoFile("components/widgets/PosterItemCard.xml");
+  const focusXml = readRepoFile("components/widgets/FocusableCard.xml");
+  assert.match(posterXml, /<MaskGroup\s+id="posterMask"\s+maskUri="pkg:\/images\/ui\/mask_poster_rounded\.png"/);
+  assert.match(posterXml, /poster_focus_ring\.9\.png/);
+  assert.match(focusXml, /id="ninePatchBg"/);
+  assert.match(focusXml, /id="qualityBadgeBg"/);
+});
+
+test("[V320-03] Redesign Home, Filmes/Series/Favoritos (5x2 + fix overlay) e TV ao Vivo (3 colunas + badge qualidade)", () => {
+  const homeXml = readRepoFile("components/screens/HomeScreen.xml");
+  const homeBrs = readRepoFile("components/screens/HomeScreen.brs");
+  const secXml = readRepoFile("components/screens/SectionPreviewScreen.xml");
+  const secBrs = readRepoFile("components/screens/SectionPreviewScreen.brs");
+  const figmaBrs = readRepoFile("source/utils/FigmaUI.brs");
+
+  // Home clean top bar + underline + grad PNGs + 6 posters
+  assert.match(homeXml, /id="topNavBar0"[^>]+height="3"/);
+  assert.match(homeXml, /grad_hero_left\.png/);
+  assert.match(homeXml, /grad_hero_bottom\.png/);
+  assert.match(homeXml, /id="topNavBtn5"[\s\S]{1,450}?ic_search\.png/);
+  assert.match(homeXml, /id="topNavBtn6"[\s\S]{1,450}?ic_star\.png/);
+  assert.match(homeXml, /id="topNavBtn7"[\s\S]{1,450}?ic_settings\.png/);
+  assert.match(homeBrs, /m\.topNavBars/);
+
+  // Section 5x2 grid + 13 sidebar slots + NOVO badge + live_fav + Favorites overlay fix
+  assert.match(secXml, /id="catSlot12"/);
+  assert.match(secXml, /id="posterSlot9"/);
+  assert.match(secXml, /sidebarBrandLogo/);
+  assert.match(secBrs, /m\.gridColsCount\s*=\s*5/);
+  assert.match(secBrs, /buildSectionCategoriesWithShortcuts\(/);
+  assert.match(secBrs, /pSlot\.figmaStyle\s*=\s*"live_fav"/);
+  assert.match(secBrs, /pSlot\.badgeText\s*=\s*"NOVO"/);
+  assert.match(secBrs, /sub\s+showCategoryLoading\(\)[\s\S]{1,180}?m\.visibleItems\.Count\(\)\s*>\s*0\s+then/);
+  assert.match(figmaBrs, /qTag\s*=\s*"4K"/);
+  assert.match(figmaBrs, /qTag\s*=\s*"FHD"/);
+});
+
+test("[V320-04] Redesign SearchScreen em 2 colunas com teclado alfanumerico embutido (6 colunas) e BUSCAS RECENTES", () => {
+  const searchXml = readRepoFile("components/screens/SearchScreen.xml");
+  const searchBrs = readRepoFile("components/screens/SearchScreen.brs");
+  assert.match(searchXml, /id="embeddedKeyboardGroup"/);
+  assert.match(searchXml, /id="kbKey0"/);
+  assert.match(searchXml, /id="kbKey35"/);
+  assert.match(searchXml, /id="kbActionSpace"/);
+  assert.match(searchXml, /id="kbActionBackspace"/);
+  assert.match(searchXml, /id="kbActionClear"/);
+  assert.match(searchXml, /id="recentSearchesHeader"[^>]+text="BUSCAS RECENTES"/);
+  assert.match(searchXml, /id="recentSlot4"/);
+  assert.match(searchBrs, /function\s+handleEmbeddedKeyboardKey\(/);
+  assert.match(searchBrs, /function\s+handleRecentSearchesKey\(/);
+  assert.match(searchBrs, /sub\s+recordRecentSearch\(/);
+});
+
+test("[V320-05] Marca 100% JessFlix (zero MAX PRO), manifest 3.2.0 e player v3.0.3 (osdFocusCatcher) intacto", () => {
+  const manifest = readRepoFile("manifest");
+  const playerXml = readRepoFile("components/screens/VideoPlayerScreen.xml");
+  const playerBrs = readRepoFile("components/screens/VideoPlayerScreen.brs");
+  assert.match(manifest, /major_version=3[\s\S]*minor_version=2[\s\S]*build_version=0/);
+  assert.match(playerXml, /<Group\s+id="osdFocusCatcher"\s+focusable="true"\s*\/>/);
+  assert.match(playerXml, /enableUI="false"/);
+  assert.match(playerBrs, /m\.osdFocusCatcher\.setFocus\(true\)/);
+  assert.doesNotMatch(playerBrs, /m\.rokuVideo\.setFocus\(true\)/);
+
+  // Varredura completa garantindo ZERO mencoes a "MAX PRO" em source/, components/ e manifest
+  const walk = (dir) => {
+    const out = [];
+    for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, ent.name);
+      if (ent.isDirectory()) out.push(...walk(full));
+      else if (/\.(brs|xml)$/i.test(ent.name)) out.push(full);
+    }
+    return out;
+  };
+  const allFiles = [path.join(projectRoot, "manifest"), ...walk(path.join(projectRoot, "source")), ...walk(path.join(projectRoot, "components"))];
+  for (const f of allFiles) {
+    const content = fs.readFileSync(f, "utf8");
+    assert.doesNotMatch(content, /MAX\s*PRO/i, `Referencia proibida a MAX PRO encontrada em ${path.relative(projectRoot, f)}`);
+  }
+});
+
+console.log(`\nTotal comportamental R3 v3.2.0: ${passed} testes aprovados com 0 falhas.`);

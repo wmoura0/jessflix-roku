@@ -60,7 +60,11 @@ sub UiSectionLayout()
     if subtitles.DoesExist(m.currentSectionKey) then m.sectionSubtitleLabel.text = subtitles[m.currentSectionKey]
 
     cats.translation = [24, 24]
-    items.translation = [416, 112]
+    if isLive then
+        items.translation = [416, 155]
+    else
+        items.translation = [416, 108]
+    end if
 
     if isLive then
         m.sidebarHeaderLabel.text = "CATEGORIAS"
@@ -82,7 +86,7 @@ sub UiSectionLayout()
         m.itemsPageLabel.width = 496
         m.itemsPageLabel.height = 36
         m.itemsPageLabel.horizAlign = "right"
-        m.posterGridContainer.translation = [0, 46]
+        m.posterGridContainer.translation = [0, 44]
         m.channelGridContainer.translation = [0, 48]
     end if
 
@@ -102,7 +106,7 @@ sub UiSectionLayout()
     m.top.findNode("btnSearch").visible = false
 
     for i = 0 to m.catSlots.Count() - 1
-        m.catSlots[i].translation = [12, 118 + i * 68]
+        m.catSlots[i].translation = [12, 114 + i * 68]
         m.catSlots[i].cardWidth = 344
         m.catSlots[i].cardHeight = 62
         m.catSlots[i].figmaStyle = "category"
@@ -112,7 +116,7 @@ sub UiSectionLayout()
     for i = 0 to m.itemSlots.Count() - 1
         if isLive then
             m.itemSlots[i].translation = [14, 68 + i * 92]
-            m.itemSlots[i].cardWidth = 662
+            m.itemSlots[i].cardWidth = 658
             m.itemSlots[i].cardHeight = 84
             m.itemSlots[i].figmaStyle = "channel"
         else
@@ -123,7 +127,7 @@ sub UiSectionLayout()
         end if
     end for
 
-    cols = 5 : w = 268 : h = 446 : gap = 298 : rowGap = 464
+    cols = 5 : w = 268 : h = 428 : gap = 298 : rowGap = 442
     for i = 0 to m.posterSlots.Count() - 1
         m.posterSlots[i].translation = [(i mod cols) * gap, Int(i / cols) * rowGap]
         m.posterSlots[i].cardWidth = w
@@ -269,10 +273,10 @@ sub UiEpgRows()
         show = m.top.findNode("epgShow" + i.ToStr())
         row.visible = true
         show.visible = true
-        row.translation = [42, 656 + i * 50]
+        row.translation = [42, 636 + i * 48]
         row.width = 172
         row.height = 36
-        show.translation = [220, 656 + i * 50]
+        show.translation = [220, 636 + i * 48]
         show.width = 396
         show.height = 36
         row.text = ""
@@ -317,11 +321,11 @@ sub UiEpgRows()
                 UiFont(row, typo.metadata, true)
                 UiFont(show, typo.card, true)
                 m.top.findNode("epgCurrentRow").visible = true
-                m.top.findNode("epgCurrentRow").translation = [28, 652 + i * 50]
+                m.top.findNode("epgCurrentRow").translation = [28, 632 + i * 48]
                 m.top.findNode("epgNowPanel").visible = true
                 m.top.findNode("epgNowLabel").visible = true
-                m.top.findNode("epgNowPanel").translation = [622, 656 + i * 50]
-                m.top.findNode("epgNowLabel").translation = [622, 656 + i * 50]
+                m.top.findNode("epgNowPanel").translation = [622, 636 + i * 48]
+                m.top.findNode("epgNowLabel").translation = [622, 636 + i * 48]
             end if
         end if
     end for
@@ -516,6 +520,17 @@ sub UiFocusableLayout()
             UiFont(m.titleLabel, typo.card, true)
         end if
     else if style = "category" or style = "season_pill" then
+        isBoldCat = (focused or selected or style = "season_pill")
+        if style = "category" and focused then
+            m.titleLabel.color = "0x111318FF"
+            UiFont(m.titleLabel, typo.card, true)
+        else if isBoldCat then
+            m.titleLabel.color = "0xFFFFFFFF"
+            if style = "season_pill" then UiFont(m.titleLabel, typo.card, true) else UiFont(m.titleLabel, typo.cardLarge, true)
+        else
+            m.titleLabel.color = "0xC6CDD8FF"
+            UiFont(m.titleLabel, typo.body, false)
+        end if
         catCountBadge = ""
         if m.top.badgeText <> invalid then catCountBadge = m.top.badgeText.Trim()
         hasLeftIcon = (rowIcon <> invalid and m.top.rowIconUri <> invalid and m.top.rowIconUri <> "")
@@ -531,17 +546,6 @@ sub UiFocusableLayout()
         end if
         m.titleLabel.translation = [titleStartX, Int((h - 38) / 2)]
         m.titleLabel.height = 38
-        isBoldCat = (focused or selected or style = "season_pill")
-        if style = "category" and focused then
-            m.titleLabel.color = "0x111318FF"
-            UiFont(m.titleLabel, typo.card, true)
-        else if isBoldCat then
-            m.titleLabel.color = "0xFFFFFFFF"
-            if style = "season_pill" then UiFont(m.titleLabel, typo.card, true) else UiFont(m.titleLabel, typo.cardLarge, true)
-        else
-            m.titleLabel.color = "0xC6CDD8FF"
-            UiFont(m.titleLabel, typo.body, false)
-        end if
         if catCountBadge <> "" then
             m.titleLabel.width = w - titleStartX - 78
             m.badgeBg.visible = true
@@ -895,9 +899,9 @@ sub UiPosterLayout()
         m.top.scale = [1.0, 1.0]
     end if
 
-    m.titleLabel.translation = [4, imageH + 8]
+    m.titleLabel.translation = [4, imageH + 6]
     m.titleLabel.width = w - 8
-    m.titleLabel.height = 56
+    m.titleLabel.height = 68
     m.titleLabel.wrap = true
     m.titleLabel.vertAlign = "top"
     m.titleLabel.maxLines = 2

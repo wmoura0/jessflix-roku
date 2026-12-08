@@ -8,7 +8,7 @@
 sub init()
     m.bootTimer = PerfStart()
     print "[BOOT] MainScene initialized"
-    print "[HOME][BOOT_START] Iniciando boot do JessFlix Roku v3.1.1"
+    print "[HOME][BOOT_START] Iniciando boot do JessFlix Roku v3.2.0"
     m.figmaSidebar=m.top.findNode("globalSidebar")
     m.globalHeader=m.top.findNode("globalHeader")
     m.figmaSidebar.observeField("selectedIndex","onGlobalSidebarSelected")
@@ -2912,10 +2912,10 @@ sub onXtreamTaskResponse()
         return
     end if
 
+    if type(resp.categoryCounts) = "roAssociativeArray" and type(resp.categoryCounts.counts) = "roAssociativeArray" then
+        m.categoryCounts = resp.categoryCounts.counts
+    end if
     if resp.diskManifest <> invalid then
-        if type(resp.categoryCounts) = "roAssociativeArray" and type(resp.categoryCounts.counts) = "roAssociativeArray" then
-            m.categoryCounts = resp.categoryCounts.counts
-        end if
         navKind = "movies"
         if reqType = "series_list" then navKind = "series"
         if type(resp.diagnostics) = "roAssociativeArray" then

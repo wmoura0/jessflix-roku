@@ -42,7 +42,7 @@
 
         <!-- Badge compacto 9-patch + Metadados (Tipo · Ano · Categoria) -->
         <Poster id="heroTagBg" uri="pkg:/images/ui/pill_glass.9.png" translation="[56, 118]" width="184" height="36" loadDisplayMode="scaleToFill" />
-        <Label id="heroTagLabel" translation="[56, 118]" width="184" height="36" horizAlign="center" vertAlign="center" font="font:SmallBoldSystemFont" color="0xF1F5F9FF" text="DESTAQUE" />
+        <Label id="heroTagLabel" translation="[56, 118]" width="184" height="36" horizAlign="center" vertAlign="center" font="font:SmallBoldSystemFont" color="0xF7F7FAFF" text="DESTAQUE" />
         <Label id="heroMetaLabel" translation="[256, 118]" width="880" height="36" vertAlign="center" font="font:SmallBoldSystemFont" color="0xB6C0D0FF" text="Catálogo JessFlix" />
 
         <!-- Título Hero Grande (largura total sem sidebar; fonte adaptativa sem corte) -->
