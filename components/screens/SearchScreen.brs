@@ -38,7 +38,35 @@ sub init()
         m.top.findNode("tabSeries")
     ]
     m.tabTypes = ["all", "live", "movie", "series"]
-    m.tabBaseTitles = ["Todos", "Canais", "Filmes", "Séries"]
+    m.tabBaseTitles = ["Todos", "Ao vivo", "Filmes", "Séries"]
+
+    m.kbKeys = []
+    m.kbKeyChars = [
+        "A","B","C","D","E","F",
+        "G","H","I","J","K","L",
+        "M","N","O","P","Q","R",
+        "S","T","U","V","W","X",
+        "Y","Z","0","1","2","3",
+        "4","5","6","7","8","9"
+    ]
+    for i = 0 to 35
+        m.kbKeys.Push(m.top.findNode("kbKey" + i.ToStr()))
+    end for
+    m.kbActionButtons = [
+        m.top.findNode("kbActionSpace"),
+        m.top.findNode("kbActionBackspace"),
+        m.top.findNode("kbActionClear")
+    ]
+    m.recentSlots = []
+    for i = 0 to 4
+        m.recentSlots.Push(m.top.findNode("recentSlot" + i.ToStr()))
+    end for
+    m.recentSearchesHeader = m.top.findNode("recentSearchesHeader")
+    m.recentSearchesEmptyLabel = m.top.findNode("recentSearchesEmptyLabel")
+    m.recentSearches = []
+    m.kbGridRow = 0
+    m.kbGridCol = 0
+    m.recentIndex = 0
 
     m.resSlots = []
     for i = 0 to 17
@@ -53,7 +81,7 @@ sub init()
     m.kbBtnSearch = m.top.findNode("kbBtnSearch")
     m.kbBtnCancelSearch = m.top.findNode("kbBtnCancelSearch")
 
-    m.focusZone = "top"
+    m.focusZone = "keyboard"
     m.topIndex = 1
     m.tabIndex = 0
     m.selectedFilterTab = 0
@@ -73,6 +101,7 @@ sub init()
     m.top.observeField("focusedChild", "onTopFocusChanged")
 
     applySearchTypography()
+    renderRecentSearches()
     updateFilterTabLabels(false)
     applySearchFilter()
     updateVisualFocus()
@@ -81,12 +110,48 @@ end sub
 sub applySearchTypography()
     typo = GetTypography()
     UiFont(m.top.findNode("searchTitle"), typo.title, true)
-    UiFont(m.top.findNode("searchSubtitle"), typo.metadata, false)
+    UiFont(m.top.findNode("searchSubtitle"), typo.small, false)
     UiFont(m.top.findNode("searchFilterTitle"), typo.cardLarge, true)
     UiFont(m.resultsStatusLabel, typo.card, true)
     UiFont(m.indexStatusLabel, typo.small, false)
+    UiFont(m.recentSearchesHeader, typo.small, true)
+    UiFont(m.recentSearchesEmptyLabel, typo.small, false)
     for idx = 0 to 2
-        UiFont(m.top.findNode("sourceTitle" + idx.ToStr()), typo.sectionCompact, true)
+        UiFont(m.top.findNode("sourceTitle" + idx.ToStr()), typo.cardLarge, true)
+    end for
+end sub
+
+sub recordRecentSearch(qRaw as string)
+    q = qRaw.Trim()
+    if Len(q) < 2 then return
+    if m.recentSearches = invalid then m.recentSearches = []
+    qLow = LCase(q)
+    nextList = [q]
+    for each prev in m.recentSearches
+        if LCase(SafeToString(prev, "")) <> qLow and nextList.Count() < 5 then
+            nextList.Push(prev)
+        end if
+    end for
+    m.recentSearches = nextList
+    renderRecentSearches()
+end sub
+
+sub renderRecentSearches()
+    if m.recentSlots = invalid then return
+    hasAny = (type(m.recentSearches) = "roArray" and m.recentSearches.Count() > 0)
+    if m.recentSearchesEmptyLabel <> invalid then m.recentSearchesEmptyLabel.visible = (not hasAny)
+    for i = 0 to m.recentSlots.Count() - 1
+        slot = m.recentSlots[i]
+        if slot <> invalid then
+            if hasAny and i < m.recentSearches.Count() then
+                slot.visible = true
+                slot.titleText = SafeToString(m.recentSearches[i], "")
+                slot.badgeText = ""
+            else
+                slot.visible = false
+                slot.titleText = ""
+            end if
+        end if
     end for
 end sub
 
@@ -147,7 +212,7 @@ sub updateFilterTabLabels(withCounts as boolean)
     seriesUpdating = globalUpdating or (type(m.sourceStates) = "roAssociativeArray" and SafeToString(m.sourceStates.series, "ready") = "indexing")
     anyUpdating = (globalUpdating or moviesUpdating or seriesUpdating)
     m.tabs[0].titleText = formatSearchTabCount("Todos", allCount, anyUpdating)
-    m.tabs[1].titleText = "Canais (" + liveCount.ToStr() + ")"
+    m.tabs[1].titleText = "Ao vivo (" + liveCount.ToStr() + ")"
     m.tabs[2].titleText = formatSearchTabCount("Filmes", moviesCount, moviesUpdating)
     m.tabs[3].titleText = formatSearchTabCount("Séries", seriesCount, seriesUpdating)
 end sub
@@ -409,9 +474,9 @@ sub renderSearchResultsPage()
         slot = m.resSlots[i]
         gridCol = i mod 3
         gridRow = Int(i / 3)
-        slot.cardWidth = 564
-        slot.cardHeight = 286
-        slot.translation = [84 + gridCol * 594, 404 + gridRow * 306]
+        slot.cardWidth = 352
+        slot.cardHeight = 380
+        slot.translation = [768 + gridCol * 376, 248 + gridRow * 396]
         idx = startIdx + i
         if m.remoteSearch = true then idx = i
         if q <> "" and idx < m.filteredItems.Count() then
@@ -429,9 +494,38 @@ sub renderSearchResultsPage()
     end for
 end sub
 
+sub updateEmbeddedKeyboardAndRecentsFocus()
+    activeKb = (m.focusZone = "keyboard" and not m.isKeyboardOpen and m.top.sidebarFocused <> true)
+    if m.kbKeys <> invalid then
+        for i = 0 to m.kbKeys.Count() - 1
+            if m.kbKeys[i] <> invalid then
+                kRow = Int(i / 6)
+                kCol = i mod 6
+                m.kbKeys[i].isFocused = (activeKb and m.kbGridRow = kRow and m.kbGridCol = kCol)
+            end if
+        end for
+    end if
+    if m.kbActionButtons <> invalid then
+        for j = 0 to m.kbActionButtons.Count() - 1
+            if m.kbActionButtons[j] <> invalid then
+                m.kbActionButtons[j].isFocused = (activeKb and m.kbGridRow = 6 and m.kbGridCol = j)
+            end if
+        end for
+    end if
+    activeRec = (m.focusZone = "recents" and not m.isKeyboardOpen and m.top.sidebarFocused <> true)
+    if m.recentSlots <> invalid then
+        for r = 0 to m.recentSlots.Count() - 1
+            if m.recentSlots[r] <> invalid then
+                m.recentSlots[r].isFocused = (activeRec and m.recentIndex = r and r < m.recentSearches.Count())
+            end if
+        end for
+    end if
+end sub
+
 sub updateVisualFocus()
     applySearchTypography()
     refreshIndexStatusBadge()
+    updateEmbeddedKeyboardAndRecentsFocus()
     if m.groupedSearch = true then
         updateGroupedFocus()
         return
@@ -462,22 +556,157 @@ sub rememberSelectedResult(item as object)
     if type(item) <> "roAssociativeArray" then return
     normType = NormalizeMediaTypeKey(SafeToString(item.itemType, SafeToString(item.contentType, "live")))
     m.lastSelectedResultKey = normType + ":" + SafeToString(item.id, "")
+    if m.queryText.Trim() <> "" then recordRecentSearch(m.queryText)
 end sub
+
+sub clearSearchQueryNow()
+    m.queryText = ""
+    m.lastSelectedResultKey = ""
+    m.resPage = 0
+    m.resIndex = 0
+    m.totalResultsKnown = 0
+    m.filteredItems = []
+    m.searchGroups = invalid
+    m.groupedSearch = false
+    m.sourcePages = {live: 0, movies: 0, series: 0}
+    applySearchFilter(true)
+    updateVisualFocus()
+end sub
+
+function handleEmbeddedKeyboardKey(key as string) as boolean
+    if key = "left" then
+        if m.kbGridCol > 0 then
+            m.kbGridCol = m.kbGridCol - 1
+            updateVisualFocus()
+        end if
+        return true
+    else if key = "right" then
+        maxCol = 5
+        if m.kbGridRow = 6 then maxCol = 2
+        if m.kbGridCol < maxCol then
+            m.kbGridCol = m.kbGridCol + 1
+        else
+            if m.visibleResults.Count() > 0 then
+                m.focusZone = "results"
+                m.resIndex = 0
+            else
+                m.focusZone = "tabs"
+                m.tabIndex = 0
+            end if
+        end if
+        updateVisualFocus()
+        return true
+    else if key = "up" then
+        if m.kbGridRow > 0 then
+            if m.kbGridRow = 6 then
+                if m.kbGridCol = 0 then m.kbGridCol = 0
+                if m.kbGridCol = 1 then m.kbGridCol = 2
+                if m.kbGridCol = 2 then m.kbGridCol = 4
+            end if
+            m.kbGridRow = m.kbGridRow - 1
+        else
+            m.focusZone = "top"
+            m.topIndex = 1
+        end if
+        updateVisualFocus()
+        return true
+    else if key = "down" then
+        if m.kbGridRow < 5 then
+            m.kbGridRow = m.kbGridRow + 1
+        else if m.kbGridRow = 5 then
+            m.kbGridRow = 6
+            if m.kbGridCol <= 1 then
+                m.kbGridCol = 0
+            else if m.kbGridCol <= 3 then
+                m.kbGridCol = 1
+            else
+                m.kbGridCol = 2
+            end if
+        else
+            if type(m.recentSearches) = "roArray" and m.recentSearches.Count() > 0 then
+                m.focusZone = "recents"
+                m.recentIndex = 0
+            end if
+        end if
+        updateVisualFocus()
+        return true
+    else if key = "OK" or key = "play" then
+        if m.kbGridRow < 6 then
+            kIdx = (m.kbGridRow * 6) + m.kbGridCol
+            if kIdx >= 0 and kIdx < m.kbKeyChars.Count() and Len(m.queryText) < 60 then
+                m.queryText = m.queryText + LCase(m.kbKeyChars[kIdx])
+                applySearchFilter(false)
+                updateVisualFocus()
+            end if
+        else if m.kbGridCol = 0 then
+            if m.queryText <> "" and Right(m.queryText, 1) <> " " and Len(m.queryText) < 60 then
+                m.queryText = m.queryText + " "
+                applySearchFilter(false)
+                updateVisualFocus()
+            end if
+        else if m.kbGridCol = 1 then
+            if Len(m.queryText) > 0 then
+                m.queryText = Left(m.queryText, Len(m.queryText) - 1)
+                applySearchFilter(m.queryText = "")
+                updateVisualFocus()
+            end if
+        else
+            clearSearchQueryNow()
+        end if
+        return true
+    end if
+    return false
+end function
+
+function handleRecentSearchesKey(key as string) as boolean
+    recCount = 0
+    if type(m.recentSearches) = "roArray" then recCount = m.recentSearches.Count()
+    if recCount = 0 then
+        m.focusZone = "keyboard"
+        m.kbGridRow = 6
+        updateVisualFocus()
+        return true
+    end if
+    if key = "up" then
+        if m.recentIndex > 0 then
+            m.recentIndex = m.recentIndex - 1
+        else
+            m.focusZone = "keyboard"
+            m.kbGridRow = 6
+        end if
+        updateVisualFocus()
+        return true
+    else if key = "down" then
+        if m.recentIndex + 1 < recCount then
+            m.recentIndex = m.recentIndex + 1
+            updateVisualFocus()
+        end if
+        return true
+    else if key = "right" then
+        if m.visibleResults.Count() > 0 then
+            m.focusZone = "results"
+            m.resIndex = 0
+        else
+            m.focusZone = "tabs"
+            m.tabIndex = 0
+        end if
+        updateVisualFocus()
+        return true
+    else if key = "OK" or key = "play" then
+        if m.recentIndex >= 0 and m.recentIndex < recCount then
+            m.queryText = SafeToString(m.recentSearches[m.recentIndex], "")
+            applySearchFilter(true)
+            updateVisualFocus()
+        end if
+        return true
+    end if
+    return true
+end function
 
 function onKeyEvent(key as string, press as boolean) as boolean
     if not press then return false
     if m.groupedSearch = true and not m.isKeyboardOpen and m.focusZone = "results" then
         if groupedSearchKey(key) then return true
-    end if
-    if m.top.figmaEnabled = true and not m.isKeyboardOpen then
-        leftAtEdge = false
-        if m.focusZone = "top" and m.topIndex <= 1 then leftAtEdge = true
-        if m.focusZone = "tabs" and m.tabIndex = 0 then leftAtEdge = true
-        if m.focusZone = "results" and (m.resIndex mod 3) = 0 then leftAtEdge = true
-        if key = "left" and leftAtEdge then
-            m.top.globalSidebarRequest = true
-            return true
-        end if
     end if
     LogNavKey("search", key)
 
@@ -534,17 +763,27 @@ function onKeyEvent(key as string, press as boolean) as boolean
         return true
     end if
 
-    if m.focusZone = "top" then
-        if key = "left" and m.topIndex > 0 then
+    if m.focusZone = "keyboard" then
+        return handleEmbeddedKeyboardKey(key)
+    else if m.focusZone = "recents" then
+        return handleRecentSearchesKey(key)
+    else if m.focusZone = "top" then
+        if key = "left" and m.topIndex > 1 then
             m.topIndex = m.topIndex - 1
             updateVisualFocus()
             return true
-        else if key = "right" and m.topIndex < 2 then
-            m.topIndex = m.topIndex + 1
+        else if key = "right" then
+            if m.topIndex < 2 then
+                m.topIndex = m.topIndex + 1
+            else
+                m.focusZone = "tabs"
+                m.tabIndex = 0
+            end if
             updateVisualFocus()
             return true
         else if key = "down" then
-            m.focusZone = "tabs"
+            m.focusZone = "keyboard"
+            m.kbGridRow = 0
             updateVisualFocus()
             return true
         else if key = "OK" then
@@ -568,8 +807,14 @@ function onKeyEvent(key as string, press as boolean) as boolean
             return true
         end if
     else if m.focusZone = "tabs" then
-        if key = "left" and m.tabIndex > 0 then
-            m.tabIndex = m.tabIndex - 1
+        if key = "left" then
+            if m.tabIndex > 0 then
+                m.tabIndex = m.tabIndex - 1
+            else
+                m.focusZone = "keyboard"
+                m.kbGridRow = 0
+                m.kbGridCol = 5
+            end if
             updateVisualFocus()
             return true
         else if key = "right" and m.tabIndex < 3 then
@@ -603,8 +848,13 @@ function onKeyEvent(key as string, press as boolean) as boolean
         totalPages = Int((resultCount + 5) / 6)
         if totalPages < 1 then totalPages = 1
 
-        if key = "left" and (m.resIndex mod 3) > 0 then
-            m.resIndex = m.resIndex - 1
+        if key = "left" then
+            if (m.resIndex mod 3) > 0 then
+                m.resIndex = m.resIndex - 1
+            else
+                m.focusZone = "keyboard"
+                m.kbGridCol = 5
+            end if
             updateVisualFocus()
             return true
         else if key = "right" and (m.resIndex mod 3) < 2 and (m.resIndex + 1) < visCount then
@@ -871,7 +1121,7 @@ sub renderSearchGroups()
     m.visibleResults = []
     m.resultCoordinates = []
     m.groupRows = []
-    names = {live: "Canais", movies: "Filmes", series: "Séries"}
+    names = {live: "Ao vivo", movies: "Filmes", series: "Séries"}
     for each slot in m.resSlots
         slot.visible = false
     end for
@@ -892,16 +1142,16 @@ sub renderSearchGroups()
             else
                 label.text = names[kind] + " (" + kindTotal.ToStr() + ")"
             end if
-            label.translation = [84, 402 + row * 210]
+            label.translation = [768, 204 + row * 276]
             maxCols = items.Count()
-            if maxCols > 6 then maxCols = 6
+            if maxCols > 4 then maxCols = 4
             m.groupRows.Push({kind: kind, start: startIdx, count: maxCols})
             for col = 0 to maxCols - 1
                 item = items[col]
                 slot = m.resSlots[m.visibleResults.Count()]
-                slot.cardWidth = 278
-                slot.cardHeight = 156
-                slot.translation = [84 + col * 294, 444 + row * 210]
+                slot.cardWidth = 264
+                slot.cardHeight = 220
+                slot.translation = [768 + col * 280, 244 + row * 276]
                 slot.titleText = SafeToString(item.title, "")
                 slot.iconUri = SafeToString(item.iconUrl, "")
                 slot.visible = true
@@ -952,18 +1202,17 @@ function groupedSearchKey(key as string) as boolean
         nextCol = coordinate.col - 1
         if key = "right" then nextCol = coordinate.col + 1
         if nextCol < 0 then
-            if m.top.figmaEnabled = true then
-                m.top.globalSidebarRequest = true
-                return true
-            end if
-            m.focusZone = "tabs"
+            m.focusZone = "keyboard"
+            m.kbGridCol = 5
+            updateVisualFocus()
+            return true
         else if nextCol < row.count then
             m.resIndex = row.start + nextCol
         end if
     else if key = "fastforward" or key = "rewind" then
         page = m.sourcePages[row.kind]
         if key = "rewind" and page > 0 then page = page - 1
-        if key = "fastforward" and (page + 1) * 6 < m.sourceTotals[row.kind] then page = page + 1
+        if key = "fastforward" and (page + 1) * 4 < m.sourceTotals[row.kind] then page = page + 1
         m.sourcePages[row.kind] = page
         requestSearchPage()
     else if key = "OK" or key = "play" then
