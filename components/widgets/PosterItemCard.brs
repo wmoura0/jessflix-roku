@@ -17,9 +17,20 @@ sub init()
 
     m.lastUri = ""
     m.coverPoster.observeField("loadStatus", "onCoverLoadStatus")
+    m.posterCardBg = m.top.findNode("posterCardBg")
+    if m.posterCardBg <> invalid then m.posterCardBg.observeField("loadStatus", "onUiAssetLoadStatus")
+    if m.focusFrame <> invalid then m.focusFrame.observeField("loadStatus", "onUiAssetLoadStatus")
 
     onCardChanged()
     onFocusChanged()
+end sub
+
+sub onUiAssetLoadStatus(evt as object)
+    if evt = invalid then return
+    node = evt.getRoSGNode()
+    if node <> invalid and node.loadStatus = "failed" then
+        print "[UI_ASSET_ERR] component=PosterItemCard id=" + node.id + " uri=" + node.uri
+    end if
 end sub
 
 sub onCoverLoadStatus()

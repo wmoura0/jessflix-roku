@@ -24,23 +24,23 @@
     <Poster id="scrimPoster" uri="pkg:/images/poster_scrim.png" translation="[0, 240]" width="276" height="150" loadDisplayMode="scaleToFit" visible="false" />
 
     <!-- Poster mascarado com cantos arredondados reais (MaskGroup + mask_poster_rounded.png) -->
-    <MaskGroup id="posterMask" maskUri="pkg:/images/ui/mask_poster_rounded.png" maskSize="[276, 368]">
-      <Poster id="posterCardBg" uri="pkg:/images/ui/card_dark.9.png" width="276" height="368" loadDisplayMode="scaleToFill" />
-      <Label id="placeholderGlyph" translation="[0, 0]" width="276" height="368" horizAlign="center" vertAlign="center" font="font:LargeBoldSystemFont" color="0x647084FF" text="JF" />
-      <Poster id="coverPoster" translation="[0, 0]" width="276" height="368" loadDisplayMode="scaleToZoom" visible="false" />
+    <MaskGroup id="posterMask" maskUri="pkg:/images/ui/mask_poster_rounded.png" maskSize="[276, 364]">
+      <Poster id="posterCardBg" uri="pkg:/images/ui/card_dark.9.png" width="276" height="364" />
+      <Label id="placeholderGlyph" translation="[0, 0]" width="276" height="364" horizAlign="center" vertAlign="center" font="font:LargeBoldSystemFont" color="0x647084FF" text="JF" />
+      <Poster id="coverPoster" translation="[0, 0]" width="276" height="364" loadDisplayMode="scaleToZoom" visible="false" />
       <Rectangle id="figmaProgressTrack" width="0" height="5" visible="false" color="0x2B3240CC" />
       <Rectangle id="figmaProgressFill" width="0" height="5" visible="false" color="0xE54858FF" />
     </MaskGroup>
 
     <!-- Badge NOVO arredondado em 9-patch real -->
     <Group id="newBadgeGroup" translation="[12, 12]" visible="false">
-      <Poster id="newBadgeBg" uri="pkg:/images/ui/badge_new.9.png" width="84" height="30" loadDisplayMode="scaleToFill" />
+      <Poster id="newBadgeBg" uri="pkg:/images/ui/badge_new.9.png" width="84" height="30" />
       <Label id="newBadgeLabel" width="84" height="30" horizAlign="center" vertAlign="center" font="font:SmallBoldSystemFont" color="0x111318FF" text="NOVO" />
     </Group>
 
     <!-- Badge de favorito arredondado real -->
     <Group id="favBadgeGroup" translation="[222, 12]" visible="false">
-      <Poster id="favBadgeBg" uri="pkg:/images/ui/pill_primary.9.png" width="42" height="42" loadDisplayMode="scaleToFill" />
+      <Poster id="favBadgeBg" uri="pkg:/images/ui/pill_primary.9.png" width="42" height="42" />
       <Poster id="favBadgeIcon" uri="pkg:/images/ui/ic_star.png" translation="[10, 10]" width="22" height="22" loadDisplayMode="scaleToFit" />
     </Group>
 
@@ -53,12 +53,12 @@
       <Label id="ratingLabel" width="96" height="30" horizAlign="center" vertAlign="center" font="font:SmallBoldSystemFont" color="0xFFB300FF" text="" />
     </Rectangle>
 
-    <!-- Titulo (ate 2 linhas) + ano discreto abaixo do poster -->
-    <Label id="titleLabel" translation="[4, 376]" width="268" height="58" wrap="true" maxLines="2" vertAlign="top" font="font:SmallBoldSystemFont" color="0xE2E8F0FF" text="" />
-    <Label id="metaLabel" translation="[4, 434]" width="268" height="28" vertAlign="top" font="font:SmallSystemFont" color="0x8B95A5FF" text="" />
+    <!-- Titulo (ate 2 linhas) + metadado/ano sem sobreposicao abaixo do poster -->
+    <Label id="titleLabel" translation="[4, 370]" width="268" height="68" wrap="true" maxLines="2" ellipsizeOnBoundary="word" vertAlign="top" font="font:SmallBoldSystemFont" color="0xE2E8F0FF" text="" />
+    <Label id="metaLabel" translation="[4, 438]" width="268" height="24" vertAlign="top" font="font:SmallSystemFont" color="0x8B95A5FF" text="" />
 
     <!-- Anel de foco arredondado sutil 9-patch (#E2E8F0 sem caixa rosa grossa) -->
-    <Poster id="focusFrame" uri="pkg:/images/ui/poster_focus_ring.9.png" translation="[-8, -8]" width="292" height="384" loadDisplayMode="scaleToFill" visible="false" />
+    <Poster id="focusFrame" uri="pkg:/images/ui/poster_focus_ring.9.png" translation="[-8, -8]" width="292" height="380" visible="false" />
   </children>
   <script type="text/brightscript" uri="pkg:/source/utils/FigmaUI.brs" />
 </component>

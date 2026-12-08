@@ -199,11 +199,13 @@ sub onContentChanged()
         uTrim = u.Trim()
         lu = LCase(uTrim)
         if uTrim <> "" and (Left(lu, 7) = "http://" or Left(lu, 8) = "https://" or Left(lu, 5) = "pkg:/") then
+            if Left(lu, 4) = "http" then uTrim = OptimizeTmdbImageUrl(uTrim, false)
             m.iconPoster.uri = uTrim
         else
             fbTrim = fb.Trim()
             lfb = LCase(fbTrim)
             if fbTrim <> "" and (Left(lfb, 7) = "http://" or Left(lfb, 8) = "https://" or Left(lfb, 5) = "pkg:/") then
+                if Left(lfb, 4) = "http" then fbTrim = OptimizeTmdbImageUrl(fbTrim, false)
                 m.fallbackAttempted = true
                 m.iconPoster.uri = fbTrim
             else

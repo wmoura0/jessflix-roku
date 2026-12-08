@@ -574,10 +574,19 @@ sub UiFocusableLayout()
         logoW = 60 : logoH = 44
         logoY = Int((h - logoH) / 2)
         if number <> invalid then
-            if focused then number.color = "0x475569FF" else number.color = "0x7B8698FF"
+            number.visible = (not focused)
+            number.color = "0x7B8698FF"
             number.translation = [12, Int((h - 30) / 2)]
             number.width = 52
             number.height = 30
+        end if
+        if focused and rowIcon <> invalid then
+            rowIcon.uri = "pkg:/images/ui/ic_live_eq.png"
+            rowIcon.translation = [20, Int((h - 24) / 2)]
+            rowIcon.width = 24
+            rowIcon.height = 24
+            rowIcon.blendColor = "0xE54858FF"
+            rowIcon.visible = true
         end if
         if chLogoBg <> invalid then
             chLogoBg.visible = true
@@ -633,10 +642,10 @@ sub UiFocusableLayout()
         end if
         hasChSub = (m.top.subtitleText <> invalid and m.top.subtitleText.Trim() <> "")
         if hasChSub then
-            m.titleLabel.translation = [140, 8]
-            m.titleLabel.height = 34
+            m.titleLabel.translation = [140, 6]
+            m.titleLabel.height = 32
             m.subtitleLabel.visible = true
-            m.subtitleLabel.translation = [140, 42]
+            m.subtitleLabel.translation = [140, 38]
             m.subtitleLabel.width = w - 140 - rightReserve
             m.subtitleLabel.height = 28
             if focused then m.subtitleLabel.color = "0x334155FF" else m.subtitleLabel.color = "0x8B95A5FF"
@@ -794,7 +803,7 @@ sub UiFocusableLayout()
 
     track = m.top.findNode("figmaProgressTrack")
     fill = m.top.findNode("figmaProgressFill")
-    showBar = ((style = "landscape" or style = "episode") and m.top.progressRatio >= 0)
+    showBar = ((style = "landscape" or style = "episode" or style = "channel") and m.top.progressRatio >= 0)
     track.visible = showBar
     fill.visible = showBar
     trackW = w
@@ -803,12 +812,25 @@ sub UiFocusableLayout()
         track.translation = [textStart, h - 18]
         trackW = w - textStart - 18
         track.width = trackW
+        track.height = 6
+        fill.height = 6
         track.color = "0xFFFFFF2E"
         fill.color = "0x6C5CE7FF"
         if selected or m.top.isCompleted = true then fill.color = "0x2EE08EFF"
+    else if style = "channel" then
+        track.translation = [140, h - 10]
+        trackW = w - 236
+        if trackW < 80 then trackW = 80
+        track.width = trackW
+        track.height = 4
+        fill.height = 4
+        if focused then track.color = "0x94A3B866" else track.color = "0x262D3BFF"
+        fill.color = "0xE54858FF"
     else
         track.translation = [0, artH - 6]
         track.width = w
+        track.height = 6
+        fill.height = 6
         fill.color = "0xEB040BFF"
     end if
     fill.translation = track.translation
@@ -841,10 +863,10 @@ sub UiPosterLayout()
         artwork.color = "0x141018FF"
     end if
 
-    ' Proporcao 2:3 para posters verticais ou 16:9 para cards wide / canais favoritos
+    ' Proporcao 2:3 para posters verticais ou 16:9 para cards wide / canais favoritos (98px reservados para titulo 2 linhas + metadado sem sobreposicao)
     imageH = Int(w * 1.42)
-    if h - imageH < 88 then imageH = h - 88
-    if landscape then imageH = h - 78
+    if h - imageH < 98 then imageH = h - 98
+    if landscape then imageH = h - 98
     if imageH < 64 then imageH = 64
 
     maskNode = m.top.findNode("posterMask")
@@ -910,7 +932,7 @@ sub UiPosterLayout()
 
     hasMeta = (m.top.metaText <> invalid and m.top.metaText.Trim() <> "")
     m.metaLabel.visible = hasMeta
-    m.metaLabel.translation = [4, imageH + 64]
+    m.metaLabel.translation = [4, imageH + 74]
     m.metaLabel.width = w - 8
     m.metaLabel.height = 24
     m.metaLabel.color = "0x8B95A5FF"
