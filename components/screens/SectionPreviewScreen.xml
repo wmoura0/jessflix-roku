@@ -68,24 +68,24 @@
       <Label translation="[22,16]" width="636" height="40" text="Canais" color="0xFAFAFFFF" font="font:MediumBoldSystemFont" id="itemsHeaderLabel" />
       <Label translation="[22,800]" width="636" height="38" text="" color="0xCFCFD9FF" font="font:SmallBoldSystemFont" id="itemsPageLabel" />
       <Group translation="[0,46]" id="posterGridContainer">
-        <PosterItemCard translation="[0,0]" cardWidth="296" cardHeight="404" figmaStyle="poster" titleText="" id="posterSlot0" />
-        <PosterItemCard translation="[376,0]" cardWidth="296" cardHeight="404" figmaStyle="poster" titleText="" id="posterSlot1" />
-        <PosterItemCard translation="[752,0]" cardWidth="296" cardHeight="404" figmaStyle="poster" titleText="" id="posterSlot2" />
-        <PosterItemCard translation="[1128,0]" cardWidth="296" cardHeight="404" figmaStyle="poster" titleText="" id="posterSlot3" />
-        <PosterItemCard translation="[0,416]" cardWidth="296" cardHeight="404" figmaStyle="poster" titleText="" id="posterSlot4" />
-        <PosterItemCard translation="[376,416]" cardWidth="296" cardHeight="404" figmaStyle="poster" titleText="" id="posterSlot5" />
-        <PosterItemCard translation="[752,416]" cardWidth="296" cardHeight="404" figmaStyle="poster" titleText="" id="posterSlot6" />
-        <PosterItemCard translation="[1128,416]" cardWidth="296" cardHeight="404" figmaStyle="poster" titleText="" id="posterSlot7" />
+        <PosterItemCard translation="[0,0]" cardWidth="296" cardHeight="404" figmaStyle="poster" titleText="" id="posterSlot0" visible="false" />
+        <PosterItemCard translation="[376,0]" cardWidth="296" cardHeight="404" figmaStyle="poster" titleText="" id="posterSlot1" visible="false" />
+        <PosterItemCard translation="[752,0]" cardWidth="296" cardHeight="404" figmaStyle="poster" titleText="" id="posterSlot2" visible="false" />
+        <PosterItemCard translation="[1128,0]" cardWidth="296" cardHeight="404" figmaStyle="poster" titleText="" id="posterSlot3" visible="false" />
+        <PosterItemCard translation="[0,416]" cardWidth="296" cardHeight="404" figmaStyle="poster" titleText="" id="posterSlot4" visible="false" />
+        <PosterItemCard translation="[376,416]" cardWidth="296" cardHeight="404" figmaStyle="poster" titleText="" id="posterSlot5" visible="false" />
+        <PosterItemCard translation="[752,416]" cardWidth="296" cardHeight="404" figmaStyle="poster" titleText="" id="posterSlot6" visible="false" />
+        <PosterItemCard translation="[1128,416]" cardWidth="296" cardHeight="404" figmaStyle="poster" titleText="" id="posterSlot7" visible="false" />
       </Group>
       <Group id="channelGridContainer">
-        <FocusableCard translation="[12,68]" cardWidth="656" cardHeight="68" figmaStyle="channel" titleText="" id="itemSlot0" />
-        <FocusableCard translation="[12,146]" cardWidth="656" cardHeight="68" figmaStyle="channel" titleText="" id="itemSlot1" />
-        <FocusableCard translation="[12,224]" cardWidth="656" cardHeight="68" figmaStyle="channel" titleText="" id="itemSlot2" />
-        <FocusableCard translation="[12,302]" cardWidth="656" cardHeight="68" figmaStyle="channel" titleText="" id="itemSlot3" />
-        <FocusableCard translation="[12,380]" cardWidth="656" cardHeight="68" figmaStyle="channel" titleText="" id="itemSlot4" />
-        <FocusableCard translation="[12,458]" cardWidth="656" cardHeight="68" figmaStyle="channel" titleText="" id="itemSlot5" />
-        <FocusableCard translation="[12,536]" cardWidth="656" cardHeight="68" figmaStyle="channel" titleText="" id="itemSlot6" />
-        <FocusableCard translation="[12,614]" cardWidth="656" cardHeight="68" figmaStyle="channel" titleText="" id="itemSlot7" />
+        <FocusableCard translation="[12,68]" cardWidth="656" cardHeight="68" figmaStyle="channel" titleText="" id="itemSlot0" visible="false" />
+        <FocusableCard translation="[12,146]" cardWidth="656" cardHeight="68" figmaStyle="channel" titleText="" id="itemSlot1" visible="false" />
+        <FocusableCard translation="[12,224]" cardWidth="656" cardHeight="68" figmaStyle="channel" titleText="" id="itemSlot2" visible="false" />
+        <FocusableCard translation="[12,302]" cardWidth="656" cardHeight="68" figmaStyle="channel" titleText="" id="itemSlot3" visible="false" />
+        <FocusableCard translation="[12,380]" cardWidth="656" cardHeight="68" figmaStyle="channel" titleText="" id="itemSlot4" visible="false" />
+        <FocusableCard translation="[12,458]" cardWidth="656" cardHeight="68" figmaStyle="channel" titleText="" id="itemSlot5" visible="false" />
+        <FocusableCard translation="[12,536]" cardWidth="656" cardHeight="68" figmaStyle="channel" titleText="" id="itemSlot6" visible="false" />
+        <FocusableCard translation="[12,614]" cardWidth="656" cardHeight="68" figmaStyle="channel" titleText="" id="itemSlot7" visible="false" />
       </Group>
       <Rectangle translation="[0,0]" width="0" height="0" color="0x09090BFF" id="detailPanelBorder" />
     </Group>
@@ -97,7 +97,7 @@
       <Label translation="[22,370]" width="720" height="38" text="Selecione um canal e pressione OK" color="0xFAFAFFFF" font="font:SmallBoldSystemFont" id="previewStateLabel" />
       <Label translation="[22,16]" width="585" height="42" text="" color="0xFAFAFFFF" font="font:MediumBoldSystemFont" id="liveChannelName" />
       <Label translation="[625,18]" width="116" height="36" horizAlign="right" text="AO VIVO" color="0xEB040BFF" font="font:SmallBoldSystemFont" id="liveBadge" />
-      <Label translation="[22,432]" width="720" height="42" text="Programação indisponível" color="0xFAFAFFFF" font="font:MediumBoldSystemFont" id="epgCurrentLabel" />
+      <Label translation="[22,432]" width="720" height="42" text="Carregando programação..." color="0xFAFAFFFF" font="font:MediumBoldSystemFont" id="epgCurrentLabel" />
       <Label translation="[22,476]" width="720" height="36" text="" color="0xCFCFD9FF" font="font:SmallSystemFont" id="epgTimeLabel" />
       <Rectangle translation="[22,516]" width="720" height="8" color="0x29292EFF" id="epgTrack" />
       <Rectangle translation="[22,516]" width="0" height="8" color="0xEB040BFF" id="epgProgress" />

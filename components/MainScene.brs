@@ -1441,6 +1441,14 @@ end function
 sub openCatalogSection(secKey as string, secTitle as string, initialCategoryId = "" as string)
     if secKey = "live" then
         preemptBackgroundTasksForLive("open_live_section")
+        if m.catalogActiveOperation <> invalid and m.catalogActiveOperation.mode = "build" then
+            m.catalogTask.control = "STOP"
+            m.catalogTaskLiveRev = -1
+            m.catalogTask.request = invalid
+            m.catalogBusy = false
+            m.catalogActiveOperation = invalid
+            if m.catalogWatchdog <> invalid then m.catalogWatchdog.control = "stop"
+        end if
         print "[LIVE_TRACE] stage=open_section liveCount=" + m.liveStreams.Count().ToStr()
     end if
     m.currentSectionKey = secKey

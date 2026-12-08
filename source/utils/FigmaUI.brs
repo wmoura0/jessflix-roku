@@ -278,7 +278,11 @@ sub UiEpgRows()
     end for
 
     if m.liveEpgEntries.Count() = 0 then
-        m.top.findNode("epgRow0").text = "Programação indisponível"
+        if m.liveEpgState = "loading" or m.liveEpgState = "idle" then
+            m.top.findNode("epgRow0").text = "Carregando programação..."
+        else
+            m.top.findNode("epgRow0").text = "Sem programação"
+        end if
         m.top.findNode("epgRow0").width = 660
         UiFont(m.top.findNode("epgRow0"), typo.metadata, false)
         return

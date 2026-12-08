@@ -494,8 +494,11 @@ function ParseXtreamLiveStream(json as object) as object
     rawId = SafeToString(json.stream_id, SafeToString(json.id, "")).Trim()
     streamId = SafeToInt(rawId, 0)
     if rawId = "" then rawId = streamId.ToStr()
-    name = SafeToString(json.name, "Canal sem nome")
-    icon = SafeToString(json.stream_icon, "")
+    name = SafeToString(json.name, SafeToString(json.title, SafeToString(json.stream_name, SafeToString(json.channel_name, ""))))
+    if name = "" then
+        if rawId <> "" then name = "Canal #" + rawId else name = "Canal sem nome"
+    end if
+    icon = SafeToString(json.stream_icon, SafeToString(json.icon, SafeToString(json.logo, SafeToString(json.tvg_logo, ""))))
     catIds = ExtractCategoryIdsList(json, "0")
     catId = catIds[0]
     epgId = SafeToString(json.epg_channel_id, "")

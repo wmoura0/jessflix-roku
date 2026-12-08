@@ -13,6 +13,7 @@ sub init()
     m.applyingPage = false
     m.liveFocusedItem = invalid
     m.liveEpgEntries = []
+    m.liveEpgState = "idle"
     m.livePreviewItemId = ""
     m.livePreviewItemTitle = ""
     m.livePreviewState = "stopped"
@@ -469,9 +470,14 @@ sub renderGrid()
             it = m.filteredItems[idx]
             m.visibleItems.Push(it)
 
-            itemTitle = SafeToString(it.title, "Sem título")
-            itemIcon = SafeToString(it.iconUrl, SafeToString(it.cover, ""))
-            itemSub = SafeToString(it.subtitle, SafeToString(it.groupTitle, "Catálogo JessFlix"))
+            itemTitle = SafeToString(it.title, SafeToString(it.name, "Sem título"))
+            if m.currentSectionKey = "live" then
+                chFallback = "Canal"
+                if SafeToString(it.id, "") <> "" then chFallback = "Canal #" + SafeToString(it.id, "")
+                itemTitle = SanitizeCategoryDisplayName(SafeToString(it.title, SafeToString(it.name, chFallback)), chFallback)
+            end if
+            itemIcon = SafeToString(it.iconUrl, SafeToString(it.stream_icon, SafeToString(it.cover, "")))
+            itemSub = SanitizeCategoryDisplayName(SafeToString(it.subtitle, SafeToString(it.groupTitle, "Catálogo JessFlix")), "Catálogo JessFlix")
             rawType = SafeToString(it.itemType, SafeToString(it.contentType, "live"))
             normType = NormalizeMediaTypeKey(rawType)
             baseBadge = SafeToString(it.badge, "")
@@ -964,12 +970,14 @@ end sub
 
 sub scheduleLiveSelection(item as object)
     nextId = SafeToString(item.id, "")
-    if nextId = m.top.focusedLiveId then return
+    if nextId = m.top.focusedLiveId and m.liveEpgState <> "idle" then return
     m.liveFocusedItem = item
-    if m.top.figmaEnabled=true then m.top.findNode("liveChannelName").text=SafeToString(item.title,"")
+    chName = SanitizeCategoryDisplayName(SafeToString(item.title, SafeToString(item.name, "Canal #" + nextId)), "Canal")
+    if m.top.figmaEnabled=true then m.top.findNode("liveChannelName").text=chName
     LogFocusChanged("live", nextId)
     m.top.focusedLiveId = nextId
     m.liveEpgEntries = []
+    m.liveEpgState = "loading"
     renderLiveEpg()
     m.top.findNode("previewStateLabel").text = "OK: abrir canal selecionado na prévia"
     m.epgDebounce.control = "stop"
@@ -1006,13 +1014,31 @@ sub onEpgDataChanged()
     if SafeToString(data.id, "") <> m.top.focusedLiveId then return
     m.liveEpgEntries = []
     if data.epg <> invalid then m.liveEpgEntries = data.epg
+    if m.liveEpgEntries.Count() > 0 then
+        m.liveEpgState = "ready"
+    else
+        m.liveEpgState = "empty"
+    end if
     renderLiveEpg()
     PerfEnd("PERF_EPG_UPDATE", timer)
 end sub
 
 sub renderLiveEpg()
     UiEpgRows()
+    if m.liveEpgEntries.Count() = 0 and m.liveEpgState = "loading" then
+        m.top.findNode("epgCurrentLabel").text = "Carregando programação..."
+        m.top.findNode("epgTimeLabel").text = ""
+        m.top.findNode("epgNextLabel").text = ""
+        m.top.findNode("epgTrack").visible = false
+        m.top.findNode("epgProgress").visible = false
+        return
+    end if
     display = EpgPresentation(m.liveEpgEntries, CreateObject("roDateTime").AsSeconds())
+    if m.liveEpgEntries.Count() = 0 and m.liveEpgState = "empty" then
+        display.currentTitle = "Sem programação"
+        display.timeText = ""
+        display.nextTitle = ""
+    end if
     m.top.findNode("epgCurrentLabel").text = display.currentTitle
     m.top.findNode("epgTimeLabel").text = display.timeText
     m.top.findNode("epgNextLabel").text = display.nextTitle
@@ -1074,11 +1100,19 @@ sub applyPagedSectionData(data as object)
         m.categoryExplicit = false
         m.allowGlobal = false
         m.liveFocusedItem = invalid
+        m.liveEpgEntries = []
+        m.liveEpgState = "idle"
         m.livePreviewItemId = ""
         m.livePreviewItemTitle = ""
         m.livePreviewState = "stopped"
         m.top.focusedLiveId = ""
         suspendPreview()
+        for each slots in [m.posterSlots, m.itemSlots]
+            for each slot in slots
+                slot.visible = false
+                slot.iconUri = ""
+            end for
+        end for
         m.catIndex = 0
         m.catOffset = 0
         m.itemPage = 0
@@ -1203,7 +1237,12 @@ sub onPageResponse()
     if m.categorySelectClock <> invalid then totalCategoryMs = m.categorySelectClock.TotalMilliseconds()
     print "[CATEGORY][PUBLISH] kind=" + m.currentSectionKey + " category=" + currentCategory + " totalElapsedMs=" + totalCategoryMs.ToStr() + " count=" + m.visibleItems.Count().ToStr()
     if m.visibleItems.Count()>0 then CategoryTrace("CATEGORY_VISIBLE",m.currentSectionKey,currentCategory,m.visibleItems.Count(),m.pageRequestId)
-    if m.currentSectionKey = "live" then CategoryTrace("LIVE_PAGE_PUBLISHED", m.currentSectionKey, currentCategory, m.visibleItems.Count(), m.pageRequestId)
+    if m.currentSectionKey = "live" then
+        CategoryTrace("LIVE_PAGE_PUBLISHED", m.currentSectionKey, currentCategory, m.visibleItems.Count(), m.pageRequestId)
+        if m.visibleItems.Count() > 0 and m.liveFocusedItem = invalid then
+            scheduleLiveSelection(m.visibleItems[0])
+        end if
+    end if
     if m.visibleItems.Count()>0 and m.firstVisibleClock<>invalid then
         print "[JESSFLIX_LOG][CATEGORY_FIRST_VISIBLE_MS] ms="+m.firstVisibleClock.TotalMilliseconds().ToStr()
         m.firstVisibleClock=invalid

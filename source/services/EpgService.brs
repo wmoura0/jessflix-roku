@@ -47,16 +47,48 @@ function EpgValidUtf8(bytes as object) as boolean
     return true
 end function
 
+function ParseEpgTimestamp(rawTs as dynamic, rawDateStr = invalid as dynamic) as integer
+    ts = SafeToInt(rawTs, 0)
+    if ts > 100000 then return ts
+    s = SafeToString(rawDateStr, "").Trim()
+    if Len(s) >= 16 then
+        iso = s.Replace(" ", "T")
+        dt = CreateObject("roDateTime")
+        if dt <> invalid then
+            dt.FromISO8601String(iso)
+            parsedSecs = dt.AsSeconds()
+            if parsedSecs > 100000 then return parsedSecs
+        end if
+    end if
+    return 0
+end function
+
 function ParseShortEpg(json as object) as object
     result = []
     if type(json) <> "roAssociativeArray" then return result
-    if type(json.epg_listings) <> "roArray" then return result
-    for each entry in json.epg_listings
+    rawListings = json.epg_listings
+    entries = []
+    if type(rawListings) = "roArray" then
+        entries = rawListings
+    else if type(rawListings) = "roAssociativeArray" then
+        for each k in rawListings
+            if type(rawListings[k]) = "roAssociativeArray" then entries.Push(rawListings[k])
+        end for
+    else
+        return result
+    end if
+    for each entry in entries
         if type(entry) = "roAssociativeArray" then
+            startTs = ParseEpgTimestamp(entry.start_timestamp, entry.start)
+            stopRaw = entry.stop_timestamp
+            if stopRaw = invalid or SafeToInt(stopRaw, 0) <= 0 then stopRaw = entry.end_timestamp
+            endStr = entry.end
+            if endStr = invalid or SafeToString(endStr, "") = "" then endStr = entry.stop
+            stopTs = ParseEpgTimestamp(stopRaw, endStr)
             result.Push({
                 title: DecodeEpgText(entry.title),
-                start: SafeToInt(entry.start_timestamp, 0),
-                finish: SafeToInt(entry.stop_timestamp, SafeToInt(entry.end_timestamp, 0))
+                start: startTs,
+                finish: stopTs
             })
         end if
     end for
