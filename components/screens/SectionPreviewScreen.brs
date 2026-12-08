@@ -87,6 +87,7 @@ sub init()
     m.continueCount = 0
     m.favoritesCount = 0
     m.liveChannelEpgSubtitles = {}
+    m.liveChannelEpgProgress = {}
 
     m.focusZone = "sidebar"
     m.topPillIndex = 0
@@ -439,22 +440,21 @@ function buildSectionCategoriesWithShortcuts(secKey as string, rawCats as object
     end if
     if secKey = "playlists" then return rawCats
 
-    allLabel = "Todos os canais"
+    allLabel = "Todos"
     cwLabel = "Recentes"
-    if secKey = "movies" then
-        allLabel = "Todos os filmes"
-        cwLabel = "Continuar"
-    else if secKey = "series" then
-        allLabel = "Todas as séries"
+    if secKey = "movies" or secKey = "series" then
         cwLabel = "Continuar"
     end if
 
-    out.Push({ id: "all", name: allLabel, categoryId: "all", categoryName: allLabel, iconUri: "" })
     out.Push({ id: "continue", name: cwLabel, categoryId: "continue", categoryName: cwLabel, iconUri: "pkg:/images/ui/ic_history.png" })
     out.Push({ id: "favorites", name: "Favoritos", categoryId: "favorites", categoryName: "Favoritos", iconUri: "pkg:/images/ui/ic_star.png" })
+    if secKey = "movies" or secKey = "series" then
+        out.Push({ id: "recent", name: "Recém adicionados", categoryId: "recent", categoryName: "Recém adicionados", iconUri: "pkg:/images/ui/ic_plus.png" })
+    end if
     out.Push({ id: "action_open_search", name: "Pesquisar", categoryId: "action_open_search", categoryName: "Pesquisar", iconUri: "pkg:/images/ui/ic_search.png" })
+    out.Push({ id: "all", name: allLabel, categoryId: "all", categoryName: allLabel, iconUri: "" })
 
-    seen = { all: true, continue: true, favorites: true, action_open_search: true }
+    seen = { all: true, continue: true, favorites: true, recent: true, action_open_search: true }
     for each c in rawCats
         cId = SafeToString(c.categoryId, SafeToString(c.id, ""))
         cName = SafeToString(c.categoryName, SafeToString(c.name, "Categoria"))
@@ -620,9 +620,16 @@ sub renderGrid()
                             epgSub = SafeToString(m.liveChannelEpgSubtitles[chIdKey], "")
                         end if
                         cSlot.subtitleText = epgSub
+                        epgProg = -1.0
+                        if type(m.liveChannelEpgProgress) = "roAssociativeArray" and m.liveChannelEpgProgress.DoesExist(chIdKey) then
+                            epgProg = m.liveChannelEpgProgress[chIdKey]
+                        end if
+                        cSlot.progressRatio = epgProg
                         number = (m.itemPage * SectionPageSize() + i + 1).ToStr()
                         if Len(number) < 3 then number = Right("000" + number, 3)
                         cSlot.itemNumber = number
+                    else
+                        cSlot.progressRatio = -1.0
                     end if
                     if isFav then
                         cSlot.badgeText = "FAV - " + baseBadge
@@ -1095,7 +1102,20 @@ sub scheduleLiveSelection(item as object)
     if nextId = m.top.focusedLiveId and m.liveEpgState <> "idle" then return
     m.liveFocusedItem = item
     chName = SanitizeCategoryDisplayName(SafeToString(item.title, SafeToString(item.name, "Canal #" + nextId)), "Canal")
-    if m.top.figmaEnabled=true then m.top.findNode("liveChannelName").text=chName
+    if m.top.figmaEnabled = true then
+        m.top.findNode("liveChannelName").text = chName
+        chLogoNode = m.top.findNode("liveChannelLogo")
+        if chLogoNode <> invalid then
+            logoUrl = SafeToString(item.iconUrl, SafeToString(item.stream_icon, "")).Trim()
+            if logoUrl <> "" then
+                chLogoNode.uri = logoUrl
+                chLogoNode.visible = true
+            else
+                chLogoNode.uri = ""
+                chLogoNode.visible = false
+            end if
+        end if
+    end if
     LogFocusChanged("live", nextId)
     m.top.focusedLiveId = nextId
     m.liveEpgEntries = []
@@ -1142,13 +1162,18 @@ sub onEpgDataChanged()
         disp = EpgPresentation(m.liveEpgEntries, CreateObject("roDateTime").AsSeconds())
         if SafeToString(disp.currentTitle, "") <> "" and SafeToString(disp.currentTitle, "") <> "Sem programação" then
             if m.liveChannelEpgSubtitles = invalid then m.liveChannelEpgSubtitles = {}
+            if m.liveChannelEpgProgress = invalid then m.liveChannelEpgProgress = {}
             epgLine = disp.currentTitle
-            if SafeToString(disp.timeText, "") <> "" then epgLine = disp.timeText + "  " + epgLine
+            if SafeToString(disp.timeText, "") <> "" then epgLine = disp.currentTitle + "  " + disp.timeText
             m.liveChannelEpgSubtitles[chId] = epgLine
+            progRatio = -1.0
+            if disp.progress <> invalid and disp.progress >= 0 then progRatio = disp.progress
+            m.liveChannelEpgProgress[chId] = progRatio
             if type(m.visibleItems) = "roArray" then
                 for i = 0 to m.visibleItems.Count() - 1
                     if i < m.itemSlots.Count() and SafeToString(m.visibleItems[i].id, "") = chId then
                         m.itemSlots[i].subtitleText = epgLine
+                        m.itemSlots[i].progressRatio = progRatio
                         exit for
                     end if
                 end for
@@ -1236,6 +1261,12 @@ sub applyPagedSectionData(data as object)
     if rawCats.Count() = 0 then rawCats = buildDefaultRealCategories(m.currentSectionKey)
     m.allCategories = buildSectionCategoriesWithShortcuts(m.currentSectionKey, rawCats)
     m.activeFilterCatObj = m.allCategories[0]
+    for each defC in m.allCategories
+        if SafeToString(defC.id, "") = "all" then
+            m.activeFilterCatObj = defC
+            exit for
+        end if
+    end for
     if not same then
         m.isCategoryLoading = false
         m.categoryLoadFailed = false
@@ -1350,7 +1381,17 @@ sub onPageResponse()
     if m.filteredItems.Count() > 0 and m.focusZone = "sidebar" and m.currentSectionKey<>"favorites" and m.preserveFilterFocus<>true and m.top.sidebarFocused<>true then m.focusZone = "grid"
     if m.filteredItems.Count() = 0 and m.focusZone = "grid" then m.focusZone = "sidebar"
     m.preserveFilterFocus=false
-    m.itemsHeaderLabel.text = SanitizeCategoryDisplayName(SafeToString(m.activeFilterCatObj.name, "Itens"), "Itens") + " (" + m.totalItems.ToStr() + ")"
+    hdrName = SanitizeCategoryDisplayName(SafeToString(m.activeFilterCatObj.name, "Itens"), "Itens")
+    if SafeToString(m.activeFilterCatObj.id, "") = "all" then
+        if m.currentSectionKey = "movies" then hdrName = "Todos os filmes"
+        if m.currentSectionKey = "series" then hdrName = "Todas as séries"
+        if m.currentSectionKey = "live" then hdrName = "Todos"
+    end if
+    if m.currentSectionKey = "live" then
+        m.itemsHeaderLabel.text = hdrName + "  ·  " + m.totalItems.ToStr() + " canais"
+    else
+        m.itemsHeaderLabel.text = hdrName + "  ·  " + m.totalItems.ToStr() + " títulos"
+    end if
     clockNode = PerfStart()
     print "[CATEGORY][NODE_BUILD_BEGIN] kind=" + m.currentSectionKey + " category=" + currentCategory + " count=" + m.filteredItems.Count().ToStr()
     m.applyingPage = true

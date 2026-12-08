@@ -53,9 +53,9 @@
     <FocusableCard translation="[340,30]" cardWidth="36" cardHeight="48" figmaStyle="button" titleText="&lt;" id="btnBack" visible="false" />
     <FocusableCard translation="[1570,40]" cardWidth="50" cardHeight="51" figmaStyle="button" titleText="" id="btnSearch" visible="false" />
 
-    <!-- SIDEBAR ESQUERDA (360px em 1080p = 240px em 720p): Logo JessFlix + Atalhos com ícone + Categorias com contador -->
+    <!-- SIDEBAR ESQUERDA (368px em 1080p = ~245px em 720p): Logo JessFlix + Atalhos com ícone + Categorias com contador -->
     <Group translation="[24,24]" id="categoryContainer">
-      <Poster id="categoryPanelBg" uri="pkg:/images/ui/card_dark.9.png" width="368" height="996" loadDisplayMode="scaleToFill" />
+      <Poster id="categoryPanelBg" uri="pkg:/images/ui/card_dark.9.png" width="368" height="996" />
       <RoundedPanel id="categoryPanel" panelWidth="368" panelHeight="864" fillColor="0x13161EFF" radius="14" visible="false" />
       <Poster id="sidebarBrandLogo" uri="pkg:/images/jessflix_logo.png" translation="[24, 20]" width="142" height="40" loadDisplayMode="scaleToFit" loadWidth="200" loadHeight="60" />
       <Label translation="[24, 70]" width="320" height="32" text="Categorias" color="0x8B95A5FF" font="font:SmallBoldSystemFont" id="sidebarHeaderLabel" />
@@ -78,7 +78,7 @@
 
     <!-- ÁREA DE ITENS (Grid 5 colunas para Filmes/Séries/Favoritos OU Lista Central de Canais para Ao Vivo) -->
     <Group translation="[416,108]" id="itemsContainer">
-      <Poster id="channelsPanelBg" uri="pkg:/images/ui/card_dark.9.png" width="686" height="864" loadDisplayMode="scaleToFill" visible="false" />
+      <Poster id="channelsPanelBg" uri="pkg:/images/ui/card_dark.9.png" width="686" height="864" visible="false" />
       <RoundedPanel id="channelsPanel" panelWidth="686" panelHeight="864" fillColor="0x13161EFF" radius="14" visible="false" />
       <Label translation="[0,0]" width="960" height="38" text="Canais" color="0xF1F5F9FF" font="font:MediumBoldSystemFont" id="itemsHeaderLabel" />
       <Label translation="[960,2]" width="496" height="36" horizAlign="right" text="" color="0x8B95A5FF" font="font:SmallBoldSystemFont" id="itemsPageLabel" />
@@ -117,17 +117,18 @@
 
     <!-- PAINEL DIREITO AO VIVO (alinhado exatamente com VideoPlayerScreen.demoteToPreview() em [1120,155]) -->
     <Group translation="[1120,155]" visible="false" id="livePreviewGroup">
-      <Poster uri="pkg:/images/ui/card_dark.9.png" width="768" height="864" loadDisplayMode="scaleToFill" />
-      <Poster uri="pkg:/images/ui/card_dark.9.png" translation="[18, 16]" width="732" height="412" loadDisplayMode="scaleToFill" />
+      <Poster uri="pkg:/images/ui/card_dark.9.png" width="768" height="864" />
+      <Poster uri="pkg:/images/ui/card_dark.9.png" translation="[18, 16]" width="732" height="412" />
       <Label translation="[34,376]" width="700" height="36" text="Selecione um canal e pressione OK" color="0xE2E8F0FF" font="font:SmallBoldSystemFont" id="previewStateLabel" />
-      <Label translation="[34,26]" width="520" height="42" text="" color="0xFFFFFFFF" font="font:MediumBoldSystemFont" id="liveChannelName" />
-      <Poster uri="pkg:/images/ui/pill_primary.9.png" translation="[598,26]" width="136" height="36" loadDisplayMode="scaleToFill" />
+      <Poster id="liveChannelLogo" translation="[30, 26]" width="52" height="38" loadDisplayMode="scaleToFit" visible="false" />
+      <Label translation="[92,26]" width="496" height="42" text="" color="0xFFFFFFFF" font="font:MediumBoldSystemFont" id="liveChannelName" />
+      <Poster uri="pkg:/images/ui/pill_primary.9.png" translation="[598,26]" width="136" height="36" />
       <Poster uri="pkg:/images/ui/ic_live_eq.png" translation="[614,33]" width="20" height="20" loadDisplayMode="scaleToFit" />
       <Label translation="[638,26]" width="92" height="36" horizAlign="left" vertAlign="center" text="AO VIVO" color="0xFFFFFFFF" font="font:SmallBoldSystemFont" id="liveBadge" />
 
       <Label translation="[24,440]" width="520" height="38" text="Carregando programação..." color="0xF1F5F9FF" font="font:MediumBoldSystemFont" id="epgCurrentLabel" />
       <Group id="liveFavHintGroup" translation="[558,440]">
-        <Poster uri="pkg:/images/ui/pill_glass.9.png" width="186" height="38" loadDisplayMode="scaleToFill" />
+        <Poster uri="pkg:/images/ui/pill_glass.9.png" width="186" height="38" />
         <Poster uri="pkg:/images/ui/ic_star.png" translation="[16,9]" width="20" height="20" loadDisplayMode="scaleToFit" />
         <Label id="liveFavHintLabel" translation="[44,0]" width="134" height="38" vertAlign="center" text="[*] Favoritar" color="0xE2E8F0FF" font="font:SmallBoldSystemFont" />
       </Group>
@@ -136,10 +137,10 @@
       <Rectangle translation="[24,518]" width="0" height="6" color="0xE54858FF" id="epgProgress" />
       <Label translation="[24,530]" width="720" height="32" text="" color="0xC2CAD8FF" font="font:SmallSystemFont" id="epgNextLabel" />
 
-      <Poster uri="pkg:/images/ui/card_dark.9.png" translation="[18,572]" width="732" height="278" loadDisplayMode="scaleToFill" />
+      <Poster uri="pkg:/images/ui/card_dark.9.png" translation="[18,572]" width="732" height="278" />
       <Label translation="[36,586]" width="470" height="36" text="Programação" color="0xF1F5F9FF" font="font:MediumBoldSystemFont" id="epgTitle" />
       <Label id="epgDate" translation="[510,588]" width="220" height="32" horizAlign="right" font="font:SmallSystemFont" color="0x8B95A5FF" />
-      <Poster id="epgCurrentRow" uri="pkg:/images/ui/pill_glass.9.png" translation="[28,632]" width="712" height="44" loadDisplayMode="scaleToFill" visible="false" />
+      <Poster id="epgCurrentRow" uri="pkg:/images/ui/pill_glass.9.png" translation="[28,632]" width="712" height="44" visible="false" />
       <Label translation="[42,636]" width="172" height="36" text="" color="0x8B95A5FF" font="font:SmallSystemFont" id="epgRow0" />
       <Label translation="[42,684]" width="172" height="36" text="" color="0x8B95A5FF" font="font:SmallSystemFont" id="epgRow1" />
       <Label translation="[42,732]" width="172" height="36" text="" color="0x8B95A5FF" font="font:SmallSystemFont" id="epgRow2" />
@@ -150,7 +151,7 @@
       <Label id="epgShow2" translation="[220,732]" width="396" height="36" font="font:SmallSystemFont" color="0xF1F5F9FF" />
       <Label id="epgShow3" translation="[220,780]" width="396" height="36" font="font:SmallSystemFont" color="0xF1F5F9FF" />
       <Label id="epgShow4" translation="[220,828]" width="396" height="34" font="font:SmallSystemFont" color="0xF1F5F9FF" visible="false" />
-      <Poster id="epgNowPanel" uri="pkg:/images/ui/pill_primary.9.png" translation="[622,636]" width="106" height="34" loadDisplayMode="scaleToFill" visible="false" />
+      <Poster id="epgNowPanel" uri="pkg:/images/ui/pill_primary.9.png" translation="[622,636]" width="106" height="34" visible="false" />
       <Label id="epgNowLabel" translation="[622,636]" width="106" height="34" vertAlign="center" text="AO VIVO" font="font:SmallBoldSystemFont" horizAlign="center" color="0xFFFFFFFF" visible="false" />
     </Group>
     <Rectangle id="backPillBorder" visible="false" width="0" height="0" />

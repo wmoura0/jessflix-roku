@@ -4459,6 +4459,50 @@ sub onSectionPageRequest()
     key = m.scopeKey + ":" + SafeToInt(m.catalogGeneration, 0).ToStr() + ":" + m.navigationEpoch.ToStr() + ":page:" + request.kind + ":" + request.categoryId + ":" + request.page.ToStr() + ":" + request.requestId.ToStr()
     if m.lastSectionRequestKey = key then return
     m.lastSectionRequestKey = key
+    if LCase(SafeToString(request.categoryId, "")) = "recent" and (request.kind = "movies" or request.kind = "series") then
+        recPool = []
+        if type(m.catalogViews) = "roAssociativeArray" then
+            if request.kind = "movies" and type(m.catalogViews.recentMovies) = "roArray" then recPool = m.catalogViews.recentMovies
+            if request.kind = "series" and type(m.catalogViews.recentSeries) = "roArray" then recPool = m.catalogViews.recentSeries
+        end if
+        if recPool.Count() > 0 then
+            pSize = SafeToInt(request.pageSize, 10)
+            if pSize < 1 then pSize = 10
+            pNum = SafeToInt(request.page, 0)
+            if pNum < 0 then pNum = 0
+            startI = pNum * pSize
+            endI = startI + pSize - 1
+            if endI >= recPool.Count() then endI = recPool.Count() - 1
+            slicedRec = []
+            favMapRec = {}
+            for idx = startI to endI
+                if idx >= 0 and idx < recPool.Count() then
+                    itRec = recPool[idx]
+                    slicedRec.Push(itRec)
+                    itT = NormalizeMediaTypeKey(SafeToString(itRec.itemType, SafeToString(itRec.contentType, "movie")))
+                    itI = SafeToString(itRec.id, "")
+                    if IsItemInFavoritesList(m.favoritesList, itT, itI) then favMapRec[itT + ":" + itI] = true
+                end if
+            end for
+            m.sectionScreen.pageResponse = {
+                requestId: request.requestId,
+                categoryContext: request.categoryContext,
+                kind: request.kind,
+                categoryId: request.categoryId,
+                navigationGeneration: m.navigationEpoch,
+                catalogGeneration: SafeToInt(m.catalogGeneration, 0),
+                items: slicedRec,
+                totalCount: recPool.Count(),
+                page: pNum,
+                favoriteIds: favMapRec,
+                isLoading: false,
+                categoryError: false,
+                requiresSelection: false
+            }
+            return
+        end if
+        request.categoryId = "all"
+    end if
     if LCase(SafeToString(request.categoryId, "")) = "continue" then
         cwMatch = []
         wantType = ""
