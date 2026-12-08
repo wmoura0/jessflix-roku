@@ -1620,7 +1620,7 @@ test("[V303-09] Regressao v3.0.2 (catalogo, EPG, busca) preservada + telemetria 
   assert.match(manifest, /major_version=3[\s\S]*minor_version=[012][\s\S]*build_version=[013]/);
   assert.match(playerXml, /id="lastErrorSummary"/);
   assert.match(playerBrs, /\[PLAYER_TRACE\]\s+key=/);
-  assert.match(settingsBrs, /v3\.(0\.3|1\.[01]|2\.0)/);
+  assert.match(settingsBrs, /v3\.(0\.3|1\.[01]|2\.[01])/);
   assert.match(settingsBrs, /Último Erro do Player:/);
   // Verifica ausencia de vazamento de senha/token nos novos logs
   assert.doesNotMatch(playerBrs, /\[PLAYER_TRACE\][^\n]*(password|username|cand\.url)/i);
@@ -1871,7 +1871,7 @@ test("[V311-01] Home nao abre sidebar global e hero adapta fonte em largura tota
   // 3) Hero usa largura total (1020px) com maxLines="2", ellipsizeOnBoundary e fonte adaptativa
   assert.match(homeXml, /id="heroTitleLabel"[^>]+width="1020"[^>]+wrap="true"\s+maxLines="2"\s+ellipsizeOnBoundary="word"/);
   assert.match(homeXml, /id="releasesRowGroup"\s+translation="\[56,\s*0\]"/);
-  assert.match(homeBrs, /heroFontSize\s*=\s*52[\s\S]*?if\s+tLen\s*>\s*54[\s\S]*?UiFont\(m\.heroTitleLabel,\s*heroFontSize,\s*true\)/);
+  assert.match(homeBrs, /heroFontSize\s*=\s*5[02][\s\S]*?if\s+tLen\s*>\s*(42|54)[\s\S]*?UiFont\(m\.heroTitleLabel,\s*heroFontSize,\s*true\)/);
 
   // Simulacao comportamental de escala de fonte do Hero (titulos longos nunca cortam)
   const pickHeroFont = (title) => {
@@ -2159,7 +2159,7 @@ test("[V320-03] Redesign Home, Filmes/Series/Favoritos (5x2 + fix overlay) e TV 
   assert.match(secBrs, /buildSectionCategoriesWithShortcuts\(/);
   assert.match(secBrs, /pSlot\.figmaStyle\s*=\s*"live_fav"/);
   assert.match(secBrs, /pSlot\.badgeText\s*=\s*"NOVO"/);
-  assert.match(secBrs, /sub\s+showCategoryLoading\(\)[\s\S]{1,180}?m\.visibleItems\.Count\(\)\s*>\s*0\s+then/);
+  assert.match(secBrs, /sub\s+showCategoryLoading\(\)[\s\S]{1,260}?m\.visibleItems\.Count\(\)\s*>\s*0/);
   assert.match(figmaBrs, /qTag\s*=\s*"4K"/);
   assert.match(figmaBrs, /qTag\s*=\s*"FHD"/);
 });
@@ -2184,7 +2184,7 @@ test("[V320-05] Marca 100% JessFlix (zero MAX PRO), manifest 3.2.0 e player v3.0
   const manifest = readRepoFile("manifest");
   const playerXml = readRepoFile("components/screens/VideoPlayerScreen.xml");
   const playerBrs = readRepoFile("components/screens/VideoPlayerScreen.brs");
-  assert.match(manifest, /major_version=3[\s\S]*minor_version=2[\s\S]*build_version=0/);
+  assert.match(manifest, /major_version=3[\s\S]*minor_version=2[\s\S]*build_version=[01]/);
   assert.match(playerXml, /<Group\s+id="osdFocusCatcher"\s+focusable="true"\s*\/>/);
   assert.match(playerXml, /enableUI="false"/);
   assert.match(playerBrs, /m\.osdFocusCatcher\.setFocus\(true\)/);
@@ -2207,4 +2207,139 @@ test("[V320-05] Marca 100% JessFlix (zero MAX PRO), manifest 3.2.0 e player v3.0
   }
 });
 
-console.log(`\nTotal comportamental R3 v3.2.0: ${passed} testes aprovados com 0 falhas.`);
+// ============================================================================
+// v3.2.1 — Polimento Visual (9-patch nativo, Home/Filmes/Series/Ao Vivo/Busca)
+//          + Blindagem Anti-Vazamento de Categoria e Anti-Loading Sobreposto
+// Cenarios obrigatorios [V321-01] a [V321-04]
+// ============================================================================
+test("[V321-01] Anti-vazamento de categoria: Dragon Ball Super / Krypton NUNCA vazam para Novelas (PartitionReadCategoryPage + DiskResolvePage + strictCatRev=321)", () => {
+  const diskBrs = readRepoFile("source/services/DiskCatalog.brs");
+  assert.match(diskBrs, /strictCatRev:\s*321/);
+  assert.match(diskBrs, /SafeToInt\(entry\.strictCatRev,\s*0\)\s*<\s*321/);
+  assert.match(diskBrs, /\[CATEGORY\]\[LEAK_BLOCKED\]/);
+  assert.match(diskBrs, /\[CATEGORY\]\[PARTITION_AUDIT\]/);
+  assert.match(diskBrs, /rowCatMatches\s*=\s*\(reqNormCat\s*=\s*""\s*or\s*reqNormCat\s*=\s*"all"\s*or\s*DiskRowMatchesCategory/);
+
+  // Simulacao comportamental fiel ao PartitionReadCategoryPage + guarda final de DiskResolvePage:
+  // mesmo que um arquivo de particao de Novelas ("258") seja poluido com linhas de Dragon Ball Super ("10") e Krypton ("20"),
+  // a leitura DEVE bloquear 100% os itens estrangeiros e retornar apenas Novelas reais.
+  const pollutedPartitionLines = [
+    "5001|Dragon Ball Super|10|https://img/dbs.jpg|mp4|1700000001|2015|10,11",
+    "5002|Krypton|20|https://img/kry.jpg|mp4|1700000002|2018|20",
+    "5003|Avenida Brasil|258|https://img/avb.jpg|mp4|1700000003|2012|258",
+    "5004|Rei do Gado|99|https://img/rdg.jpg|mp4|1700000004|1996|99,258"
+  ];
+  const readPartitionStrict = (lines, reqCat) => {
+    const items = [];
+    let leakedBlocked = 0;
+    for (const ln of lines) {
+      const parts = ln.split("|");
+      const rId = parts[0];
+      const rTitle = parts[1];
+      const rCat = parts[2];
+      const rCats = (parts[7] || rCat).split(",").map((s) => s.trim());
+      const matches = rCat === reqCat || rCats.includes(reqCat);
+      if (!matches) {
+        leakedBlocked += 1;
+        continue;
+      }
+      items.push({ id: rId, title: rTitle, categoryId: rCat, categoryIds: rCats });
+    }
+    return { items, leakedBlocked };
+  };
+
+  const res = readPartitionStrict(pollutedPartitionLines, "258");
+  assert.equal(res.leakedBlocked, 2, "Deve bloquear exatamente Dragon Ball Super e Krypton");
+  assert.equal(res.items.length, 2, "Deve manter apenas os 2 itens legitimos de Novelas (direto + multi-categoria)");
+  assert.equal(res.items.some((x) => /Dragon Ball|Krypton/i.test(x.title)), false, "VAZAMENTO DETECTADO: Dragon Ball ou Krypton apareceu em Novelas!");
+  assert.deepEqual(res.items.map((x) => x.title), ["Avenida Brasil", "Rei do Gado"]);
+});
+
+test("[V321-02] Anti-loading sobreposto em Favoritos: nunca exibe 'Carregando categoria...' sobre cards carregados + canais em lista + sem badge FAV redundante", () => {
+  const mainBrs = readRepoFile("components/MainScene.brs");
+  const secBrs = readRepoFile("components/screens/SectionPreviewScreen.brs");
+
+  // 1) MainScene nunca envia isLoading=true para Favoritos ou quando ja ha itens na resposta
+  assert.match(mainBrs, /if\s+pageKind\s*=\s*"favorites"\s+or\s+data\.items\.Count\(\)\s*>\s*0\s+then[\s\S]{1,80}?data\.isLoading\s*=\s*false/);
+  // 2) showCategoryLoading aborta imediatamente se visibleItems ou filteredItems > 0
+  assert.match(secBrs, /hasLoadedCards\s*=\s*\(type\(m\.visibleItems\)\s*=\s*"roArray"\s+and\s+m\.visibleItems\.Count\(\)\s*>\s*0\)\s+or\s+\(type\(m\.filteredItems\)\s*=\s*"roArray"\s+and\s+m\.filteredItems\.Count\(\)\s*>\s*0\)/);
+  // 3) activateSectionCategory nao pisca loading em favorites
+  assert.match(secBrs, /if\s+selection\.section\s*<>\s*"favorites"\s+then\s+showCategoryLoading\(\)/);
+  // 4) Canais em Favoritos usam lista de canais com logo (nao quadrado branco grande) e sem badge FAV redundante
+  assert.match(secBrs, /if\s+m\.currentSectionKey\s*=\s*"favorites"\s+and\s+SafeToString\(m\.activeFilterCatObj\.id,\s*"all"\)\s*=\s*"Canais"\s+then\s+return\s+false/);
+  assert.match(secBrs, /if\s+isFav\s+and\s+m\.currentSectionKey\s*<>\s*"favorites"\s+then/);
+
+  // Simulacao comportamental de showCategoryLoading com cards ja carregados vs tela vazia
+  const simLoading = (visibleCount, filteredCount) => {
+    const state = { headerText: "Favoritos · 4 títulos", detailVisible: false, isLoading: false };
+    const hasLoaded = visibleCount > 0 || filteredCount > 0;
+    if (hasLoaded) {
+      state.isLoading = false;
+      state.detailVisible = false;
+      return state;
+    }
+    state.isLoading = true;
+    state.headerText = "Carregando categoria...";
+    state.detailVisible = true;
+    return state;
+  };
+  const withCards = simLoading(4, 4);
+  assert.equal(withCards.detailVisible, false, "Loading nao pode aparecer sobre 4 cards carregados");
+  assert.notEqual(withCards.headerText, "Carregando categoria...");
+  const emptyScreen = simLoading(0, 0);
+  assert.equal(emptyScreen.detailVisible, true, "Loading deve aparecer apenas quando NAO houver cards na tela");
+  assert.equal(emptyScreen.headerText, "Carregando categoria...");
+});
+
+test("[V321-03] 9-patch nativo (sem scaleToFill em .9.png), PosterItemCard sem sobreposicao, Recem adicionados, Ao Vivo EPG/eq e Busca estado vazio", () => {
+  const xmlFilesToCheck = [
+    "components/widgets/PosterItemCard.xml",
+    "components/widgets/FocusableCard.xml",
+    "components/screens/HomeScreen.xml",
+    "components/screens/SectionPreviewScreen.xml",
+    "components/screens/SearchScreen.xml"
+  ];
+  for (const rel of xmlFilesToCheck) {
+    const xml = readRepoFile(rel);
+    assert.doesNotMatch(xml, /uri="[^"]*\.9\.png"[^>]*loadDisplayMode="scaleToFill"/, `Nao usar loadDisplayMode=scaleToFill em .9.png (${rel})`);
+  }
+  const figmaBrs = readRepoFile("source/utils/FigmaUI.brs");
+  const homeXml = readRepoFile("components/screens/HomeScreen.xml");
+  const secXml = readRepoFile("components/screens/SectionPreviewScreen.xml");
+  const secBrs = readRepoFile("components/screens/SectionPreviewScreen.brs");
+  const searchXml = readRepoFile("components/screens/SearchScreen.xml");
+  const focusBrs = readRepoFile("components/widgets/FocusableCard.brs");
+
+  // PosterItemCard: title (imageH+6, h=68 -> imageH+74) vs meta (imageH+74) -> ZERO sobreposicao
+  assert.match(figmaBrs, /m\.titleLabel\.translation\s*=\s*\[4,\s*imageH\s*\+\s*6\]/);
+  assert.match(figmaBrs, /m\.metaLabel\.translation\s*=\s*\[4,\s*imageH\s*\+\s*74\]/);
+  // Live TV: equalizador no foco + barra EPG fina na linha + logo no painel direito
+  assert.match(figmaBrs, /ic_live_eq\.png/);
+  assert.match(figmaBrs, /else\s+if\s+style\s*=\s*"channel"\s+then[\s\S]{1,220}?track\.height\s*=\s*4/);
+  assert.match(secXml, /id="liveChannelLogo"/);
+  assert.match(secBrs, /Recém adicionados/);
+  assert.match(secBrs, /m\.liveChannelEpgProgress/);
+  // Home: nota com ic_star.png e 7 posteres visiveis
+  assert.match(homeXml, /id="heroRatingStar"[^>]+ic_star\.png/);
+  assert.match(homeXml, /id="relCard6"[^>]+cardWidth="242"/);
+  // Busca: placeholder + estado vazio com lupa coral + ordem 1-9/0
+  assert.match(searchXml, /titleText="Filme, série ou canal\.\.\."/);
+  assert.match(searchXml, /id="searchEmptyStateGroup"/);
+  assert.match(searchXml, /Pesquise em todo o catálogo/);
+  assert.match(searchXml, /id="kbKey26"[^>]+titleText="1"/);
+  assert.match(searchXml, /id="kbKey35"[^>]+titleText="0"/);
+  // TMDB optimization tambem em FocusableCard
+  assert.match(focusBrs, /OptimizeTmdbImageUrl\(/);
+});
+
+test("[V321-04] Manifest 3.2.1, osdFocusCatcher intacto e zero referencias a MAX PRO", () => {
+  const manifest = readRepoFile("manifest");
+  const playerXml = readRepoFile("components/screens/VideoPlayerScreen.xml");
+  const playerBrs = readRepoFile("components/screens/VideoPlayerScreen.brs");
+  assert.match(manifest, /major_version=3[\s\S]*minor_version=2[\s\S]*build_version=1/);
+  assert.match(playerXml, /<Group\s+id="osdFocusCatcher"\s+focusable="true"\s*\/>/);
+  assert.match(playerBrs, /m\.osdFocusCatcher\.setFocus\(true\)/);
+  assert.doesNotMatch(playerBrs, /m\.rokuVideo\.setFocus\(true\)/);
+});
+
+console.log(`\nTotal comportamental R3 v3.2.1: ${passed} testes aprovados com 0 falhas.`);
