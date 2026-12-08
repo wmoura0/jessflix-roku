@@ -27,214 +27,212 @@
     <Group id="homeFocusCatcher" focusable="true" />
     <Timer id="heroRotateTimer" repeat="true" duration="8" />
 
-    <!-- Fundo cinematográfico escuro JessFlix FHD 1920x1080 -->
+    <!-- Fundo Dark Grafite Oficial JessFlix v3.2.0 (#0E1015) -->
     <Rectangle width="1920" height="1080" color="0x030304FF" />
-    <Rectangle width="1920" height="1080" color="0x080716FF" />
+    <Rectangle width="1920" height="1080" color="0x0E1015FF" />
 
     <!-- Viewport com rolagem suave (Hero Banner + Trilhos Horizontais) -->
     <Group id="scrollViewportGroup" translation="[0, 0]">
-      <!-- HERO MAIN BANNER (Foto 1 — JessFlix Cinema v3.1.0) -->
+      <!-- HERO BANNER FULL-BLEED COM GRADIENTES PNG REAIS -->
       <Group id="heroBannerGroup" translation="[0, 0]" visible="true">
         <Poster id="heroBackdrop" translation="[540, 0]" width="1380" height="630" loadDisplayMode="scaleToZoom" loadWidth="640" loadHeight="360" />
-        <Rectangle translation="[0, 0]" width="660" height="630" color="0x070613EE" />
-        <Poster uri="pkg:/images/vignette_hero_left.png" translation="[420, 0]" width="1100" height="630" loadDisplayMode="scaleToFill" loadWidth="640" loadHeight="360" />
-        <Poster uri="pkg:/images/vignette_bottom.png" translation="[0, 350]" width="1920" height="280" loadDisplayMode="scaleToFill" loadWidth="640" loadHeight="160" />
+        <Rectangle translation="[0, 0]" width="560" height="630" color="0x0E1015FF" />
+        <Poster uri="pkg:/images/ui/grad_hero_left.png" translation="[460, 0]" width="920" height="630" loadDisplayMode="scaleToFill" loadWidth="640" loadHeight="180" />
+        <Poster uri="pkg:/images/ui/grad_hero_bottom.png" translation="[0, 290]" width="1920" height="340" loadDisplayMode="scaleToFill" loadWidth="160" loadHeight="340" />
 
-        <!-- Badge Pílula Arredondada + Metadados (Tipo • Ano • Categoria • Avaliação) -->
-        <RoundedPanel id="heroTagBg" translation="[56, 124]" panelWidth="212" panelHeight="34" radius="17" fillColor="0x5A4C9EE8" />
-        <Label id="heroTagLabel" translation="[56, 124]" width="212" height="34" horizAlign="center" vertAlign="center" font="font:SmallBoldSystemFont" color="0xF7F7FAFF" text="DESTAQUE" />
-        <Label id="heroMetaLabel" translation="[284, 124]" width="840" height="34" vertAlign="center" font="font:SmallBoldSystemFont" color="0xD6DAE8FF" text="Catálogo JessFlix" />
+        <!-- Badge compacto 9-patch + Metadados (Tipo · Ano · Categoria) -->
+        <Poster id="heroTagBg" uri="pkg:/images/ui/pill_glass.9.png" translation="[56, 118]" width="184" height="36" loadDisplayMode="scaleToFill" />
+        <Label id="heroTagLabel" translation="[56, 118]" width="184" height="36" horizAlign="center" vertAlign="center" font="font:SmallBoldSystemFont" color="0xF1F5F9FF" text="DESTAQUE" />
+        <Label id="heroMetaLabel" translation="[256, 118]" width="880" height="36" vertAlign="center" font="font:SmallBoldSystemFont" color="0xB6C0D0FF" text="Catálogo JessFlix" />
 
         <!-- Título Hero Grande (largura total sem sidebar; fonte adaptativa sem corte) -->
-        <Label id="heroTitleLabel" translation="[56, 162]" width="1020" height="128" wrap="true" maxLines="2" ellipsizeOnBoundary="word" font="font:LargeBoldSystemFont" color="0xFFFFFFFF" text="JESSFLIX" />
+        <Label id="heroTitleLabel" translation="[56, 166]" width="1020" height="128" wrap="true" maxLines="2" ellipsizeOnBoundary="word" font="font:LargeBoldSystemFont" color="0xFFFFFFFF" text="JESSFLIX" />
 
-        <!-- Sinopse em até 2 linhas -->
-        <Label id="heroDescLabel" translation="[56, 298]" width="920" height="72" wrap="true" maxLines="2" font="font:SmallSystemFont" color="0xCFD4E4FF" text="Explore filmes, séries e canais ao vivo no seu dispositivo Roku TV." />
+        <!-- Sinopse real ou fallback limpo -->
+        <Label id="heroDescLabel" translation="[56, 302]" width="920" height="68" wrap="true" maxLines="2" font="font:SmallSystemFont" color="0xC2CAD8FF" text="Explore filmes, séries e canais ao vivo no seu dispositivo Roku TV." />
 
-        <!-- Botões Hero em Pílulas Arredondadas (Assistir vermelho, Favoritar, Info circular) + Carrossel -->
-        <Group id="heroBtnPlay" translation="[56, 386]">
-          <RoundedPanel id="heroBtnPlayBorder" panelWidth="196" panelHeight="58" radius="29" fillColor="0xFFFFFFFF" />
-          <RoundedPanel id="heroBtnPlayBg" translation="[3, 3]" panelWidth="190" panelHeight="52" radius="26" fillColor="0xE83B48FF" />
-          <Label id="heroBtnPlayLbl" width="196" height="58" horizAlign="center" vertAlign="center" font="font:SmallBoldSystemFont" color="0xFFFFFFFF" text="▶  Assistir" />
+        <!-- Botões Hero com 9-patch reais + ícones PNG nítidos (sem emojis) -->
+        <Group id="heroBtnPlay" translation="[56, 390]">
+          <Poster id="heroBtnPlayBg" uri="pkg:/images/ui/pill_primary.9.png" width="214" height="58" loadDisplayMode="scaleToFill" />
+          <Poster id="heroBtnPlayBorder" uri="pkg:/images/ui/pill_focus.9.png" translation="[-4, -4]" width="222" height="66" loadDisplayMode="scaleToFill" visible="true" />
+          <Poster uri="pkg:/images/ui/ic_play.png" translation="[34, 17]" width="24" height="24" loadDisplayMode="scaleToFit" />
+          <Label id="heroBtnPlayLbl" translation="[64, 0]" width="128" height="58" horizAlign="left" vertAlign="center" font="font:SmallBoldSystemFont" color="0xFFFFFFFF" text="Assistir" />
         </Group>
 
-        <Group id="heroBtnFav" translation="[268, 386]">
-          <RoundedPanel id="heroBtnFavBorder" panelWidth="204" panelHeight="58" radius="29" fillColor="0x4B4774FF" />
-          <RoundedPanel id="heroBtnFavBg" translation="[3, 3]" panelWidth="198" panelHeight="52" radius="26" fillColor="0x16142CE6" />
-          <Label id="heroBtnFavLbl" width="204" height="58" horizAlign="center" vertAlign="center" font="font:SmallBoldSystemFont" color="0xF7F7FAFF" text="☆  Favoritar" />
+        <Group id="heroBtnFav" translation="[288, 390]">
+          <Poster id="heroBtnFavBg" uri="pkg:/images/ui/pill_glass.9.png" width="224" height="58" loadDisplayMode="scaleToFill" />
+          <Poster id="heroBtnFavBorder" uri="pkg:/images/ui/pill_focus.9.png" translation="[-4, -4]" width="232" height="66" loadDisplayMode="scaleToFill" visible="false" />
+          <Poster uri="pkg:/images/ui/ic_star.png" translation="[30, 17]" width="24" height="24" loadDisplayMode="scaleToFit" />
+          <Label id="heroBtnFavLbl" translation="[62, 0]" width="146" height="58" horizAlign="left" vertAlign="center" font="font:SmallBoldSystemFont" color="0xF1F5F9FF" text="Favoritar" />
         </Group>
 
-        <Group id="heroBtnInfo" translation="[488, 386]">
-          <RoundedPanel id="heroBtnInfoBorder" panelWidth="58" panelHeight="58" radius="29" fillColor="0x4B4774FF" />
-          <RoundedPanel id="heroBtnInfoBg" translation="[3, 3]" panelWidth="52" panelHeight="52" radius="26" fillColor="0x16142CE6" />
-          <Label width="58" height="58" horizAlign="center" vertAlign="center" font="font:MediumBoldSystemFont" color="0xF7F7FAFF" text="i" />
+        <Group id="heroBtnInfo" translation="[530, 390]">
+          <Poster id="heroBtnInfoBg" uri="pkg:/images/ui/circle_glass.9.png" width="58" height="58" loadDisplayMode="scaleToFill" />
+          <Poster id="heroBtnInfoBorder" uri="pkg:/images/ui/pill_focus.9.png" translation="[-4, -4]" width="66" height="66" loadDisplayMode="scaleToFill" visible="false" />
+          <Poster uri="pkg:/images/ui/ic_info.png" translation="[16, 16]" width="26" height="26" loadDisplayMode="scaleToFit" />
         </Group>
 
-        <!-- Indicadores do Carrossel de Destaques (bolinhas arredondadas) -->
-        <Group id="heroDotsGroup" translation="[566, 411]">
-          <RoundedPanel id="heroDot0" translation="[0, 0]" panelWidth="28" panelHeight="8" radius="4" fillColor="0xFFFFFFFF" />
-          <RoundedPanel id="heroDot1" translation="[36, 0]" panelWidth="8" panelHeight="8" radius="4" fillColor="0xFFFFFF55" />
-          <RoundedPanel id="heroDot2" translation="[52, 0]" panelWidth="8" panelHeight="8" radius="4" fillColor="0xFFFFFF55" />
-          <RoundedPanel id="heroDot3" translation="[68, 0]" panelWidth="8" panelHeight="8" radius="4" fillColor="0xFFFFFF55" />
-          <RoundedPanel id="heroDot4" translation="[84, 0]" panelWidth="8" panelHeight="8" radius="4" fillColor="0xFFFFFF55" />
-          <RoundedPanel id="heroDot5" translation="[100, 0]" panelWidth="8" panelHeight="8" radius="4" fillColor="0xFFFFFF55" />
-          <RoundedPanel id="heroDot6" translation="[116, 0]" panelWidth="8" panelHeight="8" radius="4" fillColor="0xFFFFFF55" />
-          <RoundedPanel id="heroDot7" translation="[132, 0]" panelWidth="8" panelHeight="8" radius="4" fillColor="0xFFFFFF55" />
+        <!-- Indicadores do Carrossel de Destaques -->
+        <Group id="heroDotsGroup" translation="[616, 415]">
+          <Poster id="heroDot0" uri="pkg:/images/ui/badge_new.9.png" translation="[0, 0]" width="28" height="8" loadDisplayMode="scaleToFill" />
+          <Poster id="heroDot1" uri="pkg:/images/ui/pill_glass.9.png" translation="[36, 0]" width="8" height="8" loadDisplayMode="scaleToFill" />
+          <Poster id="heroDot2" uri="pkg:/images/ui/pill_glass.9.png" translation="[52, 0]" width="8" height="8" loadDisplayMode="scaleToFill" />
+          <Poster id="heroDot3" uri="pkg:/images/ui/pill_glass.9.png" translation="[68, 0]" width="8" height="8" loadDisplayMode="scaleToFill" />
+          <Poster id="heroDot4" uri="pkg:/images/ui/pill_glass.9.png" translation="[84, 0]" width="8" height="8" loadDisplayMode="scaleToFill" />
+          <Poster id="heroDot5" uri="pkg:/images/ui/pill_glass.9.png" translation="[100, 0]" width="8" height="8" loadDisplayMode="scaleToFill" />
+          <Poster id="heroDot6" uri="pkg:/images/ui/pill_glass.9.png" translation="[116, 0]" width="8" height="8" loadDisplayMode="scaleToFill" />
+          <Poster id="heroDot7" uri="pkg:/images/ui/pill_glass.9.png" translation="[132, 0]" width="8" height="8" loadDisplayMode="scaleToFill" />
         </Group>
       </Group>
 
-      <!-- TRILHOS HORIZONTAIS DINÂMICOS -->
-      <Group id="contentScrollGroup" translation="[0, 486]">
+      <!-- TRILHOS HORIZONTAIS (6 pôsteres arredondados 2:3 visíveis por fileira) -->
+      <Group id="contentScrollGroup" translation="[0, 492]">
         <!-- 1. Lançamentos -->
         <Group id="releasesRowGroup" translation="[56, 0]" visible="false">
-          <Label id="releasesRowTitleLabel" translation="[0, 0]" width="1400" height="40" font="font:MediumBoldSystemFont" color="0xF7F7FAFF" text="Lançamentos" />
-          <PosterItemCard id="relCard0" translation="[0, 48]" cardWidth="236" cardHeight="368" figmaStyle="poster" />
-          <PosterItemCard id="relCard1" translation="[262, 48]" cardWidth="236" cardHeight="368" figmaStyle="poster" />
-          <PosterItemCard id="relCard2" translation="[524, 48]" cardWidth="236" cardHeight="368" figmaStyle="poster" />
-          <PosterItemCard id="relCard3" translation="[786, 48]" cardWidth="236" cardHeight="368" figmaStyle="poster" />
-          <PosterItemCard id="relCard4" translation="[1048, 48]" cardWidth="236" cardHeight="368" figmaStyle="poster" />
-          <PosterItemCard id="relCard5" translation="[1310, 48]" cardWidth="236" cardHeight="368" figmaStyle="poster" />
-          <PosterItemCard id="relCard6" translation="[1572, 48]" cardWidth="236" cardHeight="368" figmaStyle="poster" />
+          <Label id="releasesRowTitleLabel" translation="[0, 0]" width="1400" height="40" font="font:MediumBoldSystemFont" color="0xF1F5F9FF" text="Lançamentos" />
+          <PosterItemCard id="relCard0" translation="[0, 50]" cardWidth="276" cardHeight="462" figmaStyle="poster" />
+          <PosterItemCard id="relCard1" translation="[306, 50]" cardWidth="276" cardHeight="462" figmaStyle="poster" />
+          <PosterItemCard id="relCard2" translation="[612, 50]" cardWidth="276" cardHeight="462" figmaStyle="poster" />
+          <PosterItemCard id="relCard3" translation="[918, 50]" cardWidth="276" cardHeight="462" figmaStyle="poster" />
+          <PosterItemCard id="relCard4" translation="[1224, 50]" cardWidth="276" cardHeight="462" figmaStyle="poster" />
+          <PosterItemCard id="relCard5" translation="[1530, 50]" cardWidth="276" cardHeight="462" figmaStyle="poster" />
+          <PosterItemCard id="relCard6" translation="[1836, 50]" cardWidth="276" cardHeight="462" figmaStyle="poster" visible="false" />
         </Group>
 
         <!-- 2. Continuar assistindo -->
-        <Group id="cwRowGroup" translation="[56, 444]" visible="false">
-          <Label translation="[0, 0]" width="480" height="40" font="font:MediumBoldSystemFont" color="0xF7F7FAFF" text="Continuar assistindo" />
-          <Label id="cwCountLabel" translation="[500, 6]" width="900" height="32" font="font:SmallSystemFont" color="0x9FA6BEFF" text="[OK] Retomar • [*] Gerenciar" />
-          <PosterItemCard id="cwCard0" translation="[0, 48]" cardWidth="236" cardHeight="368" figmaStyle="poster" />
-          <PosterItemCard id="cwCard1" translation="[262, 48]" cardWidth="236" cardHeight="368" figmaStyle="poster" />
-          <PosterItemCard id="cwCard2" translation="[524, 48]" cardWidth="236" cardHeight="368" figmaStyle="poster" />
-          <PosterItemCard id="cwCard3" translation="[786, 48]" cardWidth="236" cardHeight="368" figmaStyle="poster" />
-          <PosterItemCard id="cwCard4" translation="[1048, 48]" cardWidth="236" cardHeight="368" figmaStyle="poster" />
-          <PosterItemCard id="cwCard5" translation="[1310, 48]" cardWidth="236" cardHeight="368" figmaStyle="poster" />
-          <PosterItemCard id="cwCard6" translation="[1572, 48]" cardWidth="236" cardHeight="368" figmaStyle="poster" />
+        <Group id="cwRowGroup" translation="[56, 536]" visible="false">
+          <Label translation="[0, 0]" width="480" height="40" font="font:MediumBoldSystemFont" color="0xF1F5F9FF" text="Continuar assistindo" />
+          <Label id="cwCountLabel" translation="[500, 6]" width="900" height="32" font="font:SmallSystemFont" color="0x8B95A5FF" text="[OK] Retomar • [*] Gerenciar" />
+          <PosterItemCard id="cwCard0" translation="[0, 50]" cardWidth="276" cardHeight="462" figmaStyle="poster" />
+          <PosterItemCard id="cwCard1" translation="[306, 50]" cardWidth="276" cardHeight="462" figmaStyle="poster" />
+          <PosterItemCard id="cwCard2" translation="[612, 50]" cardWidth="276" cardHeight="462" figmaStyle="poster" />
+          <PosterItemCard id="cwCard3" translation="[918, 50]" cardWidth="276" cardHeight="462" figmaStyle="poster" />
+          <PosterItemCard id="cwCard4" translation="[1224, 50]" cardWidth="276" cardHeight="462" figmaStyle="poster" />
+          <PosterItemCard id="cwCard5" translation="[1530, 50]" cardWidth="276" cardHeight="462" figmaStyle="poster" />
+          <PosterItemCard id="cwCard6" translation="[1836, 50]" cardWidth="276" cardHeight="462" figmaStyle="poster" visible="false" />
         </Group>
 
         <!-- 3. Mais assistidos -->
-        <Group id="mostWatchedRowGroup" translation="[56, 888]" visible="false">
-          <Label id="mostWatchedTitleLabel" translation="[0, 0]" width="1400" height="40" font="font:MediumBoldSystemFont" color="0xF7F7FAFF" text="Mais assistidos" />
-          <PosterItemCard id="mwCard0" translation="[0, 48]" cardWidth="236" cardHeight="368" figmaStyle="poster" />
-          <PosterItemCard id="mwCard1" translation="[262, 48]" cardWidth="236" cardHeight="368" figmaStyle="poster" />
-          <PosterItemCard id="mwCard2" translation="[524, 48]" cardWidth="236" cardHeight="368" figmaStyle="poster" />
-          <PosterItemCard id="mwCard3" translation="[786, 48]" cardWidth="236" cardHeight="368" figmaStyle="poster" />
-          <PosterItemCard id="mwCard4" translation="[1048, 48]" cardWidth="236" cardHeight="368" figmaStyle="poster" />
-          <PosterItemCard id="mwCard5" translation="[1310, 48]" cardWidth="236" cardHeight="368" figmaStyle="poster" />
-          <PosterItemCard id="mwCard6" translation="[1572, 48]" cardWidth="236" cardHeight="368" figmaStyle="poster" />
+        <Group id="mostWatchedRowGroup" translation="[56, 1072]" visible="false">
+          <Label id="mostWatchedTitleLabel" translation="[0, 0]" width="1400" height="40" font="font:MediumBoldSystemFont" color="0xF1F5F9FF" text="Mais assistidos" />
+          <PosterItemCard id="mwCard0" translation="[0, 50]" cardWidth="276" cardHeight="462" figmaStyle="poster" />
+          <PosterItemCard id="mwCard1" translation="[306, 50]" cardWidth="276" cardHeight="462" figmaStyle="poster" />
+          <PosterItemCard id="mwCard2" translation="[612, 50]" cardWidth="276" cardHeight="462" figmaStyle="poster" />
+          <PosterItemCard id="mwCard3" translation="[918, 50]" cardWidth="276" cardHeight="462" figmaStyle="poster" />
+          <PosterItemCard id="mwCard4" translation="[1224, 50]" cardWidth="276" cardHeight="462" figmaStyle="poster" />
+          <PosterItemCard id="mwCard5" translation="[1530, 50]" cardWidth="276" cardHeight="462" figmaStyle="poster" />
+          <PosterItemCard id="mwCard6" translation="[1836, 50]" cardWidth="276" cardHeight="462" figmaStyle="poster" visible="false" />
         </Group>
 
         <!-- 4. Filmes -->
-        <Group id="moviesRowGroup" translation="[56, 1332]" visible="false">
-          <Label id="moviesRowTitleLabel" translation="[0, 0]" width="1400" height="40" font="font:MediumBoldSystemFont" color="0xF7F7FAFF" text="Filmes" />
-          <PosterItemCard id="movCard0" translation="[0, 48]" cardWidth="236" cardHeight="368" figmaStyle="poster" />
-          <PosterItemCard id="movCard1" translation="[262, 48]" cardWidth="236" cardHeight="368" figmaStyle="poster" />
-          <PosterItemCard id="movCard2" translation="[524, 48]" cardWidth="236" cardHeight="368" figmaStyle="poster" />
-          <PosterItemCard id="movCard3" translation="[786, 48]" cardWidth="236" cardHeight="368" figmaStyle="poster" />
-          <PosterItemCard id="movCard4" translation="[1048, 48]" cardWidth="236" cardHeight="368" figmaStyle="poster" />
-          <PosterItemCard id="movCard5" translation="[1310, 48]" cardWidth="236" cardHeight="368" figmaStyle="poster" />
-          <PosterItemCard id="movCard6" translation="[1572, 48]" cardWidth="236" cardHeight="368" figmaStyle="poster" />
+        <Group id="moviesRowGroup" translation="[56, 1608]" visible="false">
+          <Label id="moviesRowTitleLabel" translation="[0, 0]" width="1400" height="40" font="font:MediumBoldSystemFont" color="0xF1F5F9FF" text="Filmes" />
+          <PosterItemCard id="movCard0" translation="[0, 50]" cardWidth="276" cardHeight="462" figmaStyle="poster" />
+          <PosterItemCard id="movCard1" translation="[306, 50]" cardWidth="276" cardHeight="462" figmaStyle="poster" />
+          <PosterItemCard id="movCard2" translation="[612, 50]" cardWidth="276" cardHeight="462" figmaStyle="poster" />
+          <PosterItemCard id="movCard3" translation="[918, 50]" cardWidth="276" cardHeight="462" figmaStyle="poster" />
+          <PosterItemCard id="movCard4" translation="[1224, 50]" cardWidth="276" cardHeight="462" figmaStyle="poster" />
+          <PosterItemCard id="movCard5" translation="[1530, 50]" cardWidth="276" cardHeight="462" figmaStyle="poster" />
+          <PosterItemCard id="movCard6" translation="[1836, 50]" cardWidth="276" cardHeight="462" figmaStyle="poster" visible="false" />
         </Group>
 
         <!-- 5. Séries -->
-        <Group id="seriesRowGroup" translation="[56, 1776]" visible="false">
-          <Label id="seriesRowTitleLabel" translation="[0, 0]" width="1400" height="40" font="font:MediumBoldSystemFont" color="0xF7F7FAFF" text="Séries" />
-          <PosterItemCard id="serCard0" translation="[0, 48]" cardWidth="236" cardHeight="368" figmaStyle="poster" />
-          <PosterItemCard id="serCard1" translation="[262, 48]" cardWidth="236" cardHeight="368" figmaStyle="poster" />
-          <PosterItemCard id="serCard2" translation="[524, 48]" cardWidth="236" cardHeight="368" figmaStyle="poster" />
-          <PosterItemCard id="serCard3" translation="[786, 48]" cardWidth="236" cardHeight="368" figmaStyle="poster" />
-          <PosterItemCard id="serCard4" translation="[1048, 48]" cardWidth="236" cardHeight="368" figmaStyle="poster" />
-          <PosterItemCard id="serCard5" translation="[1310, 48]" cardWidth="236" cardHeight="368" figmaStyle="poster" />
-          <PosterItemCard id="serCard6" translation="[1572, 48]" cardWidth="236" cardHeight="368" figmaStyle="poster" />
+        <Group id="seriesRowGroup" translation="[56, 2144]" visible="false">
+          <Label id="seriesRowTitleLabel" translation="[0, 0]" width="1400" height="40" font="font:MediumBoldSystemFont" color="0xF1F5F9FF" text="Séries" />
+          <PosterItemCard id="serCard0" translation="[0, 50]" cardWidth="276" cardHeight="462" figmaStyle="poster" />
+          <PosterItemCard id="serCard1" translation="[306, 50]" cardWidth="276" cardHeight="462" figmaStyle="poster" />
+          <PosterItemCard id="serCard2" translation="[612, 50]" cardWidth="276" cardHeight="462" figmaStyle="poster" />
+          <PosterItemCard id="serCard3" translation="[918, 50]" cardWidth="276" cardHeight="462" figmaStyle="poster" />
+          <PosterItemCard id="serCard4" translation="[1224, 50]" cardWidth="276" cardHeight="462" figmaStyle="poster" />
+          <PosterItemCard id="serCard5" translation="[1530, 50]" cardWidth="276" cardHeight="462" figmaStyle="poster" />
+          <PosterItemCard id="serCard6" translation="[1836, 50]" cardWidth="276" cardHeight="462" figmaStyle="poster" visible="false" />
         </Group>
 
         <!-- 6. Favoritos -->
-        <Group id="favoritesRowGroup" translation="[56, 2220]" visible="false">
-          <Label id="favoritesRowTitleLabel" translation="[0, 0]" width="1400" height="40" font="font:MediumBoldSystemFont" color="0xF7F7FAFF" text="Favoritos" />
-          <PosterItemCard id="favCard0" translation="[0, 48]" cardWidth="236" cardHeight="368" figmaStyle="poster" />
-          <PosterItemCard id="favCard1" translation="[262, 48]" cardWidth="236" cardHeight="368" figmaStyle="poster" />
-          <PosterItemCard id="favCard2" translation="[524, 48]" cardWidth="236" cardHeight="368" figmaStyle="poster" />
-          <PosterItemCard id="favCard3" translation="[786, 48]" cardWidth="236" cardHeight="368" figmaStyle="poster" />
-          <PosterItemCard id="favCard4" translation="[1048, 48]" cardWidth="236" cardHeight="368" figmaStyle="poster" />
-          <PosterItemCard id="favCard5" translation="[1310, 48]" cardWidth="236" cardHeight="368" figmaStyle="poster" />
-          <PosterItemCard id="favCard6" translation="[1572, 48]" cardWidth="236" cardHeight="368" figmaStyle="poster" />
+        <Group id="favoritesRowGroup" translation="[56, 2680]" visible="false">
+          <Label id="favoritesRowTitleLabel" translation="[0, 0]" width="1400" height="40" font="font:MediumBoldSystemFont" color="0xF1F5F9FF" text="Favoritos" />
+          <PosterItemCard id="favCard0" translation="[0, 50]" cardWidth="276" cardHeight="462" figmaStyle="poster" />
+          <PosterItemCard id="favCard1" translation="[306, 50]" cardWidth="276" cardHeight="462" figmaStyle="poster" />
+          <PosterItemCard id="favCard2" translation="[612, 50]" cardWidth="276" cardHeight="462" figmaStyle="poster" />
+          <PosterItemCard id="favCard3" translation="[918, 50]" cardWidth="276" cardHeight="462" figmaStyle="poster" />
+          <PosterItemCard id="favCard4" translation="[1224, 50]" cardWidth="276" cardHeight="462" figmaStyle="poster" />
+          <PosterItemCard id="favCard5" translation="[1530, 50]" cardWidth="276" cardHeight="462" figmaStyle="poster" />
+          <PosterItemCard id="favCard6" translation="[1836, 50]" cardWidth="276" cardHeight="462" figmaStyle="poster" visible="false" />
         </Group>
 
         <!-- Banner defensivo caso catálogo esteja sincronizando ou vazio -->
         <Group id="stateBannerGroup" translation="[56, 0]" visible="false">
-          <Label id="stateBannerHeader" translation="[0, 8]" width="1600" height="42" font="font:MediumBoldSystemFont" color="0xF7F7FAFF" text="Sincronizando catálogo..." />
-          <FocusableCard id="stateCard0" translation="[0, 66]" cardWidth="460" cardHeight="92" figmaStyle="pill" titleText="Sincronizar Agora" />
-          <FocusableCard id="stateCard1" translation="[488, 66]" cardWidth="460" cardHeight="92" figmaStyle="pill" titleText="Configurações" />
+          <Label id="stateBannerHeader" translation="[0, 8]" width="1600" height="42" font="font:MediumBoldSystemFont" color="0xF1F5F9FF" text="Sincronizando catálogo..." />
+          <FocusableCard id="stateCard0" translation="[0, 66]" cardWidth="460" cardHeight="82" figmaStyle="pill" titleText="Sincronizar Agora" />
+          <FocusableCard id="stateCard1" translation="[488, 66]" cardWidth="460" cardHeight="82" figmaStyle="pill" titleText="Configurações" />
         </Group>
       </Group>
     </Group>
 
-    <!-- MENU SUPERIOR FIXO INTEGRADO NA HOME (Foto 1 — JessFlix v3.1.0) -->
+    <!-- TOPO LIMPO v3.2.0: Logo JessFlix + 5 itens texto com underline 3px + ícones discretos à direita -->
     <Group id="topNavGroup" translation="[0, 0]">
-      <Rectangle id="topNavScrim" width="1920" height="92" color="0x070613CC" />
-      <Poster translation="[54, 22]" width="154" height="44" uri="pkg:/images/jessflix_logo.png" loadDisplayMode="scaleToFit" loadWidth="200" loadHeight="60" />
+      <Rectangle id="topNavScrim" width="1920" height="88" color="0x0E1015C8" />
+      <Poster translation="[56, 22]" width="154" height="44" uri="pkg:/images/jessflix_logo.png" loadDisplayMode="scaleToFit" loadWidth="200" loadHeight="60" />
 
-      <!-- Abas de Navegação Dinâmicas com pílulas arredondadas -->
-      <Group id="topNavBtn0" translation="[244, 20]">
-        <RoundedPanel id="topNavBorder0" panelWidth="112" panelHeight="46" radius="23" fillColor="0x00000000" />
-        <RoundedPanel id="topNavBg0" translation="[2, 2]" panelWidth="108" panelHeight="42" radius="21" fillColor="0x332A60E8" />
-        <Label id="topNavLbl0" width="112" height="46" horizAlign="center" vertAlign="center" font="font:SmallBoldSystemFont" color="0xFFFFFFFF" text="Início" />
+      <!-- 5 itens de navegação em texto limpo + barra fina 3px embaixo do ativo/focado -->
+      <Group id="topNavBtn0" translation="[260, 20]">
+        <Label id="topNavLbl0" width="96" height="42" horizAlign="center" vertAlign="center" font="font:SmallBoldSystemFont" color="0xFFFFFFFF" text="Início" />
+        <Rectangle id="topNavBar0" translation="[12, 44]" width="72" height="3" color="0xE54858FF" visible="true" />
       </Group>
-      <Group id="topNavBtn1" translation="[366, 20]">
-        <RoundedPanel id="topNavBorder1" panelWidth="124" panelHeight="46" radius="23" fillColor="0x00000000" />
-        <RoundedPanel id="topNavBg1" translation="[2, 2]" panelWidth="120" panelHeight="42" radius="21" fillColor="0x00000000" />
-        <Label id="topNavLbl1" width="124" height="46" horizAlign="center" vertAlign="center" font="font:SmallBoldSystemFont" color="0xCFD4E4FF" text="Ao vivo" />
+      <Group id="topNavBtn1" translation="[380, 20]">
+        <Label id="topNavLbl1" width="112" height="42" horizAlign="center" vertAlign="center" font="font:SmallBoldSystemFont" color="0x9BA3B4FF" text="Ao vivo" />
+        <Rectangle id="topNavBar1" translation="[12, 44]" width="88" height="3" color="0xE2E8F0FF" visible="false" />
       </Group>
-      <Group id="topNavBtn2" translation="[500, 20]">
-        <RoundedPanel id="topNavBorder2" panelWidth="118" panelHeight="46" radius="23" fillColor="0x00000000" />
-        <RoundedPanel id="topNavBg2" translation="[2, 2]" panelWidth="114" panelHeight="42" radius="21" fillColor="0x00000000" />
-        <Label id="topNavLbl2" width="118" height="46" horizAlign="center" vertAlign="center" font="font:SmallBoldSystemFont" color="0xCFD4E4FF" text="Filmes" />
+      <Group id="topNavBtn2" translation="[516, 20]">
+        <Label id="topNavLbl2" width="102" height="42" horizAlign="center" vertAlign="center" font="font:SmallBoldSystemFont" color="0x9BA3B4FF" text="Filmes" />
+        <Rectangle id="topNavBar2" translation="[12, 44]" width="78" height="3" color="0xE2E8F0FF" visible="false" />
       </Group>
-      <Group id="topNavBtn3" translation="[628, 20]">
-        <RoundedPanel id="topNavBorder3" panelWidth="116" panelHeight="46" radius="23" fillColor="0x00000000" />
-        <RoundedPanel id="topNavBg3" translation="[2, 2]" panelWidth="112" panelHeight="42" radius="21" fillColor="0x00000000" />
-        <Label id="topNavLbl3" width="116" height="46" horizAlign="center" vertAlign="center" font="font:SmallBoldSystemFont" color="0xCFD4E4FF" text="Séries" />
+      <Group id="topNavBtn3" translation="[642, 20]">
+        <Label id="topNavLbl3" width="98" height="42" horizAlign="center" vertAlign="center" font="font:SmallBoldSystemFont" color="0x9BA3B4FF" text="Séries" />
+        <Rectangle id="topNavBar3" translation="[12, 44]" width="74" height="3" color="0xE2E8F0FF" visible="false" />
       </Group>
-      <Group id="topNavBtn4" translation="[754, 20]" visible="false">
-        <RoundedPanel id="topNavBorder4" panelWidth="126" panelHeight="46" radius="23" fillColor="0x00000000" />
-        <RoundedPanel id="topNavBg4" translation="[2, 2]" panelWidth="122" panelHeight="42" radius="21" fillColor="0x00000000" />
-        <Label id="topNavLbl4" width="126" height="46" horizAlign="center" vertAlign="center" font="font:SmallBoldSystemFont" color="0xCFD4E4FF" text="Futebol" />
-      </Group>
-      <Group id="topNavBtn5" translation="[890, 20]">
-        <RoundedPanel id="topNavBorder5" panelWidth="118" panelHeight="46" radius="23" fillColor="0x00000000" />
-        <RoundedPanel id="topNavBg5" translation="[2, 2]" panelWidth="114" panelHeight="42" radius="21" fillColor="0x00000000" />
-        <Label id="topNavLbl5" width="118" height="46" horizAlign="center" vertAlign="center" font="font:SmallBoldSystemFont" color="0xCFD4E4FF" text="Buscar" />
-      </Group>
-      <Group id="topNavBtn6" translation="[1018, 20]">
-        <RoundedPanel id="topNavBorder6" panelWidth="136" panelHeight="46" radius="23" fillColor="0x00000000" />
-        <RoundedPanel id="topNavBg6" translation="[2, 2]" panelWidth="132" panelHeight="42" radius="21" fillColor="0x00000000" />
-        <Label id="topNavLbl6" width="136" height="46" horizAlign="center" vertAlign="center" font="font:SmallBoldSystemFont" color="0xCFD4E4FF" text="Favoritos" />
-      </Group>
-      <Group id="topNavBtn7" translation="[1164, 20]">
-        <RoundedPanel id="topNavBorder7" panelWidth="124" panelHeight="46" radius="23" fillColor="0x00000000" />
-        <RoundedPanel id="topNavBg7" translation="[2, 2]" panelWidth="120" panelHeight="42" radius="21" fillColor="0x00000000" />
-        <Label id="topNavLbl7" width="124" height="46" horizAlign="center" vertAlign="center" font="font:SmallBoldSystemFont" color="0xCFD4E4FF" text="Ajustes" />
+      <Group id="topNavBtn4" translation="[764, 20]" visible="false">
+        <Label id="topNavLbl4" width="112" height="42" horizAlign="center" vertAlign="center" font="font:SmallBoldSystemFont" color="0x9BA3B4FF" text="Futebol" />
+        <Rectangle id="topNavBar4" translation="[12, 44]" width="88" height="3" color="0xE2E8F0FF" visible="false" />
       </Group>
 
-      <!-- Validade da Conta em Pílula Arredondada + Relógio -->
-      <RoundedPanel id="topStatusPill" translation="[1414, 23]" panelWidth="332" panelHeight="40" radius="20" fillColor="0x4B3D86CC" />
-      <Label id="topStatusLabel" translation="[1424, 23]" width="312" height="40" horizAlign="center" vertAlign="center" font="font:SmallBoldSystemFont" color="0xF2F3FAFF" text="Sincronizando..." />
-      <Label id="topClockLabel" translation="[1760, 22]" width="106" height="42" horizAlign="right" vertAlign="center" font="font:MediumBoldSystemFont" color="0xF7F7FAFF" text="--:--" />
+      <!-- Atalhos discretos de ícone no canto superior direito (Buscar / Favoritos / Ajustes) -->
+      <Group id="topNavBtn5" translation="[1320, 18]">
+        <Poster id="topNavBg5" uri="pkg:/images/ui/circle_glass.9.png" width="50" height="50" loadDisplayMode="scaleToFill" />
+        <Poster id="topNavBorder5" uri="pkg:/images/ui/pill_focus.9.png" translation="[-3, -3]" width="56" height="56" loadDisplayMode="scaleToFill" visible="false" />
+        <Poster id="topNavIcon5" uri="pkg:/images/ui/ic_search.png" translation="[13, 13]" width="24" height="24" loadDisplayMode="scaleToFit" />
+      </Group>
+      <Group id="topNavBtn6" translation="[1384, 18]">
+        <Poster id="topNavBg6" uri="pkg:/images/ui/circle_glass.9.png" width="50" height="50" loadDisplayMode="scaleToFill" />
+        <Poster id="topNavBorder6" uri="pkg:/images/ui/pill_focus.9.png" translation="[-3, -3]" width="56" height="56" loadDisplayMode="scaleToFill" visible="false" />
+        <Poster id="topNavIcon6" uri="pkg:/images/ui/ic_star.png" translation="[13, 13]" width="24" height="24" loadDisplayMode="scaleToFit" />
+      </Group>
+      <Group id="topNavBtn7" translation="[1448, 18]">
+        <Poster id="topNavBg7" uri="pkg:/images/ui/circle_glass.9.png" width="50" height="50" loadDisplayMode="scaleToFill" />
+        <Poster id="topNavBorder7" uri="pkg:/images/ui/pill_focus.9.png" translation="[-3, -3]" width="56" height="56" loadDisplayMode="scaleToFill" visible="false" />
+        <Poster id="topNavIcon7" uri="pkg:/images/ui/ic_settings.png" translation="[13, 13]" width="24" height="24" loadDisplayMode="scaleToFit" />
+      </Group>
+
+      <!-- Status da conta sem truncamento + relógio -->
+      <Poster id="topStatusPill" uri="pkg:/images/ui/pill_glass.9.png" translation="[1516, 22]" width="234" height="42" loadDisplayMode="scaleToFill" />
+      <Label id="topStatusLabel" translation="[1526, 22]" width="214" height="42" horizAlign="center" vertAlign="center" font="font:SmallBoldSystemFont" color="0xE2E8F0FF" text="Sincronizando..." />
+      <Label id="topClockLabel" translation="[1760, 22]" width="104" height="42" horizAlign="right" vertAlign="center" font="font:MediumBoldSystemFont" color="0xF1F5F9FF" text="--:--" />
     </Group>
 
     <!-- MENU CONTEXTUAL PARA CONTINUAR ASSISTINDO -->
     <Group id="cwContextMenuGroup" visible="false">
       <Rectangle width="1920" height="1080" color="0x000000CC" />
       <Group translation="[610, 360]" id="cwDialogBox">
-        <Rectangle width="700" height="340" color="0x121016FF" />
-        <Rectangle width="700" height="340" color="0x00000000" blendColor="0xEB040B88" />
-        <Label translation="[40, 36]" width="620" height="40" text="Continuar assistindo" font="font:MediumBoldSystemFont" color="0xFAFAFFFF" />
-        <Label id="cwItemTitleLabel" translation="[40, 84]" width="620" height="36" text="" font="font:SmallSystemFont" color="0xA0A0B0FF" />
+        <Poster uri="pkg:/images/ui/card_dark.9.png" width="700" height="340" loadDisplayMode="scaleToFill" />
+        <Label translation="[40, 36]" width="620" height="40" text="Continuar assistindo" font="font:MediumBoldSystemFont" color="0xF1F5F9FF" />
+        <Label id="cwItemTitleLabel" translation="[40, 84]" width="620" height="36" text="" font="font:SmallSystemFont" color="0x9BA3B4FF" />
         <Group translation="[40, 148]" id="cwBtnRemoveGroup">
-          <Rectangle id="cwBtnRemoveBg" width="620" height="64" color="0xEB040BFF" />
+          <Poster id="cwBtnRemoveBg" uri="pkg:/images/ui/pill_primary.9.png" width="620" height="64" loadDisplayMode="scaleToFill" />
           <Label translation="[24, 16]" width="572" height="32" text="Remover de Continuar assistindo" font="font:MediumBoldSystemFont" color="0xFFFFFFFF" horizAlign="center" />
         </Group>
         <Group translation="[40, 228]" id="cwBtnCancelGroup">
-          <Rectangle id="cwBtnCancelBg" width="620" height="64" color="0x222028FF" />
-          <Label translation="[24, 16]" width="572" height="32" text="Cancelar" font="font:MediumBoldSystemFont" color="0xCCCCCCFF" horizAlign="center" />
+          <Poster id="cwBtnCancelBg" uri="pkg:/images/ui/pill_glass.9.png" width="620" height="64" loadDisplayMode="scaleToFill" />
+          <Label translation="[24, 16]" width="572" height="32" text="Cancelar" font="font:MediumBoldSystemFont" color="0xE2E8F0FF" horizAlign="center" />
         </Group>
       </Group>
     </Group>

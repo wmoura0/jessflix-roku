@@ -2,11 +2,11 @@
 <component name="PosterItemCard" extends="Group">
   <interface>
     <field id="cardWidth" type="float" value="276" onChange="onCardChanged" />
-    <field id="cardHeight" type="float" value="390" onChange="onCardChanged" />
+    <field id="cardHeight" type="float" value="440" onChange="onCardChanged" />
     <field id="titleText" type="string" value="" onChange="onCardChanged" />
     <field id="metaText" type="string" value="" onChange="onCardChanged" />
     <field id="ratingText" type="string" value="" onChange="onCardChanged" />
-    <field id="badgeText" type="string" value="FILME" onChange="onCardChanged" />
+    <field id="badgeText" type="string" value="" onChange="onCardChanged" />
     <field id="iconUri" type="string" value="" onChange="onCardChanged" />
     <field id="isFocused" type="boolean" value="false" onChange="onFocusChanged" />
     <field id="figmaStyle" type="string" value="" onChange="onCardChanged" />
@@ -16,25 +16,49 @@
   <script type="text/brightscript" uri="pkg:/source/utils/UrlSanitizer.brs" />
   <script type="text/brightscript" uri="pkg:/components/widgets/PosterItemCard.brs" />
   <children>
-    <RoundedPanel id="figmaOutline" visible="false" fillColor="0xEB040BFF" />
-    <RoundedPanel id="figmaSurface" visible="false" fillColor="0x121214FF" />
-    <Rectangle id="figmaArtwork" visible="false" color="0x29090EFF" />
-    <Rectangle id="bgRect" width="276" height="390" color="0x111E2EFF" />
-    <Label id="placeholderGlyph" translation="[0, 50]" width="276" height="220" horizAlign="center" vertAlign="center" font="font:LargeBoldSystemFont" color="0x253B55FF" text="JF" />
-    <Poster id="coverPoster" translation="[0, 0]" width="276" height="390" loadDisplayMode="scaleToZoom" visible="false" />
-    <Poster id="scrimPoster" uri="pkg:/images/poster_scrim.png" translation="[0, 240]" width="276" height="150" loadDisplayMode="scaleToFit" />
-    <Rectangle id="badgeRect" translation="[12, 12]" width="96" height="30" color="0x030304CC">
-      <Label id="badgeLabel" width="96" height="30" horizAlign="center" vertAlign="center" font="font:SmallBoldSystemFont" color="0xEB040BFF" text="FILME" />
+    <!-- Compatibilidade interna oculta (mantem contratos de findNode sem usar Rectangle nu na UI) -->
+    <RoundedPanel id="figmaOutline" visible="false" fillColor="0xE2E8F0FF" />
+    <RoundedPanel id="figmaSurface" visible="false" fillColor="0x1A1E26FF" />
+    <Rectangle id="figmaArtwork" visible="false" color="0x141018FF" />
+    <Rectangle id="bgRect" width="276" height="390" color="0x1A1E26FF" visible="false" />
+    <Poster id="scrimPoster" uri="pkg:/images/poster_scrim.png" translation="[0, 240]" width="276" height="150" loadDisplayMode="scaleToFit" visible="false" />
+
+    <!-- Poster mascarado com cantos arredondados reais (MaskGroup + mask_poster_rounded.png) -->
+    <MaskGroup id="posterMask" maskUri="pkg:/images/ui/mask_poster_rounded.png" maskSize="[276, 368]">
+      <Poster id="posterCardBg" uri="pkg:/images/ui/card_dark.9.png" width="276" height="368" loadDisplayMode="scaleToFill" />
+      <Label id="placeholderGlyph" translation="[0, 0]" width="276" height="368" horizAlign="center" vertAlign="center" font="font:LargeBoldSystemFont" color="0x647084FF" text="JF" />
+      <Poster id="coverPoster" translation="[0, 0]" width="276" height="368" loadDisplayMode="scaleToZoom" visible="false" />
+      <Rectangle id="figmaProgressTrack" width="0" height="5" visible="false" color="0x2B3240CC" />
+      <Rectangle id="figmaProgressFill" width="0" height="5" visible="false" color="0xE54858FF" />
+    </MaskGroup>
+
+    <!-- Badge NOVO arredondado em 9-patch real -->
+    <Group id="newBadgeGroup" translation="[12, 12]" visible="false">
+      <Poster id="newBadgeBg" uri="pkg:/images/ui/badge_new.9.png" width="84" height="30" loadDisplayMode="scaleToFill" />
+      <Label id="newBadgeLabel" width="84" height="30" horizAlign="center" vertAlign="center" font="font:SmallBoldSystemFont" color="0x111318FF" text="NOVO" />
+    </Group>
+
+    <!-- Badge de favorito arredondado real -->
+    <Group id="favBadgeGroup" translation="[222, 12]" visible="false">
+      <Poster id="favBadgeBg" uri="pkg:/images/ui/pill_primary.9.png" width="42" height="42" loadDisplayMode="scaleToFill" />
+      <Poster id="favBadgeIcon" uri="pkg:/images/ui/ic_star.png" translation="[10, 10]" width="22" height="22" loadDisplayMode="scaleToFit" />
+    </Group>
+
+    <!-- Compatibilidade para badges legados ocultos -->
+    <Rectangle id="badgeRect" translation="[12, 12]" width="96" height="30" color="0x00000000" visible="false">
+      <Label id="badgeLabel" width="96" height="30" horizAlign="center" vertAlign="center" font="font:SmallBoldSystemFont" color="0xE54858FF" text="" />
     </Rectangle>
-    <RoundedPanel id="figmaHeartCircle" visible="false" panelWidth="44" panelHeight="44" radius="22" fillColor="0xEB040BFF" />
-    <Rectangle id="ratingBg" translation="[168, 12]" width="96" height="30" color="0x030304CC" visible="false">
+    <RoundedPanel id="figmaHeartCircle" visible="false" panelWidth="44" panelHeight="44" radius="22" fillColor="0xE54858FF" />
+    <Rectangle id="ratingBg" translation="[168, 12]" width="96" height="30" color="0x00000000" visible="false">
       <Label id="ratingLabel" width="96" height="30" horizAlign="center" vertAlign="center" font="font:SmallBoldSystemFont" color="0xFFB300FF" text="" />
     </Rectangle>
-    <Label id="titleLabel" translation="[12, 314]" width="252" height="60" wrap="true" maxLines="2" vertAlign="top" font="font:SmallBoldSystemFont" color="0xF7F7FAFF" text="" />
-    <Label id="metaLabel" translation="[12, 360]" width="252" height="28" vertAlign="center" font="font:SmallSystemFont" color="0x9E9EA8FF" text="" />
-    <Poster id="focusFrame" uri="pkg:/images/card_focus_ring.png" translation="[-6, -6]" width="288" height="402" loadDisplayMode="scaleToFit" visible="false" />
-    <Rectangle id="figmaProgressTrack" width="0" height="6" visible="false" color="0x29292EFF" />
-    <Rectangle id="figmaProgressFill" width="0" height="6" visible="false" color="0xEB040BFF" />
+
+    <!-- Titulo (ate 2 linhas) + ano discreto abaixo do poster -->
+    <Label id="titleLabel" translation="[4, 376]" width="268" height="58" wrap="true" maxLines="2" vertAlign="top" font="font:SmallBoldSystemFont" color="0xE2E8F0FF" text="" />
+    <Label id="metaLabel" translation="[4, 434]" width="268" height="28" vertAlign="top" font="font:SmallSystemFont" color="0x8B95A5FF" text="" />
+
+    <!-- Anel de foco arredondado sutil 9-patch (#E2E8F0 sem caixa rosa grossa) -->
+    <Poster id="focusFrame" uri="pkg:/images/ui/poster_focus_ring.9.png" translation="[-8, -8]" width="292" height="384" loadDisplayMode="scaleToFill" visible="false" />
   </children>
   <script type="text/brightscript" uri="pkg:/source/utils/FigmaUI.brs" />
 </component>

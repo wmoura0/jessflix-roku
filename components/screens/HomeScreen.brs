@@ -16,12 +16,14 @@ sub init()
     m.topNavBorders = []
     m.topNavBgs = []
     m.topNavLbls = []
+    m.topNavBars = []
     for i = 0 to 7
         sIdx = i.ToStr()
         m.topNavBtns.Push(m.top.findNode("topNavBtn" + sIdx))
         m.topNavBorders.Push(m.top.findNode("topNavBorder" + sIdx))
         m.topNavBgs.Push(m.top.findNode("topNavBg" + sIdx))
         m.topNavLbls.Push(m.top.findNode("topNavLbl" + sIdx))
+        m.topNavBars.Push(m.top.findNode("topNavBar" + sIdx))
     end for
 
     m.heroBannerGroup = m.top.findNode("heroBannerGroup")
@@ -183,16 +185,16 @@ sub rebuildTopNavLayout()
     else
         m.visibleNavIndices = [0, 1, 2, 3, 5, 6, 7]
     end if
-    widths = [112, 124, 118, 116, 126, 118, 136, 124]
-    curX = 244
-    for i = 0 to 7
+    widths = [96, 112, 102, 98, 112]
+    curX = 260
+    for i = 0 to 4
         btn = m.topNavBtns[i]
         if btn <> invalid then
             showBtn = (i <> 4 or hasFut)
             btn.visible = showBtn
             if showBtn then
                 btn.translation = [curX, 20]
-                curX = curX + widths[i] + 10
+                curX = curX + widths[i] + 24
             end if
         end if
     end for
@@ -323,8 +325,8 @@ sub refreshHeroContent()
     catTxt = SanitizeCategoryDisplayName(SafeToString(item.groupTitle, SafeToString(item.genre, "")), "")
     if catTxt <> "" then metaParts.Push(catTxt)
     rat = SafeToString(item.rating, "").Trim()
-    if rat <> "" and rat <> "0" then metaParts.Push("★ " + rat)
-    if m.heroMetaLabel <> invalid then m.heroMetaLabel.text = metaParts.Join("  •  ")
+    if rat <> "" and rat <> "0" then metaParts.Push("Nota " + rat)
+    if m.heroMetaLabel <> invalid then m.heroMetaLabel.text = metaParts.Join("  ·  ")
 
     rawTitle = SafeToString(item.title, SafeToString(item.name, "JessFlix")).Trim()
     if m.heroTitleLabel <> invalid then
@@ -369,9 +371,9 @@ sub refreshHeroFavoriteLabel()
         isFav = (m.favoriteIdLookup[k] = true)
     end if
     if isFav then
-        m.heroBtnFavLbl.text = "★  Favoritado"
+        m.heroBtnFavLbl.text = "Favoritado"
     else
-        m.heroBtnFavLbl.text = "☆  Favoritar"
+        m.heroBtnFavLbl.text = "Favoritar"
     end if
 end sub
 
@@ -386,12 +388,12 @@ sub updateHeroDots(totalCount as integer, activeIdx as integer)
             if showDot then
                 dot.translation = [curX, 0]
                 if i = activeIdx then
-                    dot.panelWidth = 28
-                    dot.fillColor = "0xFFFFFFFF"
+                    dot.width = 28
+                    dot.uri = "pkg:/images/ui/badge_new.9.png"
                     curX = curX + 36
                 else
-                    dot.panelWidth = 8
-                    dot.fillColor = "0xFFFFFF55"
+                    dot.width = 8
+                    dot.uri = "pkg:/images/ui/pill_glass.9.png"
                     curX = curX + 16
                 end if
             end if
@@ -411,7 +413,7 @@ sub populatePosterRail(cards as object, items as object, badgeLabel as string, i
     for i = 0 to cards.Count() - 1
         card = cards[i]
         if card <> invalid then
-            if i < items.Count() then
+            if i < 6 and i < items.Count() then
                 item = items[i]
                 card.visible = true
                 card.titleText = SafeToString(item.title, SafeToString(item.name, "Título"))
@@ -422,15 +424,7 @@ sub populatePosterRail(cards as object, items as object, badgeLabel as string, i
                 end if
                 normT = NormalizeMediaTypeKey(SafeToString(item.itemType, SafeToString(item.contentType, "movie")))
                 itemBadge = badgeLabel
-                if itemBadge = "" then
-                    if normT = "series" then
-                        itemBadge = "SÉRIE"
-                    else if normT = "live" then
-                        itemBadge = "AO VIVO"
-                    else
-                        itemBadge = "FILME"
-                    end if
-                end if
+                if itemBadge = "" and normT = "live" then itemBadge = "AO VIVO"
                 card.badgeText = itemBadge
                 card.ratingText = SafeToString(item.rating, "")
                 if isCw then
@@ -438,7 +432,7 @@ sub populatePosterRail(cards as object, items as object, badgeLabel as string, i
                     durSecs = SafeToInt(item.durationSecs, 0)
                     epTag = SafeToString(item.episodeBadge, "")
                     if epTag <> "" then
-                        card.metaText = epTag + " • " + FormatDurationSeconds(posSecs)
+                        card.metaText = epTag + " · " + FormatDurationSeconds(posSecs)
                     else if SafeToString(item.subtitle, "") <> "" then
                         card.metaText = SafeToString(item.subtitle, "")
                     else
@@ -446,7 +440,9 @@ sub populatePosterRail(cards as object, items as object, badgeLabel as string, i
                     end if
                     if durSecs > 0 then card.progressRatio = posSecs / durSecs else card.progressRatio = 0.05
                 else
-                    card.metaText = SafeToString(item.groupTitle, SafeToString(item.subtitle, itemBadge))
+                    yrTxt = SafeToString(item.year, SafeToString(item.releaseDate, "")).Trim()
+                    if Len(yrTxt) >= 4 then yrTxt = Left(yrTxt, 4) else yrTxt = ""
+                    card.metaText = yrTxt
                     card.progressRatio = -1.0
                 end if
             else
@@ -478,12 +474,12 @@ sub rebuildDynamicRowsLayout()
     totalContent = rels.Count() + cws.Count() + mws.Count() + movs.Count() + sers.Count() + favs.Count()
 
     railSpecs = [
-        {kind: "releases", group: m.releasesRowGroup, cards: m.relCards, items: rels, badge: "", cw: false, h: 444},
-        {kind: "cw", group: m.cwRowGroup, cards: m.cwCards, items: cws, badge: "RETOMAR", cw: true, h: 444},
-        {kind: "most_watched", group: m.mostWatchedRowGroup, cards: m.mwCards, items: mws, badge: "", cw: false, h: 444},
-        {kind: "movies", group: m.moviesRowGroup, cards: m.movCards, items: movs, badge: "FILME", cw: false, h: 444},
-        {kind: "series", group: m.seriesRowGroup, cards: m.serCards, items: sers, badge: "SÉRIE", cw: false, h: 444},
-        {kind: "favorites", group: m.favoritesRowGroup, cards: m.favCards, items: favs, badge: "★ FAV", cw: false, h: 444}
+        {kind: "releases", group: m.releasesRowGroup, cards: m.relCards, items: rels, badge: "NOVO", cw: false, h: 536},
+        {kind: "cw", group: m.cwRowGroup, cards: m.cwCards, items: cws, badge: "", cw: true, h: 536},
+        {kind: "most_watched", group: m.mostWatchedRowGroup, cards: m.mwCards, items: mws, badge: "", cw: false, h: 536},
+        {kind: "movies", group: m.moviesRowGroup, cards: m.movCards, items: movs, badge: "", cw: false, h: 536},
+        {kind: "series", group: m.seriesRowGroup, cards: m.serCards, items: sers, badge: "", cw: false, h: 536},
+        {kind: "favorites", group: m.favoritesRowGroup, cards: m.favCards, items: favs, badge: "", cw: false, h: 536}
     ]
 
     for each spec in railSpecs
@@ -576,7 +572,7 @@ function getMaxColForRow(rowIdx as integer) as integer
     dynIdx = rowIdx - 2
     if dynIdx >= 0 and dynIdx < m.dynamicRows.Count() then
         cnt = m.dynamicRows[dynIdx].items.Count()
-        if cnt > 7 then cnt = 7
+        if cnt > 6 then cnt = 6
         if cnt > 0 then return cnt - 1
     end if
     return 0
@@ -599,41 +595,31 @@ end sub
 sub refreshFocusVisuals()
     sidebarTaken = (m.top.sidebarFocused = true)
 
-    ' Row 0: Top Menu
+    ' Row 0: Topo limpo (5 itens texto com barra fina 3px + 3 ícones circulares à direita)
     for vIdx = 0 to m.visibleNavIndices.Count() - 1
         realIdx = m.visibleNavIndices[vIdx]
         isFocusedBtn = (not sidebarTaken and m.focusRow = 0 and m.focusCol = vIdx)
         isCurrentTab = (realIdx = 0)
-        bRect = m.topNavBorders[realIdx]
-        bgRect = m.topNavBgs[realIdx]
+        bNode = m.topNavBorders[realIdx]
         lbl = m.topNavLbls[realIdx]
-        if bRect <> invalid then
-            if isFocusedBtn then bRect.fillColor = "0xFFFFFFFF" else bRect.fillColor = "0x00000000"
-        end if
-        if bgRect <> invalid then
-            if isFocusedBtn then
-                bgRect.fillColor = "0xE83B48FF"
-            else if isCurrentTab then
-                bgRect.fillColor = "0x332A60E8"
-            else
-                bgRect.fillColor = "0x00000000"
+        bar = m.topNavBars[realIdx]
+        if realIdx <= 4 then
+            if lbl <> invalid then
+                if isFocusedBtn or isCurrentTab then lbl.color = "0xFFFFFFFF" else lbl.color = "0x9BA3B4FF"
             end if
-        end if
-        if lbl <> invalid then
-            if isFocusedBtn or isCurrentTab then lbl.color = "0xFFFFFFFF" else lbl.color = "0xCFD4E4FF"
+            if bar <> invalid then
+                bar.visible = (isFocusedBtn or isCurrentTab)
+                if isFocusedBtn then bar.color = "0xE2E8F0FF" else bar.color = "0xE54858FF"
+            end if
+        else
+            if bNode <> invalid then bNode.visible = isFocusedBtn
         end if
     end for
 
-    ' Row 1: Hero Buttons
-    if m.heroBtnPlayBorder <> invalid then
-        if not sidebarTaken and m.focusRow = 1 and m.focusCol = 0 then m.heroBtnPlayBorder.fillColor = "0xFFFFFFFF" else m.heroBtnPlayBorder.fillColor = "0xE83B48FF"
-    end if
-    if m.heroBtnFavBorder <> invalid then
-        if not sidebarTaken and m.focusRow = 1 and m.focusCol = 1 then m.heroBtnFavBorder.fillColor = "0xFFFFFFFF" else m.heroBtnFavBorder.fillColor = "0x4B4774FF"
-    end if
-    if m.heroBtnInfoBorder <> invalid then
-        if not sidebarTaken and m.focusRow = 1 and m.focusCol = 2 then m.heroBtnInfoBorder.fillColor = "0xFFFFFFFF" else m.heroBtnInfoBorder.fillColor = "0x4B4774FF"
-    end if
+    ' Row 1: Hero Buttons (.9.png focus rings)
+    if m.heroBtnPlayBorder <> invalid then m.heroBtnPlayBorder.visible = (not sidebarTaken and m.focusRow = 1 and m.focusCol = 0)
+    if m.heroBtnFavBorder <> invalid then m.heroBtnFavBorder.visible = (not sidebarTaken and m.focusRow = 1 and m.focusCol = 1)
+    if m.heroBtnInfoBorder <> invalid then m.heroBtnInfoBorder.visible = (not sidebarTaken and m.focusRow = 1 and m.focusCol = 2)
 
     ' Row >= 2: Trilhos horizontais
     for dIdx = 0 to m.dynamicRows.Count() - 1
@@ -874,11 +860,11 @@ end sub
 sub updateCwContextMenuVisuals()
     if m.cwBtnRemoveBg = invalid or m.cwBtnCancelBg = invalid then return
     if m.cwContextBtnIndex = 0 then
-        m.cwBtnRemoveBg.color = "0xEB040BFF"
-        m.cwBtnCancelBg.color = "0x222028FF"
+        m.cwBtnRemoveBg.uri = "pkg:/images/ui/pill_primary.9.png"
+        m.cwBtnCancelBg.uri = "pkg:/images/ui/pill_glass.9.png"
     else
-        m.cwBtnRemoveBg.color = "0x331018FF"
-        m.cwBtnCancelBg.color = "0xEB040BFF"
+        m.cwBtnRemoveBg.uri = "pkg:/images/ui/pill_glass.9.png"
+        m.cwBtnCancelBg.uri = "pkg:/images/ui/pill_primary.9.png"
     end if
 end sub
 

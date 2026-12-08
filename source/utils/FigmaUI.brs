@@ -363,7 +363,71 @@ sub UiFocusableLayout()
     end if
     if focused and (style = "pill" or style = "category" or style = "button") then color = "0xEB040BFF"
     showOutline = focused or (style = "episode" and selected)
-    UiCardSurface(w, h, color, showOutline)
+    outline = m.top.findNode("figmaOutline")
+    surface = m.top.findNode("figmaSurface")
+    npBg = m.top.findNode("ninePatchBg")
+    npFoc = m.top.findNode("ninePatchFocus")
+    rowIcon = m.top.findNode("rowIconPoster")
+    chLogoBg = m.top.findNode("channelLogoBg")
+    qBadgeBg = m.top.findNode("qualityBadgeBg")
+    qBadgeLbl = m.top.findNode("qualityBadgeLabel")
+    if npBg <> invalid then npBg.visible = false
+    if npFoc <> invalid then npFoc.visible = false
+    if rowIcon <> invalid then rowIcon.visible = false
+    if chLogoBg <> invalid then chLogoBg.visible = false
+    if qBadgeBg <> invalid then qBadgeBg.visible = false
+    if qBadgeLbl <> invalid then qBadgeLbl.visible = false
+    useNinePatch = (style = "category" or style = "channel" or style = "pill" or style = "button" or style = "search" or style = "key" or style = "landscape")
+    if useNinePatch then
+        if outline <> invalid then outline.visible = false
+        if surface <> invalid then surface.visible = false
+        if npBg <> invalid then
+            npBg.translation = [0, 0]
+            npBg.width = w
+            npBg.height = h
+            if style = "category" then
+                if focused then
+                    npBg.uri = "pkg:/images/ui/sidebar_focus.9.png"
+                    npBg.visible = true
+                else if selected then
+                    npBg.uri = "pkg:/images/ui/card_dark.9.png"
+                    npBg.visible = true
+                end if
+            else if style = "channel" then
+                if focused then
+                    npBg.uri = "pkg:/images/ui/channel_row_focus.9.png"
+                    npBg.visible = true
+                else
+                    npBg.uri = "pkg:/images/ui/card_dark.9.png"
+                    npBg.visible = true
+                end if
+            else if style = "key" then
+                if focused then npBg.uri = "pkg:/images/ui/key_focus.9.png" else npBg.uri = "pkg:/images/ui/key_idle.9.png"
+                npBg.visible = true
+            else if style = "pill" or style = "button" then
+                if m.top.isPrimary = true or selected then
+                    npBg.uri = "pkg:/images/ui/pill_primary.9.png"
+                else if focused then
+                    npBg.uri = "pkg:/images/ui/sidebar_focus.9.png"
+                else
+                    npBg.uri = "pkg:/images/ui/pill_glass.9.png"
+                end if
+                npBg.visible = true
+            else
+                npBg.uri = "pkg:/images/ui/card_dark.9.png"
+                npBg.visible = true
+            end if
+        end if
+        if npFoc <> invalid and focused and (style = "search" or style = "landscape" or m.top.isPrimary = true) then
+            npFoc.translation = [-5, -5]
+            npFoc.width = w + 10
+            npFoc.height = h + 10
+            if style = "pill" or style = "button" then npFoc.uri = "pkg:/images/ui/pill_focus.9.png" else npFoc.uri = "pkg:/images/ui/poster_focus_ring.9.png"
+            npFoc.visible = true
+        end if
+    else
+        UiCardSurface(w, h, color, showOutline)
+    end if
     m.top.findNode("figmaOutline").fillColor = "0xEB040BFF"
     if style = "episode" and selected then
         m.top.findNode("figmaOutline").fillColor = "0x2EE08EFF"
@@ -427,78 +491,154 @@ sub UiFocusableLayout()
     m.progressTrack.visible = false
     UiFont(m.titleLabel, typo.card, true)
 
-    if style = "button" or style = "pill" then
-        m.titleLabel.translation = [14, Int((h - 40) / 2)]
-        m.titleLabel.width = w - 28
-        m.titleLabel.height = 40
+    if style = "button" or style = "pill" or style = "key" then
+        m.titleLabel.translation = [10, Int((h - 38) / 2)]
+        m.titleLabel.width = w - 20
+        m.titleLabel.height = 38
         m.titleLabel.horizAlign = "center"
-        if not focused and not selected and m.top.isPrimary <> true then m.titleLabel.color = "0xDCDCE8FF"
-        UiFont(m.titleLabel, typo.cardLarge, true)
+        if style = "key" then
+            if focused then m.titleLabel.color = "0x111318FF" else m.titleLabel.color = "0xE2E8F0FF"
+            UiFont(m.titleLabel, typo.card, true)
+        else
+            if focused and m.top.isPrimary <> true and not selected then
+                m.titleLabel.color = "0x111318FF"
+            else if focused or selected or m.top.isPrimary = true then
+                m.titleLabel.color = "0xFFFFFFFF"
+            else
+                m.titleLabel.color = "0xE2E8F0FF"
+            end if
+            UiFont(m.titleLabel, typo.card, true)
+        end if
     else if style = "category" or style = "season_pill" then
         catCountBadge = ""
         if m.top.badgeText <> invalid then catCountBadge = m.top.badgeText.Trim()
-        m.titleLabel.translation = [22, Int((h - 40) / 2)]
-        m.titleLabel.height = 40
+        hasLeftIcon = (rowIcon <> invalid and m.top.rowIconUri <> invalid and m.top.rowIconUri <> "")
+        titleStartX = 18
+        if hasLeftIcon then
+            rowIcon.uri = m.top.rowIconUri
+            rowIcon.translation = [16, Int((h - 24) / 2)]
+            rowIcon.width = 24
+            rowIcon.height = 24
+            if focused and style = "category" then rowIcon.blendColor = "0x111318FF" else rowIcon.blendColor = "0xE2E8F0FF"
+            rowIcon.visible = true
+            titleStartX = 50
+        end if
+        m.titleLabel.translation = [titleStartX, Int((h - 38) / 2)]
+        m.titleLabel.height = 38
         isBoldCat = (focused or selected or style = "season_pill")
-        if isBoldCat then
+        if style = "category" and focused then
+            m.titleLabel.color = "0x111318FF"
+            UiFont(m.titleLabel, typo.card, true)
+        else if isBoldCat then
             m.titleLabel.color = "0xFFFFFFFF"
             if style = "season_pill" then UiFont(m.titleLabel, typo.card, true) else UiFont(m.titleLabel, typo.cardLarge, true)
         else
-            m.titleLabel.color = "0xDCDCE8FF"
+            m.titleLabel.color = "0xC6CDD8FF"
             UiFont(m.titleLabel, typo.body, false)
         end if
         if catCountBadge <> "" then
-            m.titleLabel.width = w - 88
+            m.titleLabel.width = w - titleStartX - 78
             m.badgeBg.visible = true
-            m.badgeBg.width = 48
+            m.badgeBg.width = 68
             m.badgeBg.height = 30
-            m.badgeBg.translation = [w - 62, Int((h - 30) / 2)]
-            if style = "season_pill" then m.badgeBg.color = "0x1A133499" else m.badgeBg.color = "0x262152E0"
-            m.badgeLabel.width = 48
+            m.badgeBg.translation = [w - 76, Int((h - 30) / 2)]
+            if style = "season_pill" then
+                m.badgeBg.color = "0x1A133499"
+                m.badgeLabel.color = "0xE6E7F5FF"
+            else if focused then
+                m.badgeBg.color = "0x00000000"
+                m.badgeLabel.color = "0x333B48FF"
+            else
+                m.badgeBg.color = "0x00000000"
+                m.badgeLabel.color = "0x8B95A5FF"
+            end if
+            m.badgeLabel.width = 68
             m.badgeLabel.height = 30
+            m.badgeLabel.horizAlign = "right"
             m.badgeLabel.text = catCountBadge
-            m.badgeLabel.color = "0xE6E7F5FF"
-            UiFont(m.badgeLabel, typo.small, true)
+            UiFont(m.badgeLabel, typo.small, false)
         else
-            m.titleLabel.width = w - 40
+            m.titleLabel.width = w - titleStartX - 16
         end if
     else if style = "channel" then
-        iconSize = 46
-        iconY = Int((h - iconSize) / 2)
-        m.titleLabel.translation = [138, Int((h - 40) / 2)]
-        m.titleLabel.width = w - 202
-        m.titleLabel.height = 40
-        UiFont(m.titleLabel, typo.card, true)
-        m.iconPoster.translation = [80, iconY]
-        m.iconPoster.width = iconSize
-        m.iconPoster.height = iconSize
-        m.iconPoster.visible = (m.top.iconUri <> "" and m.posterFailed <> true)
-        m.iconPoster.loadWidth = iconSize
-        m.iconPoster.loadHeight = iconSize
-        m.glyphBox.visible = not m.iconPoster.visible
-        m.glyphBox.translation = [80, iconY]
-        m.glyphBox.width = iconSize
-        m.glyphBox.height = iconSize
-        m.glyphBox.color = "0x261216FF"
-        m.glyphLabel.width = iconSize
-        m.glyphLabel.height = iconSize
-        glyphTitle = m.top.titleText.Trim()
-        if Len(glyphTitle) >= 2 then
-            m.glyphLabel.text = UCase(Left(glyphTitle, 2))
-        else
-            m.glyphLabel.text = "TV"
+        logoW = 60 : logoH = 44
+        logoY = Int((h - logoH) / 2)
+        if number <> invalid then
+            if focused then number.color = "0x475569FF" else number.color = "0x7B8698FF"
+            number.translation = [12, Int((h - 30) / 2)]
+            number.width = 52
+            number.height = 30
         end if
-        m.glyphLabel.color = "0xFAFAFFFF"
+        if chLogoBg <> invalid then
+            chLogoBg.visible = true
+            chLogoBg.translation = [68, logoY]
+            chLogoBg.width = logoW
+            chLogoBg.height = logoH
+        end if
+        m.iconPoster.translation = [74, logoY + 4]
+        m.iconPoster.width = logoW - 12
+        m.iconPoster.height = logoH - 8
+        m.iconPoster.visible = (m.top.iconUri <> "" and m.posterFailed <> true)
+        m.iconPoster.loadWidth = logoW
+        m.iconPoster.loadHeight = logoH
+        m.iconPoster.loadDisplayMode = "scaleToFit"
+        m.glyphBox.visible = not m.iconPoster.visible
+        m.glyphBox.translation = [68, logoY]
+        m.glyphBox.width = logoW
+        m.glyphBox.height = logoH
+        m.glyphBox.color = "0x00000000"
+        m.glyphLabel.width = logoW
+        m.glyphLabel.height = logoH
+        glyphTitle = m.top.titleText.Trim()
+        if Len(glyphTitle) >= 2 then m.glyphLabel.text = UCase(Left(glyphTitle, 2)) else m.glyphLabel.text = "TV"
+        m.glyphLabel.color = "0xE2E8F0FF"
         UiFont(m.glyphLabel, typo.small, true)
-        m.badgeBg.visible = (Instr(1, m.top.badgeText, "FAV") > 0)
-        m.badgeBg.translation = [w - 62, Int((h - 34) / 2)]
-        m.badgeBg.width = 52
-        m.badgeBg.height = 34
-        m.badgeLabel.text = "FAV"
-        m.badgeLabel.width = 52
-        m.badgeLabel.height = 34
-        m.badgeLabel.color = "0xEB040BFF"
-        UiFont(m.badgeLabel, typo.small, true)
+
+        ' Extrai badge de qualidade (4K / FHD / HD / SD) do nome do canal
+        qTag = ""
+        uTitle = UCase(glyphTitle)
+        if Instr(1, uTitle, "4K") > 0 or Instr(1, uTitle, "UHD") > 0 then
+            qTag = "4K"
+        else if Instr(1, uTitle, "FHD") > 0 then
+            qTag = "FHD"
+        else if Instr(1, uTitle, " HD") > 0 or Right(uTitle, 2) = "HD" then
+            qTag = "HD"
+        else if Instr(1, uTitle, " SD") > 0 or Right(uTitle, 2) = "SD" then
+            qTag = "SD"
+        end if
+        rightReserve = 24
+        if qTag <> "" and qBadgeBg <> invalid and qBadgeLbl <> invalid then
+            qBadgeBg.visible = true
+            qBadgeBg.translation = [w - 72, Int((h - 28) / 2)]
+            qBadgeBg.width = 58
+            qBadgeBg.height = 28
+            qBadgeLbl.visible = true
+            qBadgeLbl.translation = [w - 72, Int((h - 28) / 2)]
+            qBadgeLbl.width = 58
+            qBadgeLbl.height = 28
+            qBadgeLbl.text = qTag
+            qBadgeLbl.color = "0xE2E8F0FF"
+            UiFont(qBadgeLbl, 24, true)
+            rightReserve = 86
+        end if
+        hasChSub = (m.top.subtitleText <> invalid and m.top.subtitleText.Trim() <> "")
+        if hasChSub then
+            m.titleLabel.translation = [140, 8]
+            m.titleLabel.height = 34
+            m.subtitleLabel.visible = true
+            m.subtitleLabel.translation = [140, 42]
+            m.subtitleLabel.width = w - 140 - rightReserve
+            m.subtitleLabel.height = 28
+            if focused then m.subtitleLabel.color = "0x334155FF" else m.subtitleLabel.color = "0x8B95A5FF"
+            UiFont(m.subtitleLabel, 24, false)
+        else
+            m.titleLabel.translation = [140, Int((h - 36) / 2)]
+            m.titleLabel.height = 36
+        end if
+        m.titleLabel.width = w - 140 - rightReserve
+        if focused then m.titleLabel.color = "0x111318FF" else m.titleLabel.color = "0xF1F5F9FF"
+        UiFont(m.titleLabel, typo.card, true)
+        m.badgeBg.visible = false
     else if style = "settings" then
         titleSz = typo.sectionCompact
         if w < 520 then titleSz = typo.cardLarge
@@ -672,40 +812,60 @@ sub UiPosterLayout()
     typo = GetTypography()
     w = m.top.cardWidth
     h = m.top.cardHeight
-    landscape = (m.top.figmaStyle = "landscape")
-    UiCardSurface(w, h, "0x110F22FF", m.top.isFocused)
+    if w <= 0 then w = 276
+    if h <= 0 then h = 440
+    landscape = (m.top.figmaStyle = "landscape" or m.top.figmaStyle = "live_fav")
+    isLiveFav = (m.top.figmaStyle = "live_fav" or Instr(1, UCase(m.top.badgeText), "VIVO") > 0 or Instr(1, UCase(m.top.badgeText), "CANAL") > 0)
+
     outlineNode = m.top.findNode("figmaOutline")
     surfaceNode = m.top.findNode("figmaSurface")
-    if surfaceNode <> invalid then surfaceNode.radius = 16
-    if outlineNode <> invalid then
-        outlineNode.radius = 19
-        outlineNode.fillColor = "0xE83B48FF"
-    end if
+    if outlineNode <> invalid then outlineNode.visible = false
+    if surfaceNode <> invalid then surfaceNode.visible = false
     m.bgRect.visible = false
     m.scrimPoster.visible = false
-    m.focusFrame.visible = false
     m.scrimPoster.uri = ""
-    m.focusFrame.uri = ""
 
     artwork = m.top.findNode("figmaArtwork")
-    imageH = Int(w * 1.44)
-    if h - imageH < 76 then imageH = h - 76
-    if landscape then imageH = h - 72
-    if imageH < 60 then imageH = 60
-    artwork.visible = true
-    artwork.translation = [4, 4]
-    artwork.width = w - 8
-    artwork.height = imageH - 4
-    artwork.color = "0x141018FF"
+    if artwork <> invalid then
+        artwork.visible = false
+        artwork.color = "0x141018FF"
+    end if
 
-    m.coverPoster.translation = [4, 4]
-    m.coverPoster.width = w - 8
-    m.coverPoster.height = imageH - 4
-    m.coverPoster.loadWidth = Int(w - 8)
-    m.coverPoster.loadHeight = Int(imageH - 4)
-    if landscape then
+    ' Proporcao 2:3 para posters verticais ou 16:9 para cards wide / canais favoritos
+    imageH = Int(w * 1.42)
+    if h - imageH < 88 then imageH = h - 88
+    if landscape then imageH = h - 78
+    if imageH < 64 then imageH = 64
+
+    maskNode = m.top.findNode("posterMask")
+    cardBg = m.top.findNode("posterCardBg")
+    if maskNode <> invalid then
+        if landscape then
+            maskNode.maskUri = "pkg:/images/ui/mask_card_wide.png"
+        else
+            maskNode.maskUri = "pkg:/images/ui/mask_poster_rounded.png"
+        end if
+        maskNode.maskSize = [Int(w), Int(imageH)]
+        maskNode.translation = [0, 0]
+    end if
+    if cardBg <> invalid then
+        cardBg.width = w
+        cardBg.height = imageH
+    end if
+
+    if isLiveFav or landscape then
+        m.coverPoster.translation = [18, 16]
+        m.coverPoster.width = w - 36
+        m.coverPoster.height = imageH - 32
+        m.coverPoster.loadWidth = Int(w - 36)
+        m.coverPoster.loadHeight = Int(imageH - 32)
         m.coverPoster.loadDisplayMode = "scaleToFit"
     else
+        m.coverPoster.translation = [0, 0]
+        m.coverPoster.width = w
+        m.coverPoster.height = imageH
+        m.coverPoster.loadWidth = Int(w)
+        m.coverPoster.loadHeight = Int(imageH)
         m.coverPoster.loadDisplayMode = "scaleToZoom"
     end if
 
@@ -713,53 +873,63 @@ sub UiPosterLayout()
     m.placeholderGlyph.translation = [0, 0]
     m.placeholderGlyph.width = w
     m.placeholderGlyph.height = imageH
-    m.placeholderGlyph.color = "0xCFCFD9FF"
+    m.placeholderGlyph.color = "0x647084FF"
     UiFont(m.placeholderGlyph, typo.section, true)
 
-    m.titleLabel.translation = [8, imageH + 5]
-    m.titleLabel.width = w - 16
-    m.titleLabel.height = 68
+    ' Anel de foco 9-patch claro (#E2E8F0) + escala suave 1.04x
+    m.focusFrame.uri = "pkg:/images/ui/poster_focus_ring.9.png"
+    m.focusFrame.translation = [-8, -8]
+    m.focusFrame.width = w + 16
+    m.focusFrame.height = imageH + 16
+    m.focusFrame.visible = (m.top.isFocused = true)
+    m.top.scaleRotateCenter = [w * 0.5, imageH * 0.5]
+    if m.top.isFocused = true then
+        m.top.scale = [1.04, 1.04]
+    else
+        m.top.scale = [1.0, 1.0]
+    end if
+
+    m.titleLabel.translation = [4, imageH + 8]
+    m.titleLabel.width = w - 8
+    m.titleLabel.height = 56
     m.titleLabel.wrap = true
     m.titleLabel.vertAlign = "top"
     m.titleLabel.maxLines = 2
-    if m.top.isFocused then
-        m.titleLabel.color = "0xFFFFFFFF"
-    else
-        m.titleLabel.color = "0xFAFAFFFF"
-    end if
-    UiFont(m.titleLabel, typo.card, true)
+    if m.top.isFocused then m.titleLabel.color = "0xFFFFFFFF" else m.titleLabel.color = "0xE2E8F0FF"
+    UiFont(m.titleLabel, 24, true)
 
-    m.metaLabel.visible = false
-    m.metaLabel.translation = [8, imageH + 72]
-    m.metaLabel.height = 32
-    m.metaLabel.color = "0xCFCFD9FF"
-    UiFont(m.metaLabel, typo.small, false)
+    hasMeta = (m.top.metaText <> invalid and m.top.metaText.Trim() <> "")
+    m.metaLabel.visible = hasMeta
+    m.metaLabel.translation = [4, imageH + 64]
+    m.metaLabel.width = w - 8
+    m.metaLabel.height = 24
+    m.metaLabel.color = "0x8B95A5FF"
+    UiFont(m.metaLabel, 24, false)
+
+    ' Badge NOVO em 9-patch branco arredondado
+    newBadgeGrp = m.top.findNode("newBadgeGroup")
+    newBadgeLbl = m.top.findNode("newBadgeLabel")
+    showNew = (UCase(m.top.badgeText.Trim()) = "NOVO")
+    if newBadgeGrp <> invalid then newBadgeGrp.visible = showNew
+    if newBadgeLbl <> invalid then UiFont(newBadgeLbl, 24, true)
 
     m.badgeRect.visible = false
-    favorite = (m.top.ratingText = "FAV" or m.top.ratingText = "Favorito")
-    m.ratingBg.visible = favorite
-    m.ratingBg.translation = [w - 58, 12]
-    m.ratingBg.width = 46
-    m.ratingBg.height = 46
-    m.ratingBg.color = "0x00000000"
-    m.ratingLabel.text = "FAV"
-    m.ratingLabel.color = "0xFFFFFFFF"
-    m.ratingLabel.width = 46
-    m.ratingLabel.height = 46
-    UiFont(m.ratingLabel, typo.small, true)
-
+    m.ratingBg.visible = false
     circle = m.top.findNode("figmaHeartCircle")
-    circle.visible = favorite
-    circle.panelWidth = 46
-    circle.panelHeight = 46
-    circle.radius = 23
-    circle.translation = [w - 58, 12]
+    if circle <> invalid then circle.visible = false
+
+    favGrp = m.top.findNode("favBadgeGroup")
+    favorite = (m.top.ratingText = "FAV" or m.top.ratingText = "Favorito")
+    if favGrp <> invalid then
+        favGrp.visible = favorite
+        favGrp.translation = [w - 52, 10]
+    end if
 
     track = m.top.findNode("figmaProgressTrack")
     fill = m.top.findNode("figmaProgressFill")
     track.visible = (m.top.progressRatio >= 0)
     fill.visible = track.visible
-    track.translation = [0, imageH - 6]
+    track.translation = [0, imageH - 5]
     track.width = w
     fill.translation = track.translation
     ratio = m.top.progressRatio
