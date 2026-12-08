@@ -30,9 +30,12 @@ sub init()
     m.heroBackdrop = m.top.findNode("heroBackdrop")
     m.heroTagLabel = m.top.findNode("heroTagLabel")
     m.heroMetaLabel = m.top.findNode("heroMetaLabel")
+    m.heroRatingGroup = m.top.findNode("heroRatingGroup")
+    m.heroRatingLabel = m.top.findNode("heroRatingLabel")
     m.heroTitleLabel = m.top.findNode("heroTitleLabel")
     m.heroDescLabel = m.top.findNode("heroDescLabel")
     m.heroBtnPlayBorder = m.top.findNode("heroBtnPlayBorder")
+    m.heroBtnPlayLbl = m.top.findNode("heroBtnPlayLbl")
     m.heroBtnFavBorder = m.top.findNode("heroBtnFavBorder")
     m.heroBtnFavLbl = m.top.findNode("heroBtnFavLbl")
     m.heroBtnInfoBorder = m.top.findNode("heroBtnInfoBorder")
@@ -101,8 +104,18 @@ sub init()
     m.top.observeField("favoriteItems", "onFavoriteItemsChanged")
 
     typo = GetTypography()
-    if m.heroTitleLabel <> invalid then UiFont(m.heroTitleLabel, 54, true)
-    if m.heroDescLabel <> invalid then UiFont(m.heroDescLabel, typo.body, false)
+    if m.heroTitleLabel <> invalid then UiFont(m.heroTitleLabel, 50, true)
+    if m.heroDescLabel <> invalid then UiFont(m.heroDescLabel, typo.metadata, false)
+    if m.heroTagLabel <> invalid then UiFont(m.heroTagLabel, 24, true)
+    if m.heroMetaLabel <> invalid then UiFont(m.heroMetaLabel, 24, true)
+    if m.heroRatingLabel <> invalid then UiFont(m.heroRatingLabel, 24, true)
+    if m.heroBtnPlayLbl <> invalid then UiFont(m.heroBtnPlayLbl, typo.card, true)
+    if m.heroBtnFavLbl <> invalid then UiFont(m.heroBtnFavLbl, typo.card, true)
+    if m.topStatusLabel <> invalid then UiFont(m.topStatusLabel, 24, true)
+    if m.topClockLabel <> invalid then UiFont(m.topClockLabel, typo.cardLarge, true)
+    for ti = 0 to 4
+        if m.topNavLbls[ti] <> invalid then UiFont(m.topNavLbls[ti], typo.card, true)
+    end for
 
     updateClockText()
     rebuildTopNavLayout()
@@ -185,16 +198,16 @@ sub rebuildTopNavLayout()
     else
         m.visibleNavIndices = [0, 1, 2, 3, 5, 6, 7]
     end if
-    widths = [96, 112, 102, 98, 112]
-    curX = 260
+    widths = [106, 118, 108, 104, 118]
+    curX = 256
     for i = 0 to 4
         btn = m.topNavBtns[i]
         if btn <> invalid then
             showBtn = (i <> 4 or hasFut)
             btn.visible = showBtn
             if showBtn then
-                btn.translation = [curX, 20]
-                curX = curX + widths[i] + 24
+                btn.translation = [curX, 18]
+                curX = curX + widths[i] + 18
             end if
         end if
     end for
@@ -242,8 +255,8 @@ sub updateHeaderCounters()
                 if Len(shortExp) >= 5 then shortExp = Left(shortExp, 5)
                 m.headerBar.syncStatusText = "Ativo até " + shortExp
             else
-                m.headerBar.syncStatusText = liveCount.ToStr() + " canais • " + vodCount.ToStr() + " filmes • " + seriesCount.ToStr() + " séries"
-                if info.catalogOnDemand = true then m.headerBar.syncStatusText = liveCount.ToStr() + " canais • catálogo ativo"
+                m.headerBar.syncStatusText = "Ativo"
+                if liveCount > 0 then m.headerBar.syncStatusText = liveCount.ToStr() + " canais"
             end if
         end if
     else
@@ -311,11 +324,9 @@ sub refreshHeroContent()
     if normType = "series" then typeStr = "Série"
     if normType = "live" then typeStr = "Ao vivo"
 
-    tagStr = "DESTAQUE"
+    tagStr = "TOP " + (m.heroIndex + 1).ToStr() + " DA SEMANA"
     if item.isProgress = true or SafeToInt(item.positionSecs, 0) >= 10 then
         tagStr = "CONTINUAR"
-    else if m.heroIndex = 0 then
-        tagStr = "LANÇAMENTO"
     end if
     if m.heroTagLabel <> invalid then m.heroTagLabel.text = tagStr
 
@@ -324,20 +335,27 @@ sub refreshHeroContent()
     if Len(yr) >= 4 then metaParts.Push(Left(yr, 4))
     catTxt = SanitizeCategoryDisplayName(SafeToString(item.groupTitle, SafeToString(item.genre, "")), "")
     if catTxt <> "" then metaParts.Push(catTxt)
-    rat = SafeToString(item.rating, "").Trim()
-    if rat <> "" and rat <> "0" then metaParts.Push("Nota " + rat)
     if m.heroMetaLabel <> invalid then m.heroMetaLabel.text = metaParts.Join("  ·  ")
+    rat = SafeToString(item.rating, "").Trim()
+    if m.heroRatingGroup <> invalid and m.heroRatingLabel <> invalid then
+        if rat <> "" and rat <> "0" and rat <> "0.0" then
+            m.heroRatingLabel.text = rat
+            m.heroRatingGroup.visible = true
+        else
+            m.heroRatingGroup.visible = false
+        end if
+    end if
 
     rawTitle = SafeToString(item.title, SafeToString(item.name, "JessFlix")).Trim()
     if m.heroTitleLabel <> invalid then
         titleUpper = UCase(rawTitle)
         tLen = Len(titleUpper)
-        heroFontSize = 52
-        if tLen > 54 then
-            heroFontSize = 30
-        else if tLen > 36 then
-            heroFontSize = 36
-        else if tLen > 22 then
+        heroFontSize = 50
+        if tLen > 42 then
+            heroFontSize = 28
+        else if tLen > 28 then
+            heroFontSize = 34
+        else if tLen > 18 then
             heroFontSize = 42
         end if
         UiFont(m.heroTitleLabel, heroFontSize, true)
@@ -413,7 +431,7 @@ sub populatePosterRail(cards as object, items as object, badgeLabel as string, i
     for i = 0 to cards.Count() - 1
         card = cards[i]
         if card <> invalid then
-            if i < 6 and i < items.Count() then
+            if i < 7 and i < items.Count() then
                 item = items[i]
                 card.visible = true
                 card.titleText = SafeToString(item.title, SafeToString(item.name, "Título"))
@@ -474,12 +492,12 @@ sub rebuildDynamicRowsLayout()
     totalContent = rels.Count() + cws.Count() + mws.Count() + movs.Count() + sers.Count() + favs.Count()
 
     railSpecs = [
-        {kind: "releases", group: m.releasesRowGroup, cards: m.relCards, items: rels, badge: "NOVO", cw: false, h: 536},
-        {kind: "cw", group: m.cwRowGroup, cards: m.cwCards, items: cws, badge: "", cw: true, h: 536},
-        {kind: "most_watched", group: m.mostWatchedRowGroup, cards: m.mwCards, items: mws, badge: "", cw: false, h: 536},
-        {kind: "movies", group: m.moviesRowGroup, cards: m.movCards, items: movs, badge: "", cw: false, h: 536},
-        {kind: "series", group: m.seriesRowGroup, cards: m.serCards, items: sers, badge: "", cw: false, h: 536},
-        {kind: "favorites", group: m.favoritesRowGroup, cards: m.favCards, items: favs, badge: "", cw: false, h: 536}
+        {kind: "releases", group: m.releasesRowGroup, cards: m.relCards, items: rels, badge: "NOVO", cw: false, h: 524},
+        {kind: "cw", group: m.cwRowGroup, cards: m.cwCards, items: cws, badge: "", cw: true, h: 524},
+        {kind: "most_watched", group: m.mostWatchedRowGroup, cards: m.mwCards, items: mws, badge: "", cw: false, h: 524},
+        {kind: "movies", group: m.moviesRowGroup, cards: m.movCards, items: movs, badge: "", cw: false, h: 524},
+        {kind: "series", group: m.seriesRowGroup, cards: m.serCards, items: sers, badge: "", cw: false, h: 524},
+        {kind: "favorites", group: m.favoritesRowGroup, cards: m.favCards, items: favs, badge: "", cw: false, h: 524}
     ]
 
     for each spec in railSpecs
@@ -572,7 +590,7 @@ function getMaxColForRow(rowIdx as integer) as integer
     dynIdx = rowIdx - 2
     if dynIdx >= 0 and dynIdx < m.dynamicRows.Count() then
         cnt = m.dynamicRows[dynIdx].items.Count()
-        if cnt > 6 then cnt = 6
+        if cnt > 7 then cnt = 7
         if cnt > 0 then return cnt - 1
     end if
     return 0
@@ -601,9 +619,11 @@ sub refreshFocusVisuals()
         isFocusedBtn = (not sidebarTaken and m.focusRow = 0 and m.focusCol = vIdx)
         isCurrentTab = (realIdx = 0)
         bNode = m.topNavBorders[realIdx]
+        bgNode = m.topNavBgs[realIdx]
         lbl = m.topNavLbls[realIdx]
         bar = m.topNavBars[realIdx]
         if realIdx <= 4 then
+            if bgNode <> invalid then bgNode.visible = (isFocusedBtn or isCurrentTab)
             if lbl <> invalid then
                 if isFocusedBtn or isCurrentTab then lbl.color = "0xFFFFFFFF" else lbl.color = "0x9BA3B4FF"
             end if
