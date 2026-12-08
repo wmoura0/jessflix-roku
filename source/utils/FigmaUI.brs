@@ -13,14 +13,20 @@ end sub
 
 function SectionPageSize() as integer
     size = m.gridColsCount * m.gridRowsCount
-    if m.top.figmaEnabled = true and size > 8 then size = 8
+    if m.top.figmaEnabled = true then
+        if m.usePosterGrid = true then
+            if size > 10 then size = 10
+        else
+            if size > 8 then size = 8
+        end if
+    end if
     return size
 end function
 
 function SectionCategoryCapacity() as integer
     if m.top.figmaEnabled <> true then return 8
     if m.currentSectionKey = "favorites" then return 4
-    return 10
+    return 13
 end function
 
 sub UiSectionLayout()
@@ -29,17 +35,21 @@ sub UiSectionLayout()
     isLive = (m.currentSectionKey = "live")
     cats = m.top.findNode("categoryContainer")
     items = m.top.findNode("itemsContainer")
+    catPanelBg = m.top.findNode("categoryPanelBg")
     catPanel = m.top.findNode("categoryPanel")
+    chanPanelBg = m.top.findNode("channelsPanelBg")
     chanPanel = m.top.findNode("channelsPanel")
 
-    catPanel.visible = true
-    catPanel.panelWidth = 376
-    catPanel.panelHeight = 864
-    chanPanel.visible = isLive
+    if catPanelBg <> invalid then catPanelBg.visible = true
+    if catPanel <> invalid then catPanel.visible = false
+    if chanPanelBg <> invalid then chanPanelBg.visible = isLive
+    if chanPanel <> invalid then chanPanel.visible = false
+
     m.sidebarHeaderLabel.visible = true
-    m.sidebarHeaderLabel.translation = [20, 16]
-    m.sidebarHeaderLabel.width = 336
-    m.sidebarHeaderLabel.height = 40
+    m.sidebarHeaderLabel.translation = [24, 74]
+    m.sidebarHeaderLabel.width = 320
+    m.sidebarHeaderLabel.height = 32
+    m.sidebarHeaderLabel.color = "0x8B95A5FF"
 
     subtitles = {
         live: "Assista aos seus canais favoritos em tempo real",
@@ -49,90 +59,86 @@ sub UiSectionLayout()
     }
     if subtitles.DoesExist(m.currentSectionKey) then m.sectionSubtitleLabel.text = subtitles[m.currentSectionKey]
 
-    cats.translation = [30, 155]
-    if isLive then
-        items.translation = [420, 155]
-    else
-        items.translation = [424, 155]
-    end if
+    cats.translation = [24, 24]
+    items.translation = [416, 112]
 
     if isLive then
-        m.sidebarHeaderLabel.text = "Categorias"
+        m.sidebarHeaderLabel.text = "CATEGORIAS"
         m.itemsHeaderLabel.text = "Canais (" + SafeToInt(m.totalItems, 0).ToStr() + ")"
-        chanPanel.panelWidth = 680
-        chanPanel.panelHeight = 864
-        m.itemsHeaderLabel.translation = [22, 16]
-        m.itemsHeaderLabel.width = 636
-        m.itemsHeaderLabel.height = 40
-        m.itemsPageLabel.translation = [22, 800]
-        m.itemsPageLabel.width = 636
-        m.itemsPageLabel.height = 38
-        m.itemsPageLabel.horizAlign = "left"
+        m.itemsHeaderLabel.translation = [20, 18]
+        m.itemsHeaderLabel.width = 416
+        m.itemsHeaderLabel.height = 38
+        m.itemsPageLabel.translation = [440, 20]
+        m.itemsPageLabel.width = 230
+        m.itemsPageLabel.height = 34
+        m.itemsPageLabel.horizAlign = "right"
         m.posterGridContainer.translation = [0, 0]
         m.channelGridContainer.translation = [0, 0]
     else
         m.itemsHeaderLabel.translation = [0, 0]
-        m.itemsHeaderLabel.width = 880
-        m.itemsHeaderLabel.height = 40
-        m.itemsPageLabel.translation = [884, 2]
-        m.itemsPageLabel.width = 540
-        m.itemsPageLabel.height = 38
+        m.itemsHeaderLabel.width = 960
+        m.itemsHeaderLabel.height = 38
+        m.itemsPageLabel.translation = [960, 2]
+        m.itemsPageLabel.width = 496
+        m.itemsPageLabel.height = 36
         m.itemsPageLabel.horizAlign = "right"
         m.posterGridContainer.translation = [0, 46]
         m.channelGridContainer.translation = [0, 48]
     end if
 
     m.sectionSubtitleLabel.visible = (m.currentSectionKey <> "favorites")
-    m.sectionTitleLabel.translation = [45, 30]
-    m.sectionTitleLabel.width = 1140
-    m.sectionTitleLabel.height = 62
-    m.sectionSubtitleLabel.translation = [47, 94]
-    m.sectionSubtitleLabel.width = 1240
-    m.sectionSubtitleLabel.height = 38
-    m.sectionSubtitleLabel.color = "0xCFCFD9FF"
-    m.itemsPageLabel.color = "0xCFCFD9FF"
+    m.sectionTitleLabel.translation = [416, 26]
+    m.sectionTitleLabel.width = 980
+    m.sectionTitleLabel.height = 54
+    m.sectionTitleLabel.color = "0xF1F5F9FF"
+    m.sectionSubtitleLabel.translation = [416, 80]
+    m.sectionSubtitleLabel.width = 1020
+    m.sectionSubtitleLabel.height = 32
+    m.sectionSubtitleLabel.color = "0x8B95A5FF"
+    m.itemsPageLabel.color = "0x8B95A5FF"
     showDetailNotice = (m.visibleItems = invalid or m.visibleItems.Count() = 0)
     m.top.findNode("detailTitleLabel").visible = showDetailNotice
     m.top.findNode("detailBodyLabel").visible = showDetailNotice
     m.top.findNode("btnSearch").visible = false
 
     for i = 0 to m.catSlots.Count() - 1
-        m.catSlots[i].translation = [12, 70 + i * 78]
-        m.catSlots[i].cardWidth = 352
-        m.catSlots[i].cardHeight = 68
+        m.catSlots[i].translation = [12, 118 + i * 68]
+        m.catSlots[i].cardWidth = 344
+        m.catSlots[i].cardHeight = 62
         m.catSlots[i].figmaStyle = "category"
         if i >= SectionCategoryCapacity() then m.catSlots[i].visible = false
+    end for
 
-        if i < 8 then
-            if isLive then
-                m.itemSlots[i].translation = [12, 68 + i * 78]
-                m.itemSlots[i].cardWidth = 656
-                m.itemSlots[i].cardHeight = 68
-                m.itemSlots[i].figmaStyle = "channel"
-            else
-                m.itemSlots[i].translation = [(i mod 2) * 736, Int(i / 2) * 188]
-                m.itemSlots[i].cardWidth = 704
-                m.itemSlots[i].cardHeight = 166
-                m.itemSlots[i].figmaStyle = "channel"
-            end if
-
-            cols = 4 : w = 296 : h = 404 : gap = 376 : rowGap = 416
-            m.posterSlots[i].translation = [(i mod cols) * gap, Int(i / cols) * rowGap]
-            m.posterSlots[i].cardWidth = w
-            m.posterSlots[i].cardHeight = h
-            m.posterSlots[i].figmaStyle = "poster"
+    for i = 0 to m.itemSlots.Count() - 1
+        if isLive then
+            m.itemSlots[i].translation = [14, 68 + i * 92]
+            m.itemSlots[i].cardWidth = 662
+            m.itemSlots[i].cardHeight = 84
+            m.itemSlots[i].figmaStyle = "channel"
+        else
+            m.itemSlots[i].translation = [(i mod 2) * 736, Int(i / 2) * 188]
+            m.itemSlots[i].cardWidth = 704
+            m.itemSlots[i].cardHeight = 166
+            m.itemSlots[i].figmaStyle = "channel"
         end if
     end for
 
-    UiFont(m.sectionTitleLabel, typo.title, true)
-    UiFont(m.sectionSubtitleLabel, typo.metadata, false)
-    UiFont(m.sidebarHeaderLabel, typo.cardLarge, true)
+    cols = 5 : w = 268 : h = 446 : gap = 298 : rowGap = 464
+    for i = 0 to m.posterSlots.Count() - 1
+        m.posterSlots[i].translation = [(i mod cols) * gap, Int(i / cols) * rowGap]
+        m.posterSlots[i].cardWidth = w
+        m.posterSlots[i].cardHeight = h
+    end for
+
+    UiFont(m.sectionTitleLabel, typo.section, true)
+    UiFont(m.sectionSubtitleLabel, typo.small, false)
+    UiFont(m.sidebarHeaderLabel, typo.small, true)
     if isLive then
         UiFont(m.itemsHeaderLabel, typo.cardLarge, true)
     else
         UiFont(m.itemsHeaderLabel, typo.sectionCompact, true)
     end if
-    UiFont(m.itemsPageLabel, typo.metadata, true)
+    UiFont(m.itemsPageLabel, typo.small, true)
 
     if isLive then
         UiFont(m.top.findNode("liveChannelName"), typo.sectionCompact, true)
@@ -263,16 +269,16 @@ sub UiEpgRows()
         show = m.top.findNode("epgShow" + i.ToStr())
         row.visible = true
         show.visible = true
-        row.translation = [42, 640 + i * 48]
+        row.translation = [42, 656 + i * 50]
         row.width = 172
         row.height = 36
-        show.translation = [220, 640 + i * 48]
+        show.translation = [220, 656 + i * 50]
         show.width = 396
         show.height = 36
         row.text = ""
         show.text = ""
-        row.color = "0xCFCFD9FF"
-        show.color = "0xFAFAFFFF"
+        row.color = "0x8B95A5FF"
+        show.color = "0xF1F5F9FF"
         UiFont(row, typo.small, false)
         UiFont(show, typo.metadata, false)
     end for
@@ -311,11 +317,11 @@ sub UiEpgRows()
                 UiFont(row, typo.metadata, true)
                 UiFont(show, typo.card, true)
                 m.top.findNode("epgCurrentRow").visible = true
-                m.top.findNode("epgCurrentRow").translation = [28, 636 + i * 48]
+                m.top.findNode("epgCurrentRow").translation = [28, 652 + i * 50]
                 m.top.findNode("epgNowPanel").visible = true
                 m.top.findNode("epgNowLabel").visible = true
-                m.top.findNode("epgNowPanel").translation = [620, 640 + i * 48]
-                m.top.findNode("epgNowLabel").translation = [620, 640 + i * 48]
+                m.top.findNode("epgNowPanel").translation = [622, 656 + i * 50]
+                m.top.findNode("epgNowLabel").translation = [622, 656 + i * 50]
             end if
         end if
     end for

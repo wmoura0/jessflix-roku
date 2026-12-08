@@ -1434,10 +1434,24 @@ function buildSectionPayload(secKey as string, secTitle as string, overrideCateg
     if type(m.categoryCounts) = "roAssociativeArray" and type(m.categoryCounts[secKey]) = "roAssociativeArray" then
         secCountsMap = m.categoryCounts[secKey]
     end if
+    targetMediaType = ""
+    if secKey = "movies" then targetMediaType = "movie"
+    if secKey = "series" then targetMediaType = "series"
+    if secKey = "live" then targetMediaType = "live"
     cwCnt = 0
-    if type(m.continueWatchingList) = "roArray" then cwCnt = m.continueWatchingList.Count()
+    if type(m.continueWatchingList) = "roArray" then
+        for each cwIt in m.continueWatchingList
+            cwT = NormalizeMediaTypeKey(SafeToString(cwIt.itemType, SafeToString(cwIt.contentType, "movie")))
+            if targetMediaType = "" or cwT = targetMediaType then cwCnt = cwCnt + 1
+        end for
+    end if
     favCnt = 0
-    if type(m.favoritesList) = "roArray" then favCnt = m.favoritesList.Count()
+    if type(m.favoritesList) = "roArray" then
+        for each favIt in m.favoritesList
+            favT = NormalizeMediaTypeKey(SafeToString(favIt.itemType, SafeToString(favIt.contentType, "live")))
+            if targetMediaType = "" or favT = targetMediaType then favCnt = favCnt + 1
+        end for
+    end if
     return {
         defaultCategoryId: defaultCategory,
         scopeKey: m.scopeKey, section: secKey, title: secTitle, categories: categories,
@@ -4441,6 +4455,53 @@ sub onSectionPageRequest()
     key = m.scopeKey + ":" + SafeToInt(m.catalogGeneration, 0).ToStr() + ":" + m.navigationEpoch.ToStr() + ":page:" + request.kind + ":" + request.categoryId + ":" + request.page.ToStr() + ":" + request.requestId.ToStr()
     if m.lastSectionRequestKey = key then return
     m.lastSectionRequestKey = key
+    if LCase(SafeToString(request.categoryId, "")) = "continue" then
+        cwMatch = []
+        wantType = ""
+        if request.kind = "movies" then wantType = "movie"
+        if request.kind = "series" then wantType = "series"
+        if request.kind = "live" then wantType = "live"
+        if type(m.continueWatchingList) = "roArray" then
+            for each cwItem in m.continueWatchingList
+                cwNorm = NormalizeMediaTypeKey(SafeToString(cwItem.itemType, SafeToString(cwItem.contentType, "movie")))
+                if wantType = "" or cwNorm = wantType then cwMatch.Push(cwItem)
+            end for
+        end if
+        pSize = SafeToInt(request.pageSize, 10)
+        if pSize < 1 then pSize = 10
+        pNum = SafeToInt(request.page, 0)
+        if pNum < 0 then pNum = 0
+        startI = pNum * pSize
+        endI = startI + pSize - 1
+        if endI >= cwMatch.Count() then endI = cwMatch.Count() - 1
+        slicedCw = []
+        favMapCw = {}
+        for idx = startI to endI
+            if idx >= 0 and idx < cwMatch.Count() then
+                itCw = cwMatch[idx]
+                slicedCw.Push(itCw)
+                itT = NormalizeMediaTypeKey(SafeToString(itCw.itemType, SafeToString(itCw.contentType, "movie")))
+                itI = SafeToString(itCw.id, "")
+                if IsItemInFavoritesList(m.favoritesList, itT, itI) then favMapCw[itT + ":" + itI] = true
+            end if
+        end for
+        m.sectionScreen.pageResponse = {
+            requestId: request.requestId,
+            categoryContext: request.categoryContext,
+            kind: request.kind,
+            categoryId: request.categoryId,
+            navigationGeneration: m.navigationEpoch,
+            catalogGeneration: SafeToInt(m.catalogGeneration, 0),
+            items: slicedCw,
+            totalCount: cwMatch.Count(),
+            page: pNum,
+            favoriteIds: favMapCw,
+            isLoading: false,
+            categoryError: false,
+            requiresSelection: false
+        }
+        return
+    end if
     if request.kind="movies" or request.kind="series" then
         CategoryTrace("CATEGORY_REQUEST_STARTED", request.kind, request.categoryId, -1, SafeToInt(request.requestId, 0))
         prioritizeInteractiveCategory(request.kind,request.categoryId)

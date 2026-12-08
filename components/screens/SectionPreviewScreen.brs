@@ -54,7 +54,9 @@ sub init()
         m.top.findNode("catSlot7"),
         m.top.findNode("catSlot8"),
         m.top.findNode("catSlot9"),
-        m.top.findNode("catSlot10")
+        m.top.findNode("catSlot10"),
+        m.top.findNode("catSlot11"),
+        m.top.findNode("catSlot12")
     ]
 
     m.posterSlots = [
@@ -65,7 +67,9 @@ sub init()
         m.top.findNode("posterSlot4"),
         m.top.findNode("posterSlot5"),
         m.top.findNode("posterSlot6"),
-        m.top.findNode("posterSlot7")
+        m.top.findNode("posterSlot7"),
+        m.top.findNode("posterSlot8"),
+        m.top.findNode("posterSlot9")
     ]
 
     m.itemSlots = [
@@ -78,6 +82,11 @@ sub init()
         m.top.findNode("itemSlot6"),
         m.top.findNode("itemSlot7")
     ]
+
+    m.categoryCounts = {}
+    m.continueCount = 0
+    m.favoritesCount = 0
+    m.liveChannelEpgSubtitles = {}
 
     m.focusZone = "sidebar"
     m.topPillIndex = 0
@@ -114,11 +123,7 @@ end sub
 
 function isPosterModeSection() as boolean
     if m.paged = true then
-        if m.currentSectionKey = "favorites" and SafeToString(m.activeFilterCatObj.id, "all") = "Canais" then return false
         return (m.currentSectionKey = "movies" or m.currentSectionKey = "series" or m.currentSectionKey = "favorites")
-    end if
-    if m.currentSectionKey = "favorites" and m.filteredItems.Count() > 0 then
-        if NormalizeMediaTypeKey(SafeToString(m.filteredItems[0].itemType, "live")) = "live" then return false
     end if
     if m.currentSectionKey = "movies" or m.currentSectionKey = "series" or m.currentSectionKey = "favorites" then
         if m.filteredItems.Count() > 0 then
@@ -135,8 +140,8 @@ end function
 sub syncGridModeDimensions()
     m.usePosterGrid = isPosterModeSection()
     if m.usePosterGrid then
-        m.gridColsCount = 4
-        m.gridRowsCount = 1
+        m.gridColsCount = 5
+        m.gridRowsCount = 2
     else
         m.gridColsCount = 2
         m.gridRowsCount = 4
@@ -147,15 +152,15 @@ sub syncGridModeDimensions()
         m.gridRowsCount = 8
     end if
     if m.top.figmaEnabled = true and m.usePosterGrid then
-        m.gridColsCount=4:m.gridRowsCount=2
-        if m.currentSectionKey="favorites" then m.gridColsCount=4
+        m.gridColsCount = 5
+        m.gridRowsCount = 2
     end if
     m.livePreviewGroup.visible = isLive
     for i = 0 to 7
         if isLive then
-            m.itemSlots[i].translation = [0, 44 + i * 82]
-            m.itemSlots[i].cardWidth = 620
-            m.itemSlots[i].cardHeight = 76
+            m.itemSlots[i].translation = [14, 68 + i * 92]
+            m.itemSlots[i].cardWidth = 662
+            m.itemSlots[i].cardHeight = 84
         else
             m.itemSlots[i].translation = [(i mod 2) * 716, 44 + Int(i / 2) * 164]
             m.itemSlots[i].cardWidth = 684
@@ -280,21 +285,27 @@ sub onSectionDataChanged()
     m.sectionTitleLabel.text = SafeToString(data.title, "Catálogo")
     m.sectionSubtitleLabel.text = SafeToString(data.subtitle, "")
 
-    m.allCategories = []
+    m.categoryCounts = {}
+    if type(data.categoryCounts) = "roAssociativeArray" then m.categoryCounts = data.categoryCounts
+    m.continueCount = SafeToInt(data.continueCount, 0)
+    m.favoritesCount = SafeToInt(data.favoritesCount, 0)
+
+    rawCats = []
     if data.categories <> invalid and data.categories.Count() > 0 then
         for each c in data.categories
             if Type(c) = "roAssociativeArray" then
                 cId = SafeToString(c.categoryId, SafeToString(c.id, "all"))
                 cName = SafeToString(c.categoryName, SafeToString(c.name, "Categoria"))
-                m.allCategories.Push({ id: cId, name: cName, categoryId: cId, categoryName: cName })
+                rawCats.Push({ id: cId, name: cName, categoryId: cId, categoryName: cName })
             else
                 cStr = c.ToStr()
-                m.allCategories.Push({ id: cStr, name: cStr, categoryId: cStr, categoryName: cStr })
+                rawCats.Push({ id: cStr, name: cStr, categoryId: cStr, categoryName: cStr })
             end if
         end for
     else
-        m.allCategories = buildDefaultRealCategories(secKey)
+        rawCats = buildDefaultRealCategories(secKey)
     end if
+    m.allCategories = buildSectionCategoriesWithShortcuts(secKey, rawCats)
 
     m.allItems = []
     if data.items <> invalid and data.items.Count() > 0 then
@@ -409,6 +420,51 @@ sub onCategoryContentChanged()
     updateVisualFocus()
 end sub
 
+function buildSectionCategoriesWithShortcuts(secKey as string, rawCats as object) as object
+    out = []
+    if secKey = "favorites" then
+        for each c in rawCats
+            cId = SafeToString(c.categoryId, SafeToString(c.id, "all"))
+            cName = SafeToString(c.categoryName, SafeToString(c.name, "Todos"))
+            ic = ""
+            if cId = "Canais" then ic = "pkg:/images/ui/ic_live_eq.png"
+            if cId = "Filmes" then ic = "pkg:/images/ui/ic_play.png"
+            if cId = "Séries" or cId = "Series" then ic = "pkg:/images/ui/ic_info.png"
+            if cId = "all" then ic = "pkg:/images/ui/ic_star.png"
+            out.Push({ id: cId, name: cName, categoryId: cId, categoryName: cName, iconUri: ic })
+        end for
+        return out
+    end if
+    if secKey = "playlists" then return rawCats
+
+    allLabel = "Todos os canais"
+    cwLabel = "Recentes"
+    if secKey = "movies" then
+        allLabel = "Todos os filmes"
+        cwLabel = "Continuar"
+    else if secKey = "series" then
+        allLabel = "Todas as séries"
+        cwLabel = "Continuar"
+    end if
+
+    out.Push({ id: "all", name: allLabel, categoryId: "all", categoryName: allLabel, iconUri: "" })
+    out.Push({ id: "continue", name: cwLabel, categoryId: "continue", categoryName: cwLabel, iconUri: "pkg:/images/ui/ic_history.png" })
+    out.Push({ id: "favorites", name: "Favoritos", categoryId: "favorites", categoryName: "Favoritos", iconUri: "pkg:/images/ui/ic_star.png" })
+    out.Push({ id: "action_open_search", name: "Pesquisar", categoryId: "action_open_search", categoryName: "Pesquisar", iconUri: "pkg:/images/ui/ic_search.png" })
+
+    seen = { all: true, continue: true, favorites: true, action_open_search: true }
+    for each c in rawCats
+        cId = SafeToString(c.categoryId, SafeToString(c.id, ""))
+        cName = SafeToString(c.categoryName, SafeToString(c.name, "Categoria"))
+        lowId = LCase(cId)
+        if cId <> "" and not seen.DoesExist(lowId) then
+            seen[lowId] = true
+            out.Push({ id: cId, name: cName, categoryId: cId, categoryName: cName, iconUri: "" })
+        end if
+    end for
+    return out
+end function
+
 sub renderSidebar()
     totalCats = m.allCategories.Count()
     m.sidebarHeaderLabel.text = "CATEGORIAS (" + totalCats.ToStr() + ")"
@@ -422,19 +478,33 @@ sub renderSidebar()
             cId = SafeToString(cObj.categoryId, SafeToString(cObj.id, ""))
             slot.visible = true
             slot.iconUri = ""
+            slot.rowIconUri = SafeToString(cObj.iconUri, "")
             slot.titleText = SanitizeCategoryDisplayName(SafeToString(cObj.categoryName, SafeToString(cObj.name, "Categoria")))
             if cId = activeId then
-                slot.subtitleText = "● Categoria selecionada"
+                slot.subtitleText = "Categoria selecionada"
                 slot.accentColor = "0x00E676FF"
             else
                 slot.subtitleText = "Pressione OK para filtrar"
-                slot.accentColor = "0xEB040BFF"
+                slot.accentColor = "0xE54858FF"
             end if
-            if m.top.figmaEnabled=true then
-                slot.subtitleText=""
-                slot.isSelected=(cId=activeId)
+            if m.top.figmaEnabled = true then
+                slot.subtitleText = ""
+                slot.isSelected = (cId = activeId)
             end if
-            slot.badgeText = ""
+            cntBadge = ""
+            if cId = "continue" then
+                if SafeToInt(m.continueCount, 0) > 0 then cntBadge = SafeToInt(m.continueCount, 0).ToStr()
+            else if cId = "favorites" then
+                if SafeToInt(m.favoritesCount, 0) > 0 then cntBadge = SafeToInt(m.favoritesCount, 0).ToStr()
+            else if cId = "action_open_search" then
+                cntBadge = ""
+            else if type(m.categoryCounts) = "roAssociativeArray" and m.categoryCounts.DoesExist(cId) then
+                cNum = SafeToInt(m.categoryCounts[cId], 0)
+                if cNum > 0 then cntBadge = cNum.ToStr()
+            else if cId = "all" and SafeToInt(m.totalItems, 0) > 0 and SafeToString(m.activeFilterCatObj.id, "all") = "all" then
+                cntBadge = SafeToInt(m.totalItems, 0).ToStr()
+            end if
+            slot.badgeText = cntBadge
         else
             slot.visible = false
         end if
@@ -459,10 +529,12 @@ sub renderGrid()
     m.itemsPageLabel.text = "Página " + (m.itemPage + 1).ToStr() + " de " + totalPages.ToStr() + " (" + totalItems.ToStr() + " itens)"
     m.visibleItems = []
 
+    nowSecs = CreateObject("roDateTime").AsSeconds()
     startIndex = m.itemPage * pageSize
-    for i = 0 to 7
+    for i = 0 to 9
         pSlot = m.posterSlots[i]
-        cSlot = m.itemSlots[i]
+        cSlot = invalid
+        if i < m.itemSlots.Count() then cSlot = m.itemSlots[i]
         idx = startIndex + i
         if m.paged = true then idx = i
 
@@ -497,45 +569,81 @@ sub renderGrid()
             end if
 
             if m.usePosterGrid then
-                pSlot.visible = true
-                cSlot.visible = false
-                cSlot.iconUri = ""
-                pSlot.titleText = itemTitle
-                pSlot.iconUri = itemIcon
-                pSlot.metaText = SafeToString(it.year, SafeToString(it.releaseDate,""))
-                if it.progressRatio<>invalid then pSlot.progressRatio=it.progressRatio
-                pSlot.badgeText = baseBadge
-                if isFav then
-                    pSlot.ratingText = "FAV"
-                else
-                    pSlot.ratingText = SafeToString(it.rating, "")
+                if pSlot <> invalid then
+                    pSlot.visible = true
+                    isLiveFavCard = (normType = "live")
+                    if isLiveFavCard then
+                        pSlot.figmaStyle = "live_fav"
+                    else
+                        pSlot.figmaStyle = "poster"
+                    end if
+                    pSlot.titleText = itemTitle
+                    pSlot.iconUri = itemIcon
+                    yrStr = SafeToString(it.year, SafeToString(it.releaseDate, "")).Trim()
+                    if Len(yrStr) > 4 then yrStr = Left(yrStr, 4)
+                    pSlot.metaText = yrStr
+                    if it.progressRatio <> invalid then
+                        pSlot.progressRatio = it.progressRatio
+                    else
+                        pSlot.progressRatio = -1
+                    end if
+                    addedTs = SafeToInt(it.addedTimestamp, SafeToInt(it.added, 0))
+                    if isLiveFavCard then
+                        pSlot.badgeText = "AO VIVO"
+                    else if addedTs > 0 and (nowSecs - addedTs) >= 0 and (nowSecs - addedTs) <= 2592000 then
+                        pSlot.badgeText = "NOVO"
+                    else
+                        pSlot.badgeText = ""
+                    end if
+                    if isFav then
+                        pSlot.ratingText = "FAV"
+                    else
+                        pSlot.ratingText = SafeToString(it.rating, "")
+                    end if
+                end if
+                if cSlot <> invalid then
+                    cSlot.visible = false
+                    cSlot.iconUri = ""
                 end if
             else
-                cSlot.visible = true
-                pSlot.visible = false
-                pSlot.iconUri = ""
-                cSlot.titleText = itemTitle
-                cSlot.iconUri = itemIcon
-                cSlot.subtitleText = itemSub
-                if m.currentSectionKey = "live" then
-                    cSlot.subtitleText = ""
-                    number=(m.itemPage*SectionPageSize()+i+1).ToStr()
-                    if Len(number)<3 then number=Right("000"+number,3)
-                    cSlot.itemNumber=number
+                if cSlot <> invalid then
+                    cSlot.visible = true
+                    cSlot.titleText = itemTitle
+                    cSlot.iconUri = itemIcon
+                    cSlot.subtitleText = itemSub
+                    if m.currentSectionKey = "live" then
+                        chIdKey = SafeToString(it.id, "")
+                        epgSub = ""
+                        if type(m.liveChannelEpgSubtitles) = "roAssociativeArray" and m.liveChannelEpgSubtitles.DoesExist(chIdKey) then
+                            epgSub = SafeToString(m.liveChannelEpgSubtitles[chIdKey], "")
+                        end if
+                        cSlot.subtitleText = epgSub
+                        number = (m.itemPage * SectionPageSize() + i + 1).ToStr()
+                        if Len(number) < 3 then number = Right("000" + number, 3)
+                        cSlot.itemNumber = number
+                    end if
+                    if isFav then
+                        cSlot.badgeText = "FAV - " + baseBadge
+                        cSlot.accentColor = "0x00E676FF"
+                    else
+                        cSlot.badgeText = baseBadge
+                        cSlot.accentColor = "0xE54858FF"
+                    end if
                 end if
-                if isFav then
-                    cSlot.badgeText = "FAV - " + baseBadge
-                    cSlot.accentColor = "0x00E676FF"
-                else
-                    cSlot.badgeText = baseBadge
-                    cSlot.accentColor = "0xEB040BFF"
+                if pSlot <> invalid then
+                    pSlot.visible = false
+                    pSlot.iconUri = ""
                 end if
             end if
         else
-            pSlot.visible = false
-            pSlot.iconUri = ""
-            cSlot.visible = false
-            cSlot.iconUri = ""
+            if pSlot <> invalid then
+                pSlot.visible = false
+                pSlot.iconUri = ""
+            end if
+            if cSlot <> invalid then
+                cSlot.visible = false
+                cSlot.iconUri = ""
+            end if
         end if
     end for
 
@@ -637,6 +745,14 @@ end sub
 
 sub applyCategoryFilter(catObj as object)
     if catObj = invalid then return
+    if SafeToString(catObj.id, "") = "action_open_search" then
+        m.top.selectedItem = {
+            id: "action_open_search",
+            itemType: "action_open_search",
+            contentType: "action_open_search"
+        }
+        return
+    end if
     if m.paged=true and m.currentSectionKey<>"live" then
         m.categorySelectionSerial=SafeToInt(m.categorySelectionSerial,0)+1
         m.top.categorySelected={section:m.currentSectionKey,categoryId:SafeToString(catObj.categoryId,SafeToString(catObj.id,"all")),categoryName:SafeToString(catObj.categoryName,SafeToString(catObj.name,"Categoria")),selectionId:m.categorySelectionSerial}
@@ -690,10 +806,14 @@ sub updateVisualFocus()
     end for
 
     activeGridIndex = (m.gridRow * m.gridColsCount) + m.gridCol
-    for i = 0 to 7
-        isFoc = (m.focusZone = "grid" and activeGridIndex = i and i < m.visibleItems.Count() and m.top.sidebarFocused<>true)
-        m.posterSlots[i].isFocused = (m.usePosterGrid and isFoc)
-        m.itemSlots[i].isFocused = ((not m.usePosterGrid) and isFoc)
+    for i = 0 to 9
+        isFoc = (m.focusZone = "grid" and activeGridIndex = i and i < m.visibleItems.Count() and m.top.sidebarFocused <> true)
+        if i < m.posterSlots.Count() and m.posterSlots[i] <> invalid then
+            m.posterSlots[i].isFocused = (m.usePosterGrid and isFoc)
+        end if
+        if i < m.itemSlots.Count() and m.itemSlots[i] <> invalid then
+            m.itemSlots[i].isFocused = ((not m.usePosterGrid) and isFoc)
+        end if
 
         if isFoc then
             it = m.visibleItems[i]
@@ -1011,11 +1131,27 @@ sub onEpgDataChanged()
     timer = PerfStart()
     data = m.top.epgData
     if data = invalid then return
-    if SafeToString(data.id, "") <> m.top.focusedLiveId then return
+    chId = SafeToString(data.id, "")
+    if chId <> m.top.focusedLiveId then return
     m.liveEpgEntries = []
     if data.epg <> invalid then m.liveEpgEntries = data.epg
     if m.liveEpgEntries.Count() > 0 then
         m.liveEpgState = "ready"
+        disp = EpgPresentation(m.liveEpgEntries, CreateObject("roDateTime").AsSeconds())
+        if SafeToString(disp.currentTitle, "") <> "" and SafeToString(disp.currentTitle, "") <> "Sem programação" then
+            if m.liveChannelEpgSubtitles = invalid then m.liveChannelEpgSubtitles = {}
+            epgLine = disp.currentTitle
+            if SafeToString(disp.timeText, "") <> "" then epgLine = disp.timeText + "  " + epgLine
+            m.liveChannelEpgSubtitles[chId] = epgLine
+            if type(m.visibleItems) = "roArray" then
+                for i = 0 to m.visibleItems.Count() - 1
+                    if i < m.itemSlots.Count() and SafeToString(m.visibleItems[i].id, "") = chId then
+                        m.itemSlots[i].subtitleText = epgLine
+                        exit for
+                    end if
+                end for
+            end if
+        end if
     else
         m.liveEpgState = "empty"
     end if
@@ -1085,13 +1221,18 @@ sub applyPagedSectionData(data as object)
     m.catalogError = data.errorMessage
     m.sectionTitleLabel.text = data.title
     m.sectionSubtitleLabel.text = data.subtitle
-    m.allCategories = []
+    m.categoryCounts = {}
+    if type(data.categoryCounts) = "roAssociativeArray" then m.categoryCounts = data.categoryCounts
+    m.continueCount = SafeToInt(data.continueCount, 0)
+    m.favoritesCount = SafeToInt(data.favoritesCount, 0)
+    rawCats = []
     for each category in data.categories
         id = SafeToString(category.categoryId, SafeToString(category.id, "all"))
         name = SafeToString(category.categoryName, SafeToString(category.name, "Categoria"))
-        m.allCategories.Push({id: id, name: name, categoryId: id, categoryName: name})
+        rawCats.Push({id: id, name: name, categoryId: id, categoryName: name})
     end for
-    if m.allCategories.Count() = 0 then m.allCategories = buildDefaultRealCategories(m.currentSectionKey)
+    if rawCats.Count() = 0 then rawCats = buildDefaultRealCategories(m.currentSectionKey)
+    m.allCategories = buildSectionCategoriesWithShortcuts(m.currentSectionKey, rawCats)
     m.activeFilterCatObj = m.allCategories[0]
     if not same then
         m.isCategoryLoading = false
@@ -1253,6 +1394,12 @@ end sub
 
 sub showCategoryLoading()
     if not m.top.visible then return
+    if type(m.visibleItems) = "roArray" and m.visibleItems.Count() > 0 then
+        m.isCategoryLoading = false
+        if m.detailTitleLabel <> invalid then m.detailTitleLabel.visible = false
+        if m.detailBodyLabel <> invalid then m.detailBodyLabel.visible = false
+        return
+    end if
     m.isCategoryLoading = true
     m.categoryLoadFailed = false
     m.itemsHeaderLabel.text = "Carregando categoria..."

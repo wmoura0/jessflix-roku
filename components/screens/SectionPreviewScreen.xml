@@ -30,7 +30,7 @@
     <field type="boolean" alwaysNotify="true" id="globalSidebarRequest" />
     <field id="figmaView" type="string" value="section" />
     <field id="sidebarFocused" type="boolean" value="false" onChange="onSidebarFocusChanged" />
-      <function name="updateFavoriteState" />
+    <function name="updateFavoriteState" />
   </interface>
   <script type="text/brightscript" uri="pkg:/source/utils/AppTheme.brs" />
   <script type="text/brightscript" uri="pkg:/source/utils/UrlSanitizer.brs" />
@@ -40,84 +40,118 @@
   <script type="text/brightscript" uri="pkg:/source/services/EpgService.brs" />
   <script type="text/brightscript" uri="pkg:/components/screens/SectionPreviewScreen.brs" />
   <children>
+    <!-- Fundo Dark Grafite Oficial JessFlix v3.2.0 (#0E1015) -->
     <Rectangle translation="[0,0]" width="1920" height="1080" color="0x030304FF" />
+    <Rectangle translation="[0,0]" width="1920" height="1080" color="0x0E1015FF" />
     <Group focusable="true" id="sectionFocusCatcher" />
     <Timer duration=".12" repeat="false" id="epgDebounce" />
     <Timer duration="30" repeat="true" id="epgRefresh" />
-    <Label translation="[45,30]" width="1140" height="62" text="" color="0xFAFAFFFF" font="font:LargeBoldSystemFont" id="sectionTitleLabel" />
-    <Label translation="[47,94]" width="1240" height="38" text="" color="0xCFCFD9FF" font="font:SmallSystemFont" id="sectionSubtitleLabel" />
+
+    <!-- Cabeçalho da Área Direita (Título + Contagem) -->
+    <Label translation="[416,28]" width="980" height="52" text="" color="0xF1F5F9FF" font="font:LargeBoldSystemFont" id="sectionTitleLabel" />
+    <Label translation="[416,80]" width="1020" height="32" text="" color="0x8B95A5FF" font="font:SmallSystemFont" id="sectionSubtitleLabel" />
     <FocusableCard translation="[340,30]" cardWidth="36" cardHeight="48" figmaStyle="button" titleText="&lt;" id="btnBack" visible="false" />
     <FocusableCard translation="[1570,40]" cardWidth="50" cardHeight="51" figmaStyle="button" titleText="" id="btnSearch" visible="false" />
-    <Group translation="[30,155]" id="categoryContainer">
-      <RoundedPanel id="categoryPanel" panelWidth="376" panelHeight="864" fillColor="0x09090BFF" radius="14" />
-      <Label translation="[20,16]" width="336" height="40" text="Categorias" color="0xFAFAFFFF" font="font:MediumBoldSystemFont" id="sidebarHeaderLabel" />
-      <FocusableCard translation="[12,70]" cardWidth="352" cardHeight="68" figmaStyle="category" titleText="" id="catSlot0" />
-      <FocusableCard translation="[12,148]" cardWidth="352" cardHeight="68" figmaStyle="category" titleText="" id="catSlot1" />
-      <FocusableCard translation="[12,226]" cardWidth="352" cardHeight="68" figmaStyle="category" titleText="" id="catSlot2" />
-      <FocusableCard translation="[12,304]" cardWidth="352" cardHeight="68" figmaStyle="category" titleText="" id="catSlot3" />
-      <FocusableCard translation="[12,382]" cardWidth="352" cardHeight="68" figmaStyle="category" titleText="" id="catSlot4" />
-      <FocusableCard translation="[12,460]" cardWidth="352" cardHeight="68" figmaStyle="category" titleText="" id="catSlot5" />
-      <FocusableCard translation="[12,538]" cardWidth="352" cardHeight="68" figmaStyle="category" titleText="" id="catSlot6" />
-      <FocusableCard translation="[12,616]" cardWidth="352" cardHeight="68" figmaStyle="category" titleText="" id="catSlot7" />
-      <FocusableCard id="catSlot8" translation="[12,694]" cardWidth="352" cardHeight="68" figmaStyle="category" />
-      <FocusableCard id="catSlot9" translation="[12,772]" cardWidth="352" cardHeight="68" figmaStyle="category" />
-      <FocusableCard id="catSlot10" translation="[12,850]" cardWidth="352" cardHeight="68" figmaStyle="category" visible="false" />
+
+    <!-- SIDEBAR ESQUERDA (360px em 1080p = 240px em 720p): Logo JessFlix + Atalhos com ícone + Categorias com contador -->
+    <Group translation="[24,24]" id="categoryContainer">
+      <Poster id="categoryPanelBg" uri="pkg:/images/ui/card_dark.9.png" width="368" height="1032" loadDisplayMode="scaleToFill" />
+      <RoundedPanel id="categoryPanel" panelWidth="368" panelHeight="1032" fillColor="0x13161EFF" radius="14" visible="false" />
+      <Poster id="sidebarBrandLogo" uri="pkg:/images/jessflix_logo.png" translation="[24, 22]" width="142" height="40" loadDisplayMode="scaleToFit" loadWidth="200" loadHeight="60" />
+      <Label translation="[24, 74]" width="320" height="32" text="Categorias" color="0x8B95A5FF" font="font:SmallBoldSystemFont" id="sidebarHeaderLabel" />
+      <Rectangle id="sidebarDivider" translation="[20, 108]" width="328" height="1" color="0x262D3BFF" />
+
+      <FocusableCard translation="[12,118]" cardWidth="344" cardHeight="62" figmaStyle="category" titleText="" id="catSlot0" />
+      <FocusableCard translation="[12,186]" cardWidth="344" cardHeight="62" figmaStyle="category" titleText="" id="catSlot1" />
+      <FocusableCard translation="[12,254]" cardWidth="344" cardHeight="62" figmaStyle="category" titleText="" id="catSlot2" />
+      <FocusableCard translation="[12,322]" cardWidth="344" cardHeight="62" figmaStyle="category" titleText="" id="catSlot3" />
+      <FocusableCard translation="[12,390]" cardWidth="344" cardHeight="62" figmaStyle="category" titleText="" id="catSlot4" />
+      <FocusableCard translation="[12,458]" cardWidth="344" cardHeight="62" figmaStyle="category" titleText="" id="catSlot5" />
+      <FocusableCard translation="[12,526]" cardWidth="344" cardHeight="62" figmaStyle="category" titleText="" id="catSlot6" />
+      <FocusableCard translation="[12,594]" cardWidth="344" cardHeight="62" figmaStyle="category" titleText="" id="catSlot7" />
+      <FocusableCard translation="[12,662]" cardWidth="344" cardHeight="62" figmaStyle="category" titleText="" id="catSlot8" />
+      <FocusableCard translation="[12,730]" cardWidth="344" cardHeight="62" figmaStyle="category" titleText="" id="catSlot9" />
+      <FocusableCard translation="[12,798]" cardWidth="344" cardHeight="62" figmaStyle="category" titleText="" id="catSlot10" />
+      <FocusableCard translation="[12,866]" cardWidth="344" cardHeight="62" figmaStyle="category" titleText="" id="catSlot11" />
+      <FocusableCard translation="[12,934]" cardWidth="344" cardHeight="62" figmaStyle="category" titleText="" id="catSlot12" />
     </Group>
-    <Group translation="[424,155]" id="itemsContainer">
-      <RoundedPanel id="channelsPanel" panelWidth="680" panelHeight="864" fillColor="0x09090BFF" radius="14" />
-      <Label translation="[22,16]" width="636" height="40" text="Canais" color="0xFAFAFFFF" font="font:MediumBoldSystemFont" id="itemsHeaderLabel" />
-      <Label translation="[22,800]" width="636" height="38" text="" color="0xCFCFD9FF" font="font:SmallBoldSystemFont" id="itemsPageLabel" />
+
+    <!-- ÁREA DE ITENS (Grid 5 colunas para Filmes/Séries/Favoritos OU Lista Central de Canais para Ao Vivo) -->
+    <Group translation="[416,112]" id="itemsContainer">
+      <Poster id="channelsPanelBg" uri="pkg:/images/ui/card_dark.9.png" width="690" height="944" loadDisplayMode="scaleToFill" visible="false" />
+      <RoundedPanel id="channelsPanel" panelWidth="690" panelHeight="944" fillColor="0x13161EFF" radius="14" visible="false" />
+      <Label translation="[0,0]" width="960" height="38" text="Canais" color="0xF1F5F9FF" font="font:MediumBoldSystemFont" id="itemsHeaderLabel" />
+      <Label translation="[960,2]" width="496" height="36" horizAlign="right" text="" color="0x8B95A5FF" font="font:SmallBoldSystemFont" id="itemsPageLabel" />
+
+      <!-- Grid 5 colunas x 2 linhas (10 pôsteres arredondados 2:3 por página) -->
       <Group translation="[0,46]" id="posterGridContainer">
-        <PosterItemCard translation="[0,0]" cardWidth="296" cardHeight="404" figmaStyle="poster" titleText="" id="posterSlot0" visible="false" />
-        <PosterItemCard translation="[376,0]" cardWidth="296" cardHeight="404" figmaStyle="poster" titleText="" id="posterSlot1" visible="false" />
-        <PosterItemCard translation="[752,0]" cardWidth="296" cardHeight="404" figmaStyle="poster" titleText="" id="posterSlot2" visible="false" />
-        <PosterItemCard translation="[1128,0]" cardWidth="296" cardHeight="404" figmaStyle="poster" titleText="" id="posterSlot3" visible="false" />
-        <PosterItemCard translation="[0,416]" cardWidth="296" cardHeight="404" figmaStyle="poster" titleText="" id="posterSlot4" visible="false" />
-        <PosterItemCard translation="[376,416]" cardWidth="296" cardHeight="404" figmaStyle="poster" titleText="" id="posterSlot5" visible="false" />
-        <PosterItemCard translation="[752,416]" cardWidth="296" cardHeight="404" figmaStyle="poster" titleText="" id="posterSlot6" visible="false" />
-        <PosterItemCard translation="[1128,416]" cardWidth="296" cardHeight="404" figmaStyle="poster" titleText="" id="posterSlot7" visible="false" />
+        <PosterItemCard translation="[0,0]" cardWidth="268" cardHeight="446" figmaStyle="poster" titleText="" id="posterSlot0" visible="false" />
+        <PosterItemCard translation="[298,0]" cardWidth="268" cardHeight="446" figmaStyle="poster" titleText="" id="posterSlot1" visible="false" />
+        <PosterItemCard translation="[596,0]" cardWidth="268" cardHeight="446" figmaStyle="poster" titleText="" id="posterSlot2" visible="false" />
+        <PosterItemCard translation="[894,0]" cardWidth="268" cardHeight="446" figmaStyle="poster" titleText="" id="posterSlot3" visible="false" />
+        <PosterItemCard translation="[1192,0]" cardWidth="268" cardHeight="446" figmaStyle="poster" titleText="" id="posterSlot4" visible="false" />
+        <PosterItemCard translation="[0,464]" cardWidth="268" cardHeight="446" figmaStyle="poster" titleText="" id="posterSlot5" visible="false" />
+        <PosterItemCard translation="[298,464]" cardWidth="268" cardHeight="446" figmaStyle="poster" titleText="" id="posterSlot6" visible="false" />
+        <PosterItemCard translation="[596,464]" cardWidth="268" cardHeight="446" figmaStyle="poster" titleText="" id="posterSlot7" visible="false" />
+        <PosterItemCard translation="[894,464]" cardWidth="268" cardHeight="446" figmaStyle="poster" titleText="" id="posterSlot8" visible="false" />
+        <PosterItemCard translation="[1192,464]" cardWidth="268" cardHeight="446" figmaStyle="poster" titleText="" id="posterSlot9" visible="false" />
       </Group>
+
+      <!-- Lista Central de Canais Ao Vivo (8 linhas por página) -->
       <Group id="channelGridContainer">
-        <FocusableCard translation="[12,68]" cardWidth="656" cardHeight="68" figmaStyle="channel" titleText="" id="itemSlot0" visible="false" />
-        <FocusableCard translation="[12,146]" cardWidth="656" cardHeight="68" figmaStyle="channel" titleText="" id="itemSlot1" visible="false" />
-        <FocusableCard translation="[12,224]" cardWidth="656" cardHeight="68" figmaStyle="channel" titleText="" id="itemSlot2" visible="false" />
-        <FocusableCard translation="[12,302]" cardWidth="656" cardHeight="68" figmaStyle="channel" titleText="" id="itemSlot3" visible="false" />
-        <FocusableCard translation="[12,380]" cardWidth="656" cardHeight="68" figmaStyle="channel" titleText="" id="itemSlot4" visible="false" />
-        <FocusableCard translation="[12,458]" cardWidth="656" cardHeight="68" figmaStyle="channel" titleText="" id="itemSlot5" visible="false" />
-        <FocusableCard translation="[12,536]" cardWidth="656" cardHeight="68" figmaStyle="channel" titleText="" id="itemSlot6" visible="false" />
-        <FocusableCard translation="[12,614]" cardWidth="656" cardHeight="68" figmaStyle="channel" titleText="" id="itemSlot7" visible="false" />
+        <FocusableCard translation="[14,68]" cardWidth="662" cardHeight="84" figmaStyle="channel" titleText="" id="itemSlot0" visible="false" />
+        <FocusableCard translation="[14,160]" cardWidth="662" cardHeight="84" figmaStyle="channel" titleText="" id="itemSlot1" visible="false" />
+        <FocusableCard translation="[14,252]" cardWidth="662" cardHeight="84" figmaStyle="channel" titleText="" id="itemSlot2" visible="false" />
+        <FocusableCard translation="[14,344]" cardWidth="662" cardHeight="84" figmaStyle="channel" titleText="" id="itemSlot3" visible="false" />
+        <FocusableCard translation="[14,436]" cardWidth="662" cardHeight="84" figmaStyle="channel" titleText="" id="itemSlot4" visible="false" />
+        <FocusableCard translation="[14,528]" cardWidth="662" cardHeight="84" figmaStyle="channel" titleText="" id="itemSlot5" visible="false" />
+        <FocusableCard translation="[14,620]" cardWidth="662" cardHeight="84" figmaStyle="channel" titleText="" id="itemSlot6" visible="false" />
+        <FocusableCard translation="[14,712]" cardWidth="662" cardHeight="84" figmaStyle="channel" titleText="" id="itemSlot7" visible="false" />
       </Group>
-      <Rectangle translation="[0,0]" width="0" height="0" color="0x09090BFF" id="detailPanelBorder" />
+      <Rectangle translation="[0,0]" width="0" height="0" color="0x0E1015FF" id="detailPanelBorder" />
     </Group>
-    <Label translation="[420,940]" width="1420" height="38" text="" color="0xFAFAFFFF" font="font:SmallBoldSystemFont" visible="false" id="detailTitleLabel" />
-    <Label translation="[420,980]" width="1420" height="44" text="" color="0xCFCFD9FF" font="font:SmallSystemFont" visible="false" id="detailBodyLabel" />
-    <Group translation="[1120,155]" visible="false" id="livePreviewGroup">
-      <RoundedPanel panelWidth="765" panelHeight="864" fillColor="0x09090BFF" radius="14" />
-      <Rectangle translation="[0,0]" width="765" height="420" color="0x051C33FF" />
-      <Label translation="[22,370]" width="720" height="38" text="Selecione um canal e pressione OK" color="0xFAFAFFFF" font="font:SmallBoldSystemFont" id="previewStateLabel" />
-      <Label translation="[22,16]" width="585" height="42" text="" color="0xFAFAFFFF" font="font:MediumBoldSystemFont" id="liveChannelName" />
-      <Label translation="[625,18]" width="116" height="36" horizAlign="right" text="AO VIVO" color="0xEB040BFF" font="font:SmallBoldSystemFont" id="liveBadge" />
-      <Label translation="[22,432]" width="720" height="42" text="Carregando programação..." color="0xFAFAFFFF" font="font:MediumBoldSystemFont" id="epgCurrentLabel" />
-      <Label translation="[22,476]" width="720" height="36" text="" color="0xCFCFD9FF" font="font:SmallSystemFont" id="epgTimeLabel" />
-      <Rectangle translation="[22,516]" width="720" height="8" color="0x29292EFF" id="epgTrack" />
-      <Rectangle translation="[22,516]" width="0" height="8" color="0xEB040BFF" id="epgProgress" />
-      <Label translation="[22,532]" width="720" height="36" text="" color="0xFAFAFFFF" font="font:SmallSystemFont" id="epgNextLabel" />
-      <Rectangle translation="[18,576]" width="729" height="270" color="0x060608FF" />
-      <Label translation="[36,590]" width="470" height="40" text="Programação" color="0xFAFAFFFF" font="font:MediumBoldSystemFont" id="epgTitle" />
-      <Label id="epgDate" translation="[510,594]" width="216" height="34" horizAlign="right" font="font:SmallSystemFont" color="0xCFCFD9FF" />
-      <RoundedPanel id="epgCurrentRow" translation="[28,636]" panelWidth="709" panelHeight="42" radius="8" fillColor="0x610306FF" visible="false" />
-      <Label translation="[42,640]" width="172" height="36" text="" color="0xCFCFD9FF" font="font:SmallSystemFont" id="epgRow0" />
-      <Label translation="[42,688]" width="172" height="36" text="" color="0xCFCFD9FF" font="font:SmallSystemFont" id="epgRow1" />
-      <Label translation="[42,736]" width="172" height="36" text="" color="0xCFCFD9FF" font="font:SmallSystemFont" id="epgRow2" />
-      <Label translation="[42,784]" width="172" height="36" text="" color="0xCFCFD9FF" font="font:SmallSystemFont" id="epgRow3" />
-      <Label id="epgRow4" translation="[42,828]" width="172" height="34" font="font:SmallSystemFont" visible="false" />
-      <Label id="epgShow0" translation="[220,640]" width="396" height="36" font="font:SmallSystemFont" color="0xFAFAFFFF" />
-      <Label id="epgShow1" translation="[220,688]" width="396" height="36" font="font:SmallSystemFont" color="0xFAFAFFFF" />
-      <Label id="epgShow2" translation="[220,736]" width="396" height="36" font="font:SmallSystemFont" color="0xFAFAFFFF" />
-      <Label id="epgShow3" translation="[220,784]" width="396" height="36" font="font:SmallSystemFont" color="0xFAFAFFFF" />
-      <Label id="epgShow4" translation="[220,828]" width="396" height="34" font="font:SmallSystemFont" color="0xFAFAFFFF" visible="false" />
-      <RoundedPanel id="epgNowPanel" translation="[620,640]" panelWidth="108" panelHeight="36" radius="12" fillColor="0xEB040BFF" visible="false" />
-      <Label id="epgNowLabel" translation="[620,640]" width="108" height="36" vertAlign="center" text="AO VIVO" font="font:SmallBoldSystemFont" horizAlign="center" color="0xFFFFFFFF" visible="false" />
+
+    <!-- Mensagens de estado vazio/carregamento (nunca sobrepostas a cards visíveis!) -->
+    <Label translation="[420,940]" width="1420" height="38" text="" color="0xF1F5F9FF" font="font:SmallBoldSystemFont" visible="false" id="detailTitleLabel" />
+    <Label translation="[420,980]" width="1420" height="44" text="" color="0x8B95A5FF" font="font:SmallSystemFont" visible="false" id="detailBodyLabel" />
+
+    <!-- PAINEL DIREITO AO VIVO (Preview + Status AO VIVO + EPG + Favoritar) -->
+    <Group translation="[1126,112]" visible="false" id="livePreviewGroup">
+      <Poster uri="pkg:/images/ui/card_dark.9.png" width="768" height="944" loadDisplayMode="scaleToFill" />
+      <Poster uri="pkg:/images/ui/card_dark.9.png" translation="[18, 18]" width="732" height="412" loadDisplayMode="scaleToFill" />
+      <Label translation="[34,376]" width="700" height="36" text="Selecione um canal e pressione OK" color="0xE2E8F0FF" font="font:SmallBoldSystemFont" id="previewStateLabel" />
+      <Label translation="[34,28]" width="520" height="42" text="" color="0xFFFFFFFF" font="font:MediumBoldSystemFont" id="liveChannelName" />
+      <Poster uri="pkg:/images/ui/pill_primary.9.png" translation="[598,28]" width="136" height="36" loadDisplayMode="scaleToFill" />
+      <Poster uri="pkg:/images/ui/ic_live_eq.png" translation="[614,35]" width="20" height="20" loadDisplayMode="scaleToFit" />
+      <Label translation="[638,28]" width="92" height="36" horizAlign="left" vertAlign="center" text="AO VIVO" color="0xFFFFFFFF" font="font:SmallBoldSystemFont" id="liveBadge" />
+
+      <Label translation="[24,444]" width="520" height="40" text="Carregando programação..." color="0xF1F5F9FF" font="font:MediumBoldSystemFont" id="epgCurrentLabel" />
+      <Group id="liveFavHintGroup" translation="[558,444]">
+        <Poster uri="pkg:/images/ui/pill_glass.9.png" width="186" height="40" loadDisplayMode="scaleToFill" />
+        <Poster uri="pkg:/images/ui/ic_star.png" translation="[16,9]" width="20" height="20" loadDisplayMode="scaleToFit" />
+        <Label id="liveFavHintLabel" translation="[44,0]" width="134" height="40" vertAlign="center" text="[*] Favoritar" color="0xE2E8F0FF" font="font:SmallBoldSystemFont" />
+      </Group>
+      <Label translation="[24,488]" width="720" height="34" text="" color="0x8B95A5FF" font="font:SmallSystemFont" id="epgTimeLabel" />
+      <Rectangle translation="[24,526]" width="720" height="6" color="0x262D3BFF" id="epgTrack" />
+      <Rectangle translation="[24,526]" width="0" height="6" color="0xE54858FF" id="epgProgress" />
+      <Label translation="[24,540]" width="720" height="34" text="" color="0xC2CAD8FF" font="font:SmallSystemFont" id="epgNextLabel" />
+
+      <Poster uri="pkg:/images/ui/card_dark.9.png" translation="[18,588]" width="732" height="334" loadDisplayMode="scaleToFill" />
+      <Label translation="[36,604]" width="470" height="38" text="Programação" color="0xF1F5F9FF" font="font:MediumBoldSystemFont" id="epgTitle" />
+      <Label id="epgDate" translation="[510,606]" width="220" height="34" horizAlign="right" font="font:SmallSystemFont" color="0x8B95A5FF" />
+      <Poster id="epgCurrentRow" uri="pkg:/images/ui/pill_glass.9.png" translation="[28,652]" width="712" height="44" loadDisplayMode="scaleToFill" visible="false" />
+      <Label translation="[42,656]" width="172" height="36" text="" color="0x8B95A5FF" font="font:SmallSystemFont" id="epgRow0" />
+      <Label translation="[42,706]" width="172" height="36" text="" color="0x8B95A5FF" font="font:SmallSystemFont" id="epgRow1" />
+      <Label translation="[42,756]" width="172" height="36" text="" color="0x8B95A5FF" font="font:SmallSystemFont" id="epgRow2" />
+      <Label translation="[42,806]" width="172" height="36" text="" color="0x8B95A5FF" font="font:SmallSystemFont" id="epgRow3" />
+      <Label id="epgRow4" translation="[42,856]" width="172" height="34" font="font:SmallSystemFont" visible="false" />
+      <Label id="epgShow0" translation="[220,656]" width="396" height="36" font="font:SmallSystemFont" color="0xF1F5F9FF" />
+      <Label id="epgShow1" translation="[220,706]" width="396" height="36" font="font:SmallSystemFont" color="0xF1F5F9FF" />
+      <Label id="epgShow2" translation="[220,756]" width="396" height="36" font="font:SmallSystemFont" color="0xF1F5F9FF" />
+      <Label id="epgShow3" translation="[220,806]" width="396" height="36" font="font:SmallSystemFont" color="0xF1F5F9FF" />
+      <Label id="epgShow4" translation="[220,856]" width="396" height="34" font="font:SmallSystemFont" color="0xF1F5F9FF" visible="false" />
+      <Poster id="epgNowPanel" uri="pkg:/images/ui/pill_primary.9.png" translation="[622,656]" width="106" height="34" loadDisplayMode="scaleToFill" visible="false" />
+      <Label id="epgNowLabel" translation="[622,656]" width="106" height="34" vertAlign="center" text="AO VIVO" font="font:SmallBoldSystemFont" horizAlign="center" color="0xFFFFFFFF" visible="false" />
     </Group>
     <Rectangle id="backPillBorder" visible="false" width="0" height="0" />
     <Rectangle id="backPillBg" visible="false" width="0" height="0" />
