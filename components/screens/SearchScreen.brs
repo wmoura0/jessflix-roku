@@ -745,7 +745,7 @@ sub onSearchResponse()
     else if m.selectedFilterTab = 0 then
         if grandTotal = 0 then
             if response.allSourcesComplete <> true or m.top.indexUpdating = true then
-                m.resultsStatusLabel.text = "Buscando... catálogo em atualização para """ + qTrim + """."
+                m.resultsStatusLabel.text = "Buscando... Catálogo ainda carregando para """ + qTrim + """."
             else
                 m.resultsStatusLabel.text = "Nenhum resultado encontrado para """ + qTrim + """."
             end if
@@ -758,7 +758,7 @@ sub onSearchResponse()
         end if
     else if m.totalResultsKnown = 0 then
         if response.allSourcesComplete <> true or m.top.indexUpdating = true then
-            m.resultsStatusLabel.text = "Buscando... catálogo em atualização nesta aba para """ + qTrim + """."
+            m.resultsStatusLabel.text = "Buscando... Catálogo ainda carregando nesta aba para """ + qTrim + """."
         else
             m.resultsStatusLabel.text = "Nenhum resultado encontrado para """ + qTrim + """."
         end if

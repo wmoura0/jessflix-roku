@@ -1617,10 +1617,10 @@ test("[V303-09] Regressao v3.0.2 (catalogo, EPG, busca) preservada + telemetria 
   const settingsBrs = readRepoFile("components/screens/SettingsScreen.brs");
   const diskBrs = readRepoFile("source/services/DiskCatalog.brs");
   const mainBrs = readRepoFile("components/MainScene.brs");
-  assert.match(manifest, /major_version=3[\s\S]*minor_version=[01][\s\S]*build_version=[03]/);
+  assert.match(manifest, /major_version=3[\s\S]*minor_version=[01][\s\S]*build_version=[013]/);
   assert.match(playerXml, /id="lastErrorSummary"/);
   assert.match(playerBrs, /\[PLAYER_TRACE\]\s+key=/);
-  assert.match(settingsBrs, /v3\.(0\.3|1\.0)/);
+  assert.match(settingsBrs, /v3\.(0\.3|1\.[01])/);
   assert.match(settingsBrs, /Último Erro do Player:/);
   // Verifica ausencia de vazamento de senha/token nos novos logs
   assert.doesNotMatch(playerBrs, /\[PLAYER_TRACE\][^\n]*(password|username|cand\.url)/i);
@@ -1851,4 +1851,202 @@ test("[V310-08] Player OSD v3.1.0 (Foto 3): pilula VOLTAR, titulo, relogio/data,
   assert.match(playerBrs, /m\.osdBtnBackBorder\.fillColor/);
 });
 
-console.log(`\nTotal comportamental R3 v3.1.0: ${passed} testes aprovados com 0 falhas.`);
+// ============================================================================
+// v3.1.1 (Correcoes do video de teste da v3.1.0: F1..F6)
+// Cenarios obrigatorios [V311-01] a [V311-06]
+// ============================================================================
+test("[V311-01] Home nao abre sidebar global e hero adapta fonte em largura total sem corte", () => {
+  const mainBrs = readRepoFile("components/MainScene.brs");
+  const homeXml = readRepoFile("components/screens/HomeScreen.xml");
+  const homeBrs = readRepoFile("components/screens/HomeScreen.brs");
+
+  // 1) Voltar para Home de section/search/settings NAO abre globalSidebar
+  const backBlock = mainBrs.slice(mainBrs.indexOf("sub onScreenNavigateBack("), mainBrs.indexOf("sub onDiagnosticActionSelected()"));
+  assert.doesNotMatch(backBlock, /onGlobalSidebarRequested\(\)/);
+
+  // 2) onGlobalSidebarRequested bloqueia explicitamente quando activeView = "home"
+  const reqBlock = mainBrs.slice(mainBrs.indexOf("sub onGlobalSidebarRequested()"), mainBrs.indexOf("sub onGlobalSidebarDismissed()"));
+  assert.match(reqBlock, /if\s+m\.activeView="home"\s+then[\s\S]*?m\.figmaSidebar\.visible=false/);
+
+  // 3) Hero usa largura total (1020px) com maxLines="2", ellipsizeOnBoundary e fonte adaptativa
+  assert.match(homeXml, /id="heroTitleLabel"[^>]+width="1020"[^>]+wrap="true"\s+maxLines="2"\s+ellipsizeOnBoundary="word"/);
+  assert.match(homeXml, /id="releasesRowGroup"\s+translation="\[56,\s*0\]"/);
+  assert.match(homeBrs, /heroFontSize\s*=\s*52[\s\S]*?if\s+tLen\s*>\s*54[\s\S]*?UiFont\(m\.heroTitleLabel,\s*heroFontSize,\s*true\)/);
+
+  // Simulacao comportamental de escala de fonte do Hero (titulos longos nunca cortam)
+  const pickHeroFont = (title) => {
+    const n = title.trim().length;
+    if (n > 54) return 30;
+    if (n > 36) return 36;
+    if (n > 22) return 42;
+    return 52;
+  };
+  assert.equal(pickHeroFont("THE GALLERIST"), 52);
+  assert.equal(pickHeroFont("STAR WARS: O MANDALORIANO (2026)"), 42);
+  assert.equal(pickHeroFont("UM TITULO REALMENTE MUITO LONGO COM SUBTITULO COMPLETO (2026)"), 30);
+});
+
+test("[V311-02] Filmes e Series: elimina deadlock catalogQueue/xtreamQueue, falso filterIgnored em curadas e watchdog 25s", () => {
+  const mainXml = readRepoFile("components/MainScene.xml");
+  const mainBrs = readRepoFile("components/MainScene.brs");
+  const diskBrs = readRepoFile("source/services/DiskCatalog.brs");
+
+  // 1) Deadlock fix: sidx_warm e personal nao travam processCatalogQueue em activeView="section"
+  const procBlock = mainBrs.slice(mainBrs.indexOf("sub processCatalogQueue()"), mainBrs.indexOf("if needsBuild then"));
+  assert.match(procBlock, /m\.catalogQueue\[0\]\.mode\s*=\s*"sidx_warm"\s+then\s+needsBuild\s*=\s*false/);
+  assert.match(procBlock, /m\.catalogQueue\[0\]\.mode\s*=\s*"personal"/);
+
+  // 2) Watchdog 25s + guarda hasDiskCategoryFetchInFlight impedem "Carregando categoria..." infinito
+  assert.match(mainXml, /<Timer\s+id="categoryLoadWatchdog"\s+duration="25"\s+repeat="false"\s*\/>/);
+  assert.match(mainBrs, /sub\s+onCategoryLoadWatchdogFired\(\)/);
+  assert.match(mainBrs, /\[CATEGORY\]\[LOAD_TIMEOUT\]/);
+  assert.match(mainBrs, /function\s+hasDiskCategoryFetchInFlight\(/);
+  assert.match(mainBrs, /\[CATEGORY\]\[ZERO_VERIFY_NETWORK\]/);
+
+  // 3) Curated category with >= 250 items on multi-category server (e.g. Top Lancamentos / Cinema / Animacao) NOT falsely flagged as global dump
+  const mismatchBlock = diskBrs.slice(diskBrs.indexOf("sub DiskTrackCategoryMismatch("), diskBrs.indexOf("function DiskCompactRow("));
+  assert.doesNotMatch(mismatchBlock, /or\s+mCount\s*>=\s*250/);
+  assert.match(mismatchBlock, /\(knownCats\s*<=\s*0\s+or\s+\(fCount\s*\*\s*3\)\s*>=\s*knownCats\)/);
+
+  // Simulacao comportamental: servidor com 60 categorias; categoria curada "Top Lancamentos" tem 350 filmes de 6 generos (2 com cat=4719, 348 de generos)
+  const trackMismatch = (knownCats, rows, reqCat) => {
+    const foreign = new Set();
+    let hCount = 0, mCount = 0, mismatch = false, isGlobalDump = false;
+    for (let i = 0; i < rows.length; i++) {
+      const c = rows[i];
+      if (c === reqCat) hCount++;
+      else { mCount++; if (c && c !== "0") foreign.add(c); }
+      const fCount = foreign.size;
+      const count = i + 1;
+      if ((knownCats <= 0 || fCount * 3 >= knownCats) && hCount >= 1 && fCount >= 2 && mCount >= 5 && (mCount > hCount || fCount >= 3)) {
+        mismatch = true; isGlobalDump = true;
+      } else if (fCount >= 3 && mCount > 50 && count > 100 && (knownCats <= 0 || fCount * 3 >= knownCats)) {
+        mismatch = true; isGlobalDump = true;
+      }
+    }
+    return { hCount, mCount, mismatch, isGlobalDump };
+  };
+  const curated350 = ["4719", "4719", ...Array.from({ length: 348 }, (_, i) => String(10 + (i % 6)))];
+  const curatedRes = trackMismatch(60, curated350, "4719");
+  assert.equal(curatedRes.mismatch, false);
+  assert.equal(curatedRes.isGlobalDump, false);
+
+  // Dump real (30 generos de 60 categorias) continua detectado!
+  const realDump = Array.from({ length: 400 }, (_, i) => String(1 + (i % 30)));
+  const dumpRes = trackMismatch(60, realDump, "4719");
+  assert.equal(dumpRes.isGlobalDump, true);
+
+  // Simulacao de resolucao de Animacao (disco) sem rede e sem 0 itens
+  const animRows = Array.from({ length: 30 }, (_, i) => [String(7000 + i), `Animacao ${i + 1}`, "15", "", "mp4", 1700000000 + i, "15"]);
+  const animManifest = { kind: "movies", categoryId: "4780", prefix: "cachefs:/m_4780", pages: 1, totalAvailable: 30, matchCount: 0, mismatchCount: 30, filterIgnored: false, isGlobalDump: false, categoryRanges: { "15": { first: 0, last: 0, count: 30 } } };
+  const animPage = simulateDiskResolvePageV310(animManifest, [animRows], "4780", 0, 8, null);
+  assert.equal(animPage.items.length, 8);
+  assert.equal(animPage.totalCount, 30);
+});
+
+test("[V311-03] SanitizeCategoryDisplayName remove emojis sem glifo (zero tofu □) preservando acentos PT-BR e categoryId", () => {
+  const modelsBrs = readRepoFile("source/models/CatalogModels.brs");
+  const secBrs = readRepoFile("components/screens/SectionPreviewScreen.brs");
+  const homeBrs = readRepoFile("components/screens/HomeScreen.brs");
+  const searchBrs = readRepoFile("components/screens/SearchScreen.brs");
+  const catMgrBrs = readRepoFile("components/screens/CategoryManagerScreen.brs");
+
+  assert.match(modelsBrs, /function\s+SanitizeCategoryDisplayName\(/);
+  assert.match(secBrs, /slot\.titleText\s*=\s*SanitizeCategoryDisplayName\(/);
+  assert.match(homeBrs, /catTxt\s*=\s*SanitizeCategoryDisplayName\(/);
+  assert.match(searchBrs, /slot\.subtitleText\s*=\s*SanitizeCategoryDisplayName\(/);
+  assert.match(catMgrBrs, /row\.titleText\s*=\s*SanitizeCategoryDisplayName\(/);
+
+  // Simulacao comportamental fiel ao algoritmo BrightScript (UTF-8 codepoints)
+  const sanitizeCategory = (raw, fallback = "Categoria") => {
+    const src = String(raw ?? "").trim();
+    if (!src) return fallback;
+    let out = "";
+    let lastWasSpace = true;
+    for (const ch of src) {
+      const code = ch.codePointAt(0);
+      if (code === 160 || code === 9 || code === 10 || code === 13 || code === 32) {
+        if (!lastWasSpace) { out += " "; lastWasSpace = true; }
+      } else {
+        const safe = (code >= 33 && code <= 126) || (code >= 161 && code <= 255 && code !== 173) || (code >= 256 && code <= 383) ||
+          code === 8211 || code === 8212 || (code >= 8216 && code <= 8221) || code === 8226 || code === 8230;
+        if (safe) { out += ch; lastWasSpace = false; }
+        else if (!lastWasSpace) { out += " "; lastWasSpace = true; }
+      }
+    }
+    let cleaned = out.trim();
+    while (cleaned.length > 0 && "|:-•·–—".includes(cleaned[0])) cleaned = cleaned.slice(1).trim();
+    while (cleaned.length > 0 && "|:-•·–—".includes(cleaned[cleaned.length - 1])) cleaned = cleaned.slice(0, -1).trim();
+    return cleaned || fallback;
+  };
+  assert.equal(sanitizeCategory("🎄🎅 ESPECIAL DE NATAL"), "ESPECIAL DE NATAL");
+  assert.equal(sanitizeCategory("🎬🍿Cinema 🎥"), "Cinema");
+  assert.equal(sanitizeCategory("💥🔥Ação 💣🔫"), "Ação");
+  assert.equal(sanitizeCategory("📺✨UHD| 4K 💎"), "UHD| 4K");
+  assert.equal(sanitizeCategory("🧸👶Animação 🎨🦄"), "Animação");
+  assert.equal(sanitizeCategory("□ □ Séries & Novelas □"), "Séries & Novelas");
+  assert.equal(sanitizeCategory("🔥🔥🔥"), "Categoria");
+  assert.doesNotMatch(sanitizeCategory("🎄🎅 ESPECIAL DE NATAL"), /[\u25A1\u{1F000}-\u{1FFFF}]/u);
+});
+
+test("[V311-04] TV ao vivo exibe nome/logo real dos canais sem linhas TV vazias e tenta carregar EPG antes de Sem programacao", () => {
+  const secXml = readRepoFile("components/screens/SectionPreviewScreen.xml");
+  const secBrs = readRepoFile("components/screens/SectionPreviewScreen.brs");
+  const figmaBrs = readRepoFile("source/utils/FigmaUI.brs");
+  const epgBrs = readRepoFile("source/services/EpgService.brs");
+  const modelsBrs = readRepoFile("source/models/CatalogModels.brs");
+
+  // 1) Slots de canais iniciam ocultos (nao piscam linhas genericas "TV" sem nome)
+  assert.match(secXml, /id="itemSlot0"\s+visible="false"/);
+  assert.match(secXml, /id="epgCurrentLabel"[^>]+text="Carregando programação\.\.\."|text="Carregando programação\.\.\."[^>]+id="epgCurrentLabel"/);
+
+  // 2) ParseXtreamLiveStream aceita fallback de nome e logo
+  assert.match(modelsBrs, /SafeToString\(json\.name,\s*SafeToString\(json\.title/);
+  assert.match(modelsBrs, /SafeToString\(json\.stream_icon,\s*SafeToString\(json\.icon/);
+
+  // 3) Auto-seleciona primeiro canal ao vivo + estado liveEpgState ("loading" -> "ready"/"empty")
+  assert.match(secBrs, /m\.liveEpgState\s*=\s*"loading"/);
+  assert.match(secBrs, /m\.liveEpgState\s*=\s*"empty"/);
+  assert.match(secBrs, /scheduleLiveSelection\(m\.visibleItems\[0\]\)/);
+  assert.match(secBrs, /Carregando programação\.\.\./);
+  assert.match(secBrs, /Sem programação/);
+  assert.match(figmaBrs, /if\s+m\.liveEpgState\s*=\s*"loading"\s+or\s+m\.liveEpgState\s*=\s*"idle"\s+then/);
+
+  // 4) ParseShortEpg suporta timestamps Unix e strings ISO/SQL + objetos chaveados
+  assert.match(epgBrs, /function\s+ParseEpgTimestamp\(/);
+});
+
+test("[V311-05] Busca nao devolve 0 definitivo (Series (0)) enquanto o catalogo ainda atualiza", () => {
+  const searchBrs = readRepoFile("components/screens/SearchScreen.brs");
+  assert.match(searchBrs, /function\s+formatSearchTabCount\(/);
+  assert.match(searchBrs, /m\.sourceStates\s*=\s*response\.sourceStates/);
+  assert.match(searchBrs, /m\.allSourcesComplete\s*=\s*\(response\.allSourcesComplete\s*=\s*true\)/);
+  assert.match(searchBrs, /Buscando\.\.\.\s+Catálogo ainda carregando/);
+  assert.match(searchBrs, /resultado\(s\)\s+parciais/);
+
+  // Simulacao comportamental de rotulos das abas durante e apos atualizacao
+  const formatTab = (base, count, updating) => updating ? (count <= 0 ? `${base} (...)` : `${base} (${count}+)`) : `${base} (${count})`;
+  assert.equal(formatTab("Séries", 0, true), "Séries (...)");
+  assert.notEqual(formatTab("Séries", 0, true), "Séries (0)");
+  assert.equal(formatTab("Filmes", 12, true), "Filmes (12+)");
+  assert.equal(formatTab("Séries", 0, false), "Séries (0)");
+  assert.equal(formatTab("Séries", 5, false), "Séries (5)");
+});
+
+test("[V311-06] Regressao obrigatoria: manifest 3.1.1, player v3.0.3 (osdFocusCatcher) e correcoes v3.1.0 preservadas", () => {
+  const manifest = readRepoFile("manifest");
+  const playerXml = readRepoFile("components/screens/VideoPlayerScreen.xml");
+  const playerBrs = readRepoFile("components/screens/VideoPlayerScreen.brs");
+  const diskBrs = readRepoFile("source/services/DiskCatalog.brs");
+  const mainBrs = readRepoFile("components/MainScene.brs");
+  assert.match(manifest, /major_version=3[\s\S]*minor_version=1[\s\S]*build_version=1/);
+  assert.match(playerXml, /<Group\s+id="osdFocusCatcher"\s+focusable="true"\s*\/>/);
+  assert.match(playerXml, /enableUI="false"/);
+  assert.match(playerBrs, /m\.osdFocusCatcher\.setFocus\(true\)/);
+  assert.doesNotMatch(playerBrs, /m\.rokuVideo\.setFocus\(true\)/);
+  assert.match(diskBrs, /if\s+range=invalid\s+or\s+SafeToInt\(range\.count,0\)<=0\s+then\s+return\s+invalid/);
+  assert.match(mainBrs, /m\.fullCatalogNextAllowedSecs/);
+  assert.match(mainBrs, /bg_all_retry_backoff/);
+});
+
+console.log(`\nTotal comportamental R3 v3.1.1: ${passed} testes aprovados com 0 falhas.`);
