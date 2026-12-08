@@ -667,7 +667,7 @@ function DiskBuildFile(path as string, prefix as string, kind as string, categor
     end if
     if state.mismatch then print "[JESSFLIX_LOG][CATEGORY_FILTER_IGNORED] retained_on_disk_only=true"
     if state.count > 5000 then print "[JESSFLIX_LOG][CATEGORY_RESPONSE_OVERSIZED] compact_disk_fallback=true"
-    manifest = {version: 153, schemaRev: 300, kind: kind, categoryId: category, prefix: prefix, pages: state.pages, totalAvailable: state.count, serverRawCount: SafeToInt(state.serverRawCount, state.count), processedCount: state.count, discardedInvalid: SafeToInt(state.skippedInvalid, 0), discardedDuplicate: SafeToInt(state.discardedDuplicate, 0), uncategorizedCount: SafeToInt(state.uncategorizedCount, 0), bytes: state.bytes, filterIgnored: (state.mismatch = true), isGlobalDump: (state.isGlobalDump = true), matchCount: SafeToInt(state.matchCount, 0), mismatchCount: SafeToInt(state.mismatchCount, 0), fingerprint: DiskBuildFingerprint(state), residentCount: 0}
+    manifest = {version: 153, schemaRev: 300, strictCatRev: 321, kind: kind, categoryId: category, prefix: prefix, pages: state.pages, totalAvailable: state.count, serverRawCount: SafeToInt(state.serverRawCount, state.count), processedCount: state.count, discardedInvalid: SafeToInt(state.skippedInvalid, 0), discardedDuplicate: SafeToInt(state.discardedDuplicate, 0), uncategorizedCount: SafeToInt(state.uncategorizedCount, 0), bytes: state.bytes, filterIgnored: (state.mismatch = true), isGlobalDump: (state.isGlobalDump = true), matchCount: SafeToInt(state.matchCount, 0), mismatchCount: SafeToInt(state.mismatchCount, 0), fingerprint: DiskBuildFingerprint(state), residentCount: 0}
     if state.policyStats<>invalid then
         if not state.mismatch and (SafeToInt(state.policyStats.total, 0) > 0 or state.count = 0) then
             manifest.pageStats=state.policyStats
@@ -1011,8 +1011,8 @@ function DiskNavigationPage(store as object, request as object) as object
 end function
 
 function DiskMergePage(store as object, request as object, memory as object) as object
-    size = SafeToInt(request.pageSize, 6)
-    if size < 1 or size > 8 then size = 6
+    size = SafeToInt(request.pageSize, 10)
+    if size < 1 or size > 50 then size = 10
     page = SafeToInt(request.page, 0)
     skip = page * size
     memoryPage = CatalogPage(memory, page, size)
@@ -1187,8 +1187,8 @@ function DiskReadBytes(path as string, offset as integer, length as integer) as 
 end function
 
 function DiskMemoryPage(store as object, request as object, items as object) as object
-    size = SafeToInt(request.pageSize, 6)
-    if size < 1 or size > 8 then size = 6
+    size = SafeToInt(request.pageSize, 10)
+    if size < 1 or size > 50 then size = 10
     page = SafeToInt(request.page, 0)
     last = Int((items.Count() + size - 1) / size) - 1
     if page > last then page = last
@@ -1269,6 +1269,36 @@ function DiskResolvePage(request as object) as object
         if result<>invalid and SafeToString(result.resolvePath,"")<>"" then resolvedPath=SafeToString(result.resolvePath,"query")
     end if
     if result.cacheMiss = true then resolvedPath = "cacheMiss"
+    ' v3.2.1 Guarda final anti-vazamento: NENHUM item de outra categoria pode passar em categoria especifica
+    leakedBlocked = 0
+    if result <> invalid and type(result.items) = "roArray" and reqCatTrusted <> "all" and reqCatTrusted <> "favorites" and reqCatTrusted <> "recent" and reqCatTrusted <> "continue" and reqCatTrusted <> "" then
+        strictItems = []
+        for each chkIt in result.items
+            chkCat = DiskNormalizeCatId(chkIt.categoryId, "0")
+            chkOk = (chkCat = reqCatTrusted)
+            if not chkOk and type(chkIt.categoryIds) = "roArray" then
+                for each extraCid in chkIt.categoryIds
+                    if DiskNormalizeCatId(extraCid, "") = reqCatTrusted then
+                        chkOk = true
+                        exit for
+                    end if
+                end for
+            end if
+            if chkOk then
+                strictItems.Push(chkIt)
+            else
+                leakedBlocked = leakedBlocked + 1
+                print "[CATEGORY][LEAK_BLOCKED] kind=" + SafeToString(request.kind, "") + " expected=" + reqCatTrusted + " got=" + chkCat + " id=" + SafeToString(chkIt.id, "") + " title=" + SafeToString(chkIt.title, "")
+            end if
+        end for
+        if leakedBlocked > 0 then
+            result.items = strictItems
+            result.residentCount = strictItems.Count()
+            if SafeToInt(result.totalCount, 0) >= leakedBlocked then
+                result.totalCount = SafeToInt(result.totalCount, 0) - leakedBlocked
+            end if
+        end if
+    end if
     if result.cacheMiss <> true and context.generatedPageStats.Count() > 0 then result.diskPageStats = context.generatedPageStats
     ' H-M3: telemetria obrigatoria de resolucao de pagina em 1 linha (manifesto + chaves de categoryRanges + caminho)
     mCat = "none" : mAvail = 0 : mMatch = 0 : mMismatch = 0 : mFilterIgn = false : mGlobal = false : mFp = "" : mRangeKeys = "none"
@@ -1323,8 +1353,8 @@ function DiskResolveLocal(request as object) as object
             context.favoriteIds[key] = true
         end for
     end if
-    size = SafeToInt(request.pageSize,6)
-    if size < 1 or size > 8 then size = 6
+    size = SafeToInt(request.pageSize, 10)
+    if size < 1 or size > 50 then size = 10
     page = SafeToInt(request.page,0)
     if page < 0 then page = 0
     skip = page * size
@@ -1436,6 +1466,7 @@ end function
 function DiskManifestValid(entry as object) as boolean
     if entry = invalid or type(entry) <> "roAssociativeArray" then return false
     if SafeToInt(entry.schemaRev, 0) < 300 then return false
+    if SafeToInt(entry.strictCatRev, 0) < 321 then return false
     if SafeToString(entry.categoryId, "") = "" or SafeToString(entry.prefix, "") = "" then return false
     if entry.pages=0 and entry.totalAvailable>0 then return false
     fs=CreateObject("roFileSystem")
@@ -2438,7 +2469,7 @@ function SearchIndexMaterializeNavManifest(scopeKey as string, kind as string, c
             hydratedPoster = SearchIndexExpandPoster(SafeToString(sRow[4], ""), bases)
             addedTs = 0
             if sRow.Count() >= 7 then addedTs = SafeToInt(sRow[6], 0)
-            rowCat = SafeToString(sRow[3], category)
+            rowCat = DiskNormalizeCatId(sRow[3], "0")
             allCatsCsv = rowCat
             if sRow.Count() >= 8 and SafeToString(sRow[7], "") <> "" then allCatsCsv = SafeToString(sRow[7], "")
             compactRow = [SafeToString(sRow[0], ""), SafeToString(sRow[1], ""), rowCat, hydratedPoster, SafeToString(sRow[5], ""), addedTs, allCatsCsv]
@@ -2462,7 +2493,7 @@ function SearchIndexMaterializeNavManifest(scopeKey as string, kind as string, c
         DiskDelete({prefix: navPrefix, pages: navState.pages})
         return invalid
     end if
-    manifest = {version: 153, schemaRev: 300, kind: kind, categoryId: category, prefix: navPrefix, pages: navState.pages, totalAvailable: navState.count, serverRawCount: SafeToInt(seg.serverRawCount, navState.count), processedCount: navState.count, discardedInvalid: SafeToInt(seg.discardedInvalid, 0), discardedDuplicate: SafeToInt(seg.discardedDuplicate, 0), uncategorizedCount: SafeToInt(navState.uncategorizedCount, 0), bytes: navState.bytes, filterIgnored: (navState.mismatch = true), isGlobalDump: (navState.isGlobalDump = true), matchCount: SafeToInt(navState.matchCount, 0), mismatchCount: SafeToInt(navState.mismatchCount, 0), fingerprint: DiskBuildFingerprint(navState), residentCount: 0}
+    manifest = {version: 153, schemaRev: 300, strictCatRev: 321, kind: kind, categoryId: category, prefix: navPrefix, pages: navState.pages, totalAvailable: navState.count, serverRawCount: SafeToInt(seg.serverRawCount, navState.count), processedCount: navState.count, discardedInvalid: SafeToInt(seg.discardedInvalid, 0), discardedDuplicate: SafeToInt(seg.discardedDuplicate, 0), uncategorizedCount: SafeToInt(navState.uncategorizedCount, 0), bytes: navState.bytes, filterIgnored: (navState.mismatch = true), isGlobalDump: (navState.isGlobalDump = true), matchCount: SafeToInt(navState.matchCount, 0), mismatchCount: SafeToInt(navState.mismatchCount, 0), fingerprint: DiskBuildFingerprint(navState), residentCount: 0}
     if navState.policyStats <> invalid then
         if not navState.mismatch and (SafeToInt(navState.policyStats.total, 0) > 0 or navState.count = 0) then
             manifest.pageStats = navState.policyStats
@@ -3319,7 +3350,7 @@ function PartitionNewEmptyCounts(scopeKey as string) as object
     movMap = CreateObject("roAssociativeArray") : movMap.SetModeCaseSensitive()
     serMap = CreateObject("roAssociativeArray") : serMap.SetModeCaseSensitive()
     return {
-        version: 320,
+        version: 321,
         scopeKey: scopeKey,
         ttlSecs: 21600,
         syncedAt: {live: 0, movies: 0, series: 0},
@@ -3335,7 +3366,7 @@ function PartitionReadCounts(scopeKey as string) as object
         raw = ReadAsciiFile(path)
         if raw <> invalid and Len(raw) > 2 then
             parsed = ParseJson(raw)
-            if type(parsed) = "roAssociativeArray" and SafeToInt(parsed.version, 0) = 320 and type(parsed.counts) = "roAssociativeArray" then
+            if type(parsed) = "roAssociativeArray" and SafeToInt(parsed.version, 0) = 321 and type(parsed.counts) = "roAssociativeArray" then
                 if type(parsed.syncedAt) <> "roAssociativeArray" then parsed.syncedAt = {live: 0, movies: 0, series: 0}
                 for each k in ["live", "movies", "series"]
                     if type(parsed.counts[k]) <> "roAssociativeArray" then
@@ -3486,7 +3517,9 @@ function PartitionWriteFromManifest(scopeKey as string, kind as string, manifest
                         end for
                     end if
 
-                    datLine = rId + "|" + rTitle + "|" + rCat + "|" + rPoster + "|" + rExt + "|" + rAdded.ToStr() + "|" + rYear
+                    allCsvField = PartitionSanitizeField(SafeToString(row[6], rCat))
+                    if allCsvField = "" then allCsvField = rCat
+                    datLine = rId + "|" + rTitle + "|" + rCat + "|" + rPoster + "|" + rExt + "|" + rAdded.ToStr() + "|" + rYear + "|" + allCsvField
                     for each targetCid in catTargets
                         if not isFullAll and targetCid <> DiskNormalizeCatId(manifest.categoryId, "") then
                             ' Em download de categoria unica, grava apenas itens cujo category_id/category_ids pertence a ela
@@ -3517,6 +3550,15 @@ function PartitionWriteFromManifest(scopeKey as string, kind as string, manifest
         rows = invalid
     end for
     PartitionFlushBuffers(scopeKey, cKind, catBuffers, catWritten, searchBuffers, searchWritten)
+    if not isFullAll then
+        reqSingleCat = DiskNormalizeCatId(manifest.categoryId, "")
+        if reqSingleCat <> "" and SafeToInt(localCatCounts[reqSingleCat], 0) = 0 then
+            fsDel = CreateObject("roFileSystem")
+            stalePath = PartitionCategoryPath(scopeKey, cKind, reqSingleCat)
+            if fsDel <> invalid and fsDel.Exists(stalePath) then fsDel.Delete(stalePath)
+            catCounts[reqSingleCat] = 0
+        end if
+    end if
 
     for each lCid in localCatCounts
         catCounts[lCid] = localCatCounts[lCid]
@@ -3604,6 +3646,8 @@ function PartitionReadCategoryPage(scopeKey as string, kind as string, category 
     if kind = "live" then mediaType = "live"
 
     result = {items: [], totalCount: 0, page: reqPage, favoriteIds: {}, residentCount: 0, resolvePath: "partition"}
+    reqNormCat = DiskNormalizeCatId(category, "")
+    leakedBlocked = 0
     lines = raw.Split(Chr(10))
     raw = ""
     for each ln in lines
@@ -3612,46 +3656,57 @@ function PartitionReadCategoryPage(scopeKey as string, kind as string, category 
             if parts.Count() >= 6 then
                 rId = parts[0]
                 rTitle = parts[1]
-                rCat = parts[2]
+                rCat = DiskNormalizeCatId(parts[2], "0")
                 rPoster = parts[3]
                 rExt = parts[4]
                 rAdded = SafeToInt(parts[5], 0)
                 rYear = ""
                 if parts.Count() >= 7 then rYear = parts[6]
-                isAdult = false
-                if adultMap <> invalid and type(adultMap) = "roAssociativeArray" then
-                    if adultMap[rCat] = true then isAdult = true
-                end if
-                if not isAdult and IsAdultCategoryText(rTitle) then isAdult = true
-                if not isAdult and not CategoryIsHidden(hidden, kind, rCat) then
-                    if result.totalCount >= skip and result.items.Count() < size then
-                        item = {
-                            id: rId,
-                            title: rTitle,
-                            name: rTitle,
-                            categoryId: rCat,
-                            iconUrl: rPoster,
-                            containerExtension: rExt,
-                            addedTimestamp: rAdded,
-                            year: rYear,
-                            itemType: mediaType,
-                            contentType: mediaType
-                        }
-                        if kind = "series" then
-                            item.seriesId = SafeToInt(rId, 0)
-                        else
-                            item.streamId = SafeToInt(rId, 0)
-                        end if
-                        result.items.Push(item)
-                        key = mediaType + ":" + rId
-                        if type(favoriteIds) = "roAssociativeArray" then result.favoriteIds[key] = (favoriteIds[key] = true)
+                rCatsCsv = rCat
+                if parts.Count() >= 8 and parts[7] <> "" then rCatsCsv = parts[7]
+                ' Validacao estrita por linha: impede qualquer vazamento de outra categoria
+                rowCatMatches = (reqNormCat = "" or reqNormCat = "all" or DiskRowMatchesCategory([rId, rTitle, rCat, rPoster, rExt, rAdded, rCatsCsv], reqNormCat))
+                if not rowCatMatches then
+                    leakedBlocked = leakedBlocked + 1
+                    print "[CATEGORY][LEAK_BLOCKED] source=partition kind=" + kind + " expected=" + reqNormCat + " got=" + rCat + " id=" + rId + " title=" + rTitle
+                else
+                    isAdult = false
+                    if adultMap <> invalid and type(adultMap) = "roAssociativeArray" then
+                        if adultMap[rCat] = true then isAdult = true
                     end if
-                    result.totalCount = result.totalCount + 1
+                    if not isAdult and IsAdultCategoryText(rTitle) then isAdult = true
+                    if not isAdult and not CategoryIsHidden(hidden, kind, rCat) then
+                        if result.totalCount >= skip and result.items.Count() < size then
+                            item = {
+                                id: rId,
+                                title: rTitle,
+                                name: rTitle,
+                                categoryId: rCat,
+                                categoryIds: rCatsCsv.Split(","),
+                                iconUrl: rPoster,
+                                containerExtension: rExt,
+                                addedTimestamp: rAdded,
+                                year: rYear,
+                                itemType: mediaType,
+                                contentType: mediaType
+                            }
+                            if kind = "series" then
+                                item.seriesId = SafeToInt(rId, 0)
+                            else
+                                item.streamId = SafeToInt(rId, 0)
+                            end if
+                            result.items.Push(item)
+                            key = mediaType + ":" + rId
+                            if type(favoriteIds) = "roAssociativeArray" then result.favoriteIds[key] = (favoriteIds[key] = true)
+                        end if
+                        result.totalCount = result.totalCount + 1
+                    end if
                 end if
             end if
         end if
     end for
     result.residentCount = result.items.Count()
+    print "[CATEGORY][PARTITION_AUDIT] kind=" + kind + " category=" + reqNormCat + " items=" + result.items.Count().ToStr() + " total=" + result.totalCount.ToStr() + " leakedBlocked=" + leakedBlocked.ToStr()
     return result
 end function
 
