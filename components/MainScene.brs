@@ -4220,7 +4220,11 @@ sub onCatalogResponse()
             errorType = "vod_streams"
             if pageKind = "series" then errorType = "series_list"
             if m.diskFailures <> invalid then data.categoryError = m.diskFailures[errorType + ":" + SafeToString(operation.categoryId, "all")] = true
-            data.isLoading = (m.isCatalogLoading = true) or diskCategoryPending(SafeToString(operation.kind, ""), SafeToString(operation.categoryId, "all"))
+            if pageKind = "favorites" or data.items.Count() > 0 then
+                data.isLoading = false
+            else
+                data.isLoading = (m.isCatalogLoading = true) or diskCategoryPending(SafeToString(operation.kind, ""), SafeToString(operation.categoryId, "all"))
+            end if
             if m.activeSourceMode = "xtream" and (pageKind = "movies" or pageKind = "series") and pageCategory = "all" and not data.isLoading then
                 globalReady = false
                 if type(m.diskCatalogs) = "roArray" then

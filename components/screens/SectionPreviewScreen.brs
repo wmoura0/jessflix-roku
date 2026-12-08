@@ -123,8 +123,10 @@ end sub
 
 function isPosterModeSection() as boolean
     if m.paged = true then
+        if m.currentSectionKey = "favorites" and SafeToString(m.activeFilterCatObj.id, "all") = "Canais" then return false
         return (m.currentSectionKey = "movies" or m.currentSectionKey = "series" or m.currentSectionKey = "favorites")
     end if
+    if m.currentSectionKey = "favorites" and SafeToString(m.activeFilterCatObj.id, "all") = "Canais" then return false
     if m.currentSectionKey = "movies" or m.currentSectionKey = "series" or m.currentSectionKey = "favorites" then
         if m.filteredItems.Count() > 0 then
             firstType = SafeToString(m.filteredItems[0].itemType, "")
@@ -595,7 +597,7 @@ sub renderGrid()
                     else
                         pSlot.badgeText = ""
                     end if
-                    if isFav then
+                    if isFav and m.currentSectionKey <> "favorites" then
                         pSlot.ratingText = "FAV"
                     else
                         pSlot.ratingText = SafeToString(it.rating, "")
@@ -1363,12 +1365,16 @@ sub onPageResponse()
     else if data.categoryError = true then
         showCategoryError()
         CategoryTrace("CATEGORY_LOAD_FAILED", m.currentSectionKey, currentCategory, 0, m.pageRequestId)
-    else if data.isLoading = true then
+    else if data.isLoading = true and data.items.Count() = 0 and m.visibleItems.Count() = 0 then
         showCategoryLoading()
     else if data.items.Count() = 0 then
         m.itemsHeaderLabel.text = SanitizeCategoryDisplayName(SafeToString(m.activeFilterCatObj.name, "Categoria"), "Categoria") + " (0 itens disponíveis)"
         m.detailTitleLabel.text = "Nenhum item encontrado nesta categoria."
         CategoryTrace("CATEGORY_EMPTY_CONFIRMED", m.currentSectionKey, currentCategory, 0, m.pageRequestId)
+    else
+        m.isCategoryLoading = false
+        if m.detailTitleLabel <> invalid then m.detailTitleLabel.visible = false
+        if m.detailBodyLabel <> invalid then m.detailBodyLabel.visible = false
     end if
     if data.isLoading <> true and data.categoryError <> true and data.requiresSelection <> true then
         CategoryTrace("CATEGORY_PAGE_PUBLISHED", m.currentSectionKey, currentCategory, m.visibleItems.Count(), m.pageRequestId)
@@ -1394,7 +1400,8 @@ end sub
 
 sub showCategoryLoading()
     if not m.top.visible then return
-    if type(m.visibleItems) = "roArray" and m.visibleItems.Count() > 0 then
+    hasLoadedCards = (type(m.visibleItems) = "roArray" and m.visibleItems.Count() > 0) or (type(m.filteredItems) = "roArray" and m.filteredItems.Count() > 0)
+    if hasLoadedCards then
         m.isCategoryLoading = false
         if m.detailTitleLabel <> invalid then m.detailTitleLabel.visible = false
         if m.detailBodyLabel <> invalid then m.detailBodyLabel.visible = false
@@ -1451,7 +1458,9 @@ function activateSectionCategory(selection as object) as boolean
         end for
     end for
     m.catOffset=Int(m.catIndex/SectionCategoryCapacity())*SectionCategoryCapacity()
-    renderSidebar():showCategoryLoading():updateVisualFocus()
+    renderSidebar()
+    if selection.section <> "favorites" then showCategoryLoading()
+    updateVisualFocus()
     CategoryTrace("CATEGORY_ACTIVATE",selection.section,selection.categoryId)
     CategoryTrace("CATEGORY_CONTEXT_CHANGED",selection.section,selection.categoryId,-1,m.categoryContext)
     requestActiveCategoryFirstPage()
