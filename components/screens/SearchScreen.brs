@@ -46,6 +46,8 @@ sub init()
     end for
     m.sourcePages = {live: 0, movies: 0, series: 0}
     m.sourceTotals = {live: 0, movies: 0, series: 0}
+    m.sourceStates = {live: "ready", movies: "ready", series: "ready"}
+    m.allSourcesComplete = true
     m.groupedSearch = false
     m.keyboardOverlay = m.top.findNode("keyboardOverlay")
     m.kbBtnSearch = m.top.findNode("kbBtnSearch")
@@ -121,6 +123,14 @@ sub onKbCursorTimerFired()
     end if
 end sub
 
+function formatSearchTabCount(baseTitle as string, count as integer, isUpdating as boolean) as string
+    if isUpdating then
+        if count <= 0 then return baseTitle + " (...)"
+        return baseTitle + " (" + count.ToStr() + "+)"
+    end if
+    return baseTitle + " (" + count.ToStr() + ")"
+end function
+
 sub updateFilterTabLabels(withCounts as boolean)
     if not withCounts or m.queryText.Trim() = "" then
         for i = 0 to 3
@@ -132,14 +142,22 @@ sub updateFilterTabLabels(withCounts as boolean)
     moviesCount = SafeToInt(m.sourceTotals.movies, 0)
     seriesCount = SafeToInt(m.sourceTotals.series, 0)
     allCount = liveCount + moviesCount + seriesCount
-    m.tabs[0].titleText = "Todos (" + allCount.ToStr() + ")"
+    globalUpdating = (m.allSourcesComplete <> true or m.top.indexUpdating = true)
+    moviesUpdating = globalUpdating or (type(m.sourceStates) = "roAssociativeArray" and SafeToString(m.sourceStates.movies, "ready") = "indexing")
+    seriesUpdating = globalUpdating or (type(m.sourceStates) = "roAssociativeArray" and SafeToString(m.sourceStates.series, "ready") = "indexing")
+    anyUpdating = (globalUpdating or moviesUpdating or seriesUpdating)
+    m.tabs[0].titleText = formatSearchTabCount("Todos", allCount, anyUpdating)
     m.tabs[1].titleText = "Canais (" + liveCount.ToStr() + ")"
-    m.tabs[2].titleText = "Filmes (" + moviesCount.ToStr() + ")"
-    m.tabs[3].titleText = "Séries (" + seriesCount.ToStr() + ")"
+    m.tabs[2].titleText = formatSearchTabCount("Filmes", moviesCount, moviesUpdating)
+    m.tabs[3].titleText = formatSearchTabCount("Séries", seriesCount, seriesUpdating)
 end sub
 
 sub onIndexUpdatingChanged()
     refreshIndexStatusBadge()
+    if m.top.visible and m.queryText.Trim() <> "" then
+        updateFilterTabLabels(true)
+        if m.top.indexUpdating <> true then refreshProgressiveQuery()
+    end if
 end sub
 
 sub refreshIndexStatusBadge()
@@ -693,6 +711,12 @@ sub onSearchResponse()
     if type(response.sourceTotals) = "roAssociativeArray" then
         m.sourceTotals = response.sourceTotals
     end if
+    if type(response.sourceStates) = "roAssociativeArray" then
+        m.sourceStates = response.sourceStates
+    else
+        m.sourceStates = {live: "ready", movies: "ready", series: "ready"}
+    end if
+    m.allSourcesComplete = (response.allSourcesComplete = true)
     updateFilterTabLabels(m.queryText.Trim() <> "")
 
     m.applyingSearchPage = true
@@ -721,26 +745,26 @@ sub onSearchResponse()
     else if m.selectedFilterTab = 0 then
         if grandTotal = 0 then
             if response.allSourcesComplete <> true or m.top.indexUpdating = true then
-                m.resultsStatusLabel.text = "Catálogo ainda carregando... nenhum resultado até o momento para """ + qTrim + """."
+                m.resultsStatusLabel.text = "Buscando... catálogo em atualização para """ + qTrim + """."
             else
                 m.resultsStatusLabel.text = "Nenhum resultado encontrado para """ + qTrim + """."
             end if
         else
             if response.allSourcesComplete <> true or m.top.indexUpdating = true then
-                m.resultsStatusLabel.text = grandTotal.ToStr() + " resultado(s) para """ + qTrim + """ (Pesquisa incompleta — catálogo carregando...)"
+                m.resultsStatusLabel.text = grandTotal.ToStr() + "+ resultado(s) parciais para """ + qTrim + """ (Pesquisa incompleta — atualizando catálogo...)"
             else
                 m.resultsStatusLabel.text = grandTotal.ToStr() + " resultado(s) para """ + qTrim + """"
             end if
         end if
     else if m.totalResultsKnown = 0 then
         if response.allSourcesComplete <> true or m.top.indexUpdating = true then
-            m.resultsStatusLabel.text = "Catálogo ainda carregando... nenhum resultado nesta aba até o momento para """ + qTrim + """."
+            m.resultsStatusLabel.text = "Buscando... catálogo em atualização nesta aba para """ + qTrim + """."
         else
             m.resultsStatusLabel.text = "Nenhum resultado encontrado para """ + qTrim + """."
         end if
     else
         if response.allSourcesComplete <> true or m.top.indexUpdating = true then
-            m.resultsStatusLabel.text = m.totalResultsKnown.ToStr() + " resultado(s) nesta aba (Pesquisa incompleta — catálogo carregando...)"
+            m.resultsStatusLabel.text = m.totalResultsKnown.ToStr() + "+ resultado(s) parciais nesta aba (Pesquisa incompleta — atualizando catálogo...)"
         else
             m.resultsStatusLabel.text = m.totalResultsKnown.ToStr() + " resultado(s) nesta aba para """ + qTrim + """"
         end if
@@ -862,7 +886,12 @@ sub renderSearchGroups()
             label = m.top.findNode("sourceTitle" + row.ToStr())
             kindTotal = SafeToInt(m.sourceTotals[kind], items.Count())
             label.visible = true
-            label.text = names[kind] + " (" + kindTotal.ToStr() + ")"
+            isKindUpdating = (kind <> "live" and ((type(m.sourceStates) = "roAssociativeArray" and SafeToString(m.sourceStates[kind], "ready") = "indexing") or (m.allSourcesComplete <> true or m.top.indexUpdating = true)))
+            if isKindUpdating then
+                label.text = names[kind] + " (" + kindTotal.ToStr() + "+ • parcial)"
+            else
+                label.text = names[kind] + " (" + kindTotal.ToStr() + ")"
+            end if
             label.translation = [84, 402 + row * 210]
             maxCols = items.Count()
             if maxCols > 6 then maxCols = 6

@@ -2960,6 +2960,7 @@ sub onXtreamTaskResponse()
         resumePendingSectionPage()
         processCatalogQueue()
         refreshHomeDynamicData()
+        if m.activeView = "search" then m.searchScreen.callFunc("refreshProgressiveQuery")
         processNextXtreamQueueItem()
         scheduleSearchIndexTick()
         return
