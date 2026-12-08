@@ -46,8 +46,8 @@ sub init()
         "G","H","I","J","K","L",
         "M","N","O","P","Q","R",
         "S","T","U","V","W","X",
-        "Y","Z","0","1","2","3",
-        "4","5","6","7","8","9"
+        "Y","Z","1","2","3","4",
+        "5","6","7","8","9","0"
     ]
     for i = 0 to 35
         m.kbKeys.Push(m.top.findNode("kbKey" + i.ToStr()))
@@ -63,6 +63,9 @@ sub init()
     end for
     m.recentSearchesHeader = m.top.findNode("recentSearchesHeader")
     m.recentSearchesEmptyLabel = m.top.findNode("recentSearchesEmptyLabel")
+    m.searchEmptyStateGroup = m.top.findNode("searchEmptyStateGroup")
+    m.searchEmptyTitle = m.top.findNode("searchEmptyTitle")
+    m.searchEmptySubtitle = m.top.findNode("searchEmptySubtitle")
     m.recentSearches = []
     m.kbGridRow = 0
     m.kbGridCol = 0
@@ -116,6 +119,8 @@ sub applySearchTypography()
     UiFont(m.indexStatusLabel, typo.small, false)
     UiFont(m.recentSearchesHeader, typo.small, true)
     UiFont(m.recentSearchesEmptyLabel, typo.small, false)
+    if m.searchEmptyTitle <> invalid then UiFont(m.searchEmptyTitle, typo.section, true)
+    if m.searchEmptySubtitle <> invalid then UiFont(m.searchEmptySubtitle, typo.metadata, false)
     for idx = 0 to 2
         UiFont(m.top.findNode("sourceTitle" + idx.ToStr()), typo.cardLarge, true)
     end for
@@ -382,9 +387,11 @@ sub applySearchFilter(immediate = false as boolean)
         m.lastSelectedResultKey = ""
         m.sourceTotals = {live: 0, movies: 0, series: 0}
         updateFilterTabLabels(false)
-        m.searchInputCard.titleText = "Digite para buscar canais, filmes ou séries..."
+        m.searchInputCard.titleText = "Filme, série ou canal..."
+        if m.searchEmptyStateGroup <> invalid then m.searchEmptyStateGroup.visible = true
     else
         m.searchInputCard.titleText = "Busca: """ + qTrim + """"
+        if m.searchEmptyStateGroup <> invalid then m.searchEmptyStateGroup.visible = false
     end if
     startQueryTelemetryWindow(qTrim)
 
@@ -454,11 +461,12 @@ sub renderSearchResultsPage()
     if m.resPage < 0 then m.resPage = 0
 
     q = m.queryText.Trim()
+    if m.searchEmptyStateGroup <> invalid then m.searchEmptyStateGroup.visible = (q = "")
     if m.remoteSearch <> true and m.allCatalogPool.Count() = 0 then
-        m.searchInputCard.titleText = "Digite para buscar canais, filmes ou séries..."
+        m.searchInputCard.titleText = "Filme, série ou canal..."
         m.resultsStatusLabel.text = "Sua lista ainda não possui itens carregados. Configure ou atualize a fonte em Configurações."
     else if q = "" then
-        m.searchInputCard.titleText = "Digite para buscar canais, filmes ou séries..."
+        m.searchInputCard.titleText = "Filme, série ou canal..."
         m.resultsStatusLabel.text = "Digite um título para buscar no catálogo."
     else if totalRes = 0 then
         m.searchInputCard.titleText = "Busca: """ + q + """"
@@ -971,6 +979,7 @@ sub onSearchResponse()
 
     m.applyingSearchPage = true
     qTrim = m.queryText.Trim()
+    if m.searchEmptyStateGroup <> invalid then m.searchEmptyStateGroup.visible = (qTrim = "")
     m.groupedSearch = (response.groups <> invalid and m.selectedFilterTab = 0 and qTrim <> "")
     if m.groupedSearch then
         m.searchGroups = response.groups
@@ -1106,7 +1115,8 @@ sub onSearchDraftChanged()
         m.debouncePending = false
         m.sourceTotals = {live: 0, movies: 0, series: 0}
         updateFilterTabLabels(false)
-        m.searchInputCard.titleText = "Digite para buscar canais, filmes ou séries..."
+        m.searchInputCard.titleText = "Filme, série ou canal..."
+        if m.searchEmptyStateGroup <> invalid then m.searchEmptyStateGroup.visible = true
         requestSearchPage()
     else
         m.searchInputCard.titleText = "Busca: """ + qDisplay + """"

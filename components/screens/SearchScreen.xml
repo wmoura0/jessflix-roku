@@ -33,12 +33,12 @@
     <Group focusable="true" id="searchFocusCatcher" />
 
     <!-- COLUNA ESQUERDA (~38%): Input + Teclado Alfanumérico Embutido (6 colunas) + Buscas Recentes -->
-    <Poster id="leftSearchPanelBg" uri="pkg:/images/ui/card_dark.9.png" translation="[36,24]" width="704" height="1028" loadDisplayMode="scaleToFill" />
+    <Poster id="leftSearchPanelBg" uri="pkg:/images/ui/card_dark.9.png" translation="[36,24]" width="704" height="1028" />
     <Label translation="[56,36]" width="460" height="60" text="Buscar" color="0xF1F5F9FF" font="font:LargeBoldSystemFont" id="searchTitle" />
     <Label translation="[56,98]" width="664" height="32" text="Encontre canais, filmes ou séries em tempo real" color="0x8B95A5FF" font="font:SmallSystemFont" id="searchSubtitle" />
     <FocusableCard translation="[28,28]" cardWidth="44" cardHeight="54" figmaStyle="button" titleText="&lt;" id="btnBack" visible="false" />
 
-    <FocusableCard translation="[56,138]" cardWidth="500" cardHeight="78" figmaStyle="search" titleText="Digite para buscar..." id="searchInputCard" />
+    <FocusableCard translation="[56,138]" cardWidth="500" cardHeight="78" figmaStyle="search" titleText="Filme, série ou canal..." id="searchInputCard" />
     <Poster id="searchInputIcon" uri="pkg:/images/ui/ic_search.png" translation="[520,165]" width="24" height="24" loadDisplayMode="scaleToFit" />
     <FocusableCard translation="[568,144]" cardWidth="152" cardHeight="66" figmaStyle="pill" titleText="Limpar" id="btnClearQuery" />
 
@@ -74,17 +74,17 @@
 
       <FocusableCard id="kbKey24" translation="[56,480]" cardWidth="104" cardHeight="56" figmaStyle="key" titleText="Y" />
       <FocusableCard id="kbKey25" translation="[168,480]" cardWidth="104" cardHeight="56" figmaStyle="key" titleText="Z" />
-      <FocusableCard id="kbKey26" translation="[280,480]" cardWidth="104" cardHeight="56" figmaStyle="key" titleText="0" />
-      <FocusableCard id="kbKey27" translation="[392,480]" cardWidth="104" cardHeight="56" figmaStyle="key" titleText="1" />
-      <FocusableCard id="kbKey28" translation="[504,480]" cardWidth="104" cardHeight="56" figmaStyle="key" titleText="2" />
-      <FocusableCard id="kbKey29" translation="[616,480]" cardWidth="104" cardHeight="56" figmaStyle="key" titleText="3" />
+      <FocusableCard id="kbKey26" translation="[280,480]" cardWidth="104" cardHeight="56" figmaStyle="key" titleText="1" />
+      <FocusableCard id="kbKey27" translation="[392,480]" cardWidth="104" cardHeight="56" figmaStyle="key" titleText="2" />
+      <FocusableCard id="kbKey28" translation="[504,480]" cardWidth="104" cardHeight="56" figmaStyle="key" titleText="3" />
+      <FocusableCard id="kbKey29" translation="[616,480]" cardWidth="104" cardHeight="56" figmaStyle="key" titleText="4" />
 
-      <FocusableCard id="kbKey30" translation="[56,542]" cardWidth="104" cardHeight="56" figmaStyle="key" titleText="4" />
-      <FocusableCard id="kbKey31" translation="[168,542]" cardWidth="104" cardHeight="56" figmaStyle="key" titleText="5" />
-      <FocusableCard id="kbKey32" translation="[280,542]" cardWidth="104" cardHeight="56" figmaStyle="key" titleText="6" />
-      <FocusableCard id="kbKey33" translation="[392,542]" cardWidth="104" cardHeight="56" figmaStyle="key" titleText="7" />
-      <FocusableCard id="kbKey34" translation="[504,542]" cardWidth="104" cardHeight="56" figmaStyle="key" titleText="8" />
-      <FocusableCard id="kbKey35" translation="[616,542]" cardWidth="104" cardHeight="56" figmaStyle="key" titleText="9" />
+      <FocusableCard id="kbKey30" translation="[56,542]" cardWidth="104" cardHeight="56" figmaStyle="key" titleText="5" />
+      <FocusableCard id="kbKey31" translation="[168,542]" cardWidth="104" cardHeight="56" figmaStyle="key" titleText="6" />
+      <FocusableCard id="kbKey32" translation="[280,542]" cardWidth="104" cardHeight="56" figmaStyle="key" titleText="7" />
+      <FocusableCard id="kbKey33" translation="[392,542]" cardWidth="104" cardHeight="56" figmaStyle="key" titleText="8" />
+      <FocusableCard id="kbKey34" translation="[504,542]" cardWidth="104" cardHeight="56" figmaStyle="key" titleText="9" />
+      <FocusableCard id="kbKey35" translation="[616,542]" cardWidth="104" cardHeight="56" figmaStyle="key" titleText="0" />
 
       <FocusableCard id="kbActionSpace" translation="[56,608]" cardWidth="248" cardHeight="54" figmaStyle="key" titleText="Espaço" />
       <FocusableCard id="kbActionBackspace" translation="[316,608]" cardWidth="200" cardHeight="54" figmaStyle="key" titleText="Apagar" />
@@ -109,6 +109,13 @@
 
     <Label translation="[768,152]" width="740" height="38" text="Digite um título para buscar no catálogo." color="0xF1F5F9FF" font="font:MediumBoldSystemFont" id="resultsStatusLabel" />
     <Label translation="[1520,152]" width="352" height="38" horizAlign="right" text="" color="0x8B95A5FF" font="font:SmallSystemFont" visible="false" id="indexStatusLabel" />
+
+    <!-- Estado vazio elegante com ícone de lupa coral -->
+    <Group id="searchEmptyStateGroup" translation="[768,420]" visible="true">
+      <Poster id="searchEmptyIcon" uri="pkg:/images/ui/ic_search.png" translation="[512,0]" width="80" height="80" blendColor="0xE54858FF" loadDisplayMode="scaleToFit" />
+      <Label id="searchEmptyTitle" translation="[80,104]" width="944" height="48" horizAlign="center" text="Pesquise em todo o catálogo" color="0xF1F5F9FF" font="font:LargeBoldSystemFont" />
+      <Label id="searchEmptySubtitle" translation="[80,160]" width="944" height="40" horizAlign="center" text="Ao vivo, filmes e séries aparecem aqui conforme você digita" color="0x8B95A5FF" font="font:SmallSystemFont" />
+    </Group>
 
     <Label id="sourceTitle0" translation="[768,204]" width="1104" height="34" font="font:MediumBoldSystemFont" visible="false" color="0xF1F5F9FF" />
     <Label id="sourceTitle1" translation="[768,480]" width="1104" height="34" font="font:MediumBoldSystemFont" visible="false" color="0xF1F5F9FF" />
