@@ -358,7 +358,7 @@ sub onCategoryContentChanged()
 
     if catId <> "" and catId <> activeId and activeId <> "all" then return
 
-    catName = SafeToString(m.activeFilterCatObj.categoryName, SafeToString(m.activeFilterCatObj.name, "Categoria"))
+    catName = SanitizeCategoryDisplayName(SafeToString(m.activeFilterCatObj.categoryName, SafeToString(m.activeFilterCatObj.name, "Categoria")))
 
     if content.isLoading = true then
         m.itemsHeaderLabel.text = "Sincronizando " + catName + "..."
@@ -421,7 +421,7 @@ sub renderSidebar()
             cId = SafeToString(cObj.categoryId, SafeToString(cObj.id, ""))
             slot.visible = true
             slot.iconUri = ""
-            slot.titleText = SafeToString(cObj.categoryName, SafeToString(cObj.name, "Categoria"))
+            slot.titleText = SanitizeCategoryDisplayName(SafeToString(cObj.categoryName, SafeToString(cObj.name, "Categoria")))
             if cId = activeId then
                 slot.subtitleText = "● Categoria selecionada"
                 slot.accentColor = "0x00E676FF"
@@ -621,7 +621,7 @@ sub recomputeFilteredItems(resetPagination = true as boolean)
         m.filteredItems = filtered
     end if
 
-    m.itemsHeaderLabel.text = catName + " (" + m.filteredItems.Count().ToStr() + ")"
+    m.itemsHeaderLabel.text = SanitizeCategoryDisplayName(catName, "Todos") + " (" + m.filteredItems.Count().ToStr() + ")"
     if resetPagination then
         m.itemPage = 0
         m.gridRow = 0
@@ -1173,7 +1173,7 @@ sub onPageResponse()
     if m.filteredItems.Count() > 0 and m.focusZone = "sidebar" and m.currentSectionKey<>"favorites" and m.preserveFilterFocus<>true and m.top.sidebarFocused<>true then m.focusZone = "grid"
     if m.filteredItems.Count() = 0 and m.focusZone = "grid" then m.focusZone = "sidebar"
     m.preserveFilterFocus=false
-    m.itemsHeaderLabel.text = SafeToString(m.activeFilterCatObj.name, "Itens") + " (" + m.totalItems.ToStr() + ")"
+    m.itemsHeaderLabel.text = SanitizeCategoryDisplayName(SafeToString(m.activeFilterCatObj.name, "Itens"), "Itens") + " (" + m.totalItems.ToStr() + ")"
     clockNode = PerfStart()
     print "[CATEGORY][NODE_BUILD_BEGIN] kind=" + m.currentSectionKey + " category=" + currentCategory + " count=" + m.filteredItems.Count().ToStr()
     m.applyingPage = true
@@ -1191,7 +1191,7 @@ sub onPageResponse()
     else if data.isLoading = true then
         showCategoryLoading()
     else if data.items.Count() = 0 then
-        m.itemsHeaderLabel.text = SafeToString(m.activeFilterCatObj.name, "Categoria") + " (0 itens disponíveis)"
+        m.itemsHeaderLabel.text = SanitizeCategoryDisplayName(SafeToString(m.activeFilterCatObj.name, "Categoria"), "Categoria") + " (0 itens disponíveis)"
         m.detailTitleLabel.text = "Nenhum item encontrado nesta categoria."
         CategoryTrace("CATEGORY_EMPTY_CONFIRMED", m.currentSectionKey, currentCategory, 0, m.pageRequestId)
     end if

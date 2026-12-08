@@ -401,7 +401,7 @@ sub renderSearchResultsPage()
             m.visibleResults.Push(it)
             slot.visible = true
             slot.titleText = SafeToString(it.title, "Sem título")
-            slot.subtitleText = SafeToString(it.subtitle, SafeToString(it.groupTitle, ""))
+            slot.subtitleText = SanitizeCategoryDisplayName(SafeToString(it.subtitle, SafeToString(it.groupTitle, "")), "")
             slot.badgeText = SafeToString(it.badge, "ITEM")
             slot.iconUri = SafeToString(it.iconUrl, SafeToString(it.cover, ""))
         else

@@ -320,7 +320,7 @@ sub refreshHeroContent()
     metaParts = [typeStr]
     yr = SafeToString(item.year, SafeToString(item.releaseDate, "")).Trim()
     if Len(yr) >= 4 then metaParts.Push(Left(yr, 4))
-    catTxt = SafeToString(item.groupTitle, SafeToString(item.genre, "")).Trim()
+    catTxt = SanitizeCategoryDisplayName(SafeToString(item.groupTitle, SafeToString(item.genre, "")), "")
     if catTxt <> "" then metaParts.Push(catTxt)
     rat = SafeToString(item.rating, "").Trim()
     if rat <> "" and rat <> "0" then metaParts.Push("★ " + rat)

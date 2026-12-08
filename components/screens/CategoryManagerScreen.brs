@@ -47,7 +47,7 @@ sub renderCategoryRows()
         if row.visible then
             category = m.categories[index]
             id = SafeToString(category.categoryId, SafeToString(category.id, ""))
-            row.titleText = SafeToString(category.categoryName, SafeToString(category.name, "Categoria"))
+            row.titleText = SanitizeCategoryDisplayName(SafeToString(category.categoryName, SafeToString(category.name, "Categoria")))
             row.badgeText = "VISÍVEL"
             if preferences[id] = true then row.badgeText = "OCULTA"
         end if

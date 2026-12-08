@@ -412,6 +412,65 @@ function ParseXtreamAccountFromJson(serverUrl as string, username as string, jso
     }
 end function
 
+' Remove emojis e simbolos sem glifo na fonte da Roku para exibicao limpa (sem quadrados □), preservando acentos PT-BR.
+' Uso estritamente visual: nunca alterar categoryId.
+function SanitizeCategoryDisplayName(rawName as dynamic, fallback = "Categoria" as string) as string
+    src = SafeToString(rawName, "").Trim()
+    if src = "" then return fallback
+    out = ""
+    lastWasSpace = true
+    totalLen = Len(src)
+    for i = 1 to totalLen
+        ch = Mid(src, i, 1)
+        code = Asc(ch)
+        if code = 160 or code = 9 or code = 10 or code = 13 then
+            if not lastWasSpace then
+                out = out + " "
+                lastWasSpace = true
+            end if
+        else if code = 32 then
+            if not lastWasSpace then
+                out = out + " "
+                lastWasSpace = true
+            end if
+        else
+            isSafeAscii = (code >= 33 and code <= 126)
+            isSafeLatin1 = (code >= 161 and code <= 255 and code <> 173)
+            isSafeLatinExt = (code >= 256 and code <= 383)
+            isSafePunct = (code = 8211 or code = 8212 or (code >= 8216 and code <= 8221) or code = 8226 or code = 8230)
+            if isSafeAscii or isSafeLatin1 or isSafeLatinExt or isSafePunct then
+                out = out + ch
+                lastWasSpace = false
+            else
+                if not lastWasSpace then
+                    out = out + " "
+                    lastWasSpace = true
+                end if
+            end if
+        end if
+    end for
+    cleaned = out.Trim()
+    ' Remove separadores orfaos nas pontas que restaram apos remover emojis (ex: "| Acao |" -> "Acao")
+    while Len(cleaned) > 0
+        firstCh = Left(cleaned, 1)
+        if firstCh = "|" or firstCh = "-" or firstCh = ":" or firstCh = "•" or firstCh = "·" or firstCh = "–" or firstCh = "—" then
+            cleaned = Mid(cleaned, 2).Trim()
+        else
+            exit while
+        end if
+    end while
+    while Len(cleaned) > 0
+        lastCh = Right(cleaned, 1)
+        if lastCh = "|" or lastCh = "-" or lastCh = ":" or lastCh = "•" or lastCh = "·" or lastCh = "–" or lastCh = "—" then
+            cleaned = Left(cleaned, Len(cleaned) - 1).Trim()
+        else
+            exit while
+        end if
+    end while
+    if cleaned = "" then return fallback
+    return cleaned
+end function
+
 ' Parseia uma categoria XtreamCategory
 function ParseXtreamCategory(json as object) as object
     if json = invalid or type(json) <> "roAssociativeArray" then return invalid
