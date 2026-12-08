@@ -199,7 +199,10 @@ function DiskManifestTrustsServerCategory(manifest as object, category as string
     if DiskNormalizeCatId(manifest.categoryId, "") <> req then return false
     if manifest.filterIgnored = true or manifest.isGlobalDump = true then return false
     if SafeToInt(manifest.totalAvailable, 0) <= 0 then return false
-    if SafeToInt(manifest.matchCount, 0) = 0 then return true
+    mHits = SafeToInt(manifest.matchCount, 0)
+    mMiss = SafeToInt(manifest.mismatchCount, 0)
+    if mHits = 0 then return true
+    if mMiss > mHits then return true
     return false
 end function
 
@@ -271,13 +274,13 @@ sub DiskTrackCategoryMismatch(state as object, rowCat as string, catsCsv = "" as
     mCount = SafeToInt(state.mismatchCount, 0)
     hCount = SafeToInt(state.matchCount, 0)
     knownCats = SafeToInt(state.knownCategoryCount, 0)
-    if hCount >= 1 and fCount >= 2 and mCount >= 5 and (mCount > hCount or fCount >= 3) then
+    if (knownCats <= 0 or (fCount * 3) >= knownCats) and hCount >= 1 and fCount >= 2 and mCount >= 5 and (mCount > hCount or fCount >= 3) then
         state.mismatch = true
         state.isGlobalDump = true
         return
     end if
     if fCount >= 3 and mCount > 50 and state.count > 100 then
-        if knownCats <= 0 or (fCount * 3) >= knownCats or mCount >= 250 then
+        if knownCats <= 0 or (fCount * 3) >= knownCats then
             state.mismatch = true
             state.isGlobalDump = true
         end if

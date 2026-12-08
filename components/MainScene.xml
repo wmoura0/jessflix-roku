@@ -36,6 +36,7 @@
         <CloudSyncTask id="cloudSyncTask" />
         <Timer id="xtreamWatchdog" duration="120" repeat="false" />
         <Timer id="catalogWatchdog" duration="120" repeat="false" />
+        <Timer id="categoryLoadWatchdog" duration="25" repeat="false" />
         <Timer id="searchIndexTimer" duration="0.05" repeat="false" />
         <Timer id="startupWatchdog" duration="5.0" repeat="false" />
         <Timer id="cloudSyncRetryTimer" duration="30" repeat="false" />

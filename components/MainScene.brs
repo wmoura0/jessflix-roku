@@ -96,6 +96,8 @@ sub init()
     m.navTransitionBusy = false
     m.xtreamWatchdog = m.top.findNode("xtreamWatchdog")
     m.xtreamWatchdog.observeField("fire", "onXtreamWatchdogFired")
+    m.categoryLoadWatchdog = m.top.findNode("categoryLoadWatchdog")
+    if m.categoryLoadWatchdog <> invalid then m.categoryLoadWatchdog.observeField("fire", "onCategoryLoadWatchdogFired")
     m.searchIndexTimer = m.top.findNode("searchIndexTimer")
     if m.searchIndexTimer <> invalid then m.searchIndexTimer.observeField("fire", "onSearchIndexTimerFired")
 
@@ -1068,7 +1070,10 @@ sub navigateToView(viewName as string, pushCurrent = true as boolean)
     m.navigationGeneration = m.navigationEpoch
     navCheckpoint("NAV_BEGIN", viewName)
     print "[JESSFLIX_LOG][NAV_TRANSITION] from=" + m.activeView + " to=" + viewName + " epoch=" + m.navigationEpoch.ToStr()
-    if m.activeView = "section" and m.sectionScreen <> invalid then m.sectionScreen.callFunc("suspendPreview")
+    if m.activeView = "section" and m.sectionScreen <> invalid then
+        m.sectionScreen.callFunc("suspendPreview")
+        stopCategoryLoadWatchdog()
+    end if
     if m.activeView = "detail" and m.detailScreen <> invalid then
         m.detailScreen.callFunc("suspendDetails")
         if viewName <> "player" then
@@ -2800,7 +2805,11 @@ sub onXtreamTaskResponse()
                 if pageContext <> invalid then
                     expectedType = "vod_streams"
                     if pageContext.kind = "series" then expectedType = "series_list"
-                    if (pageContext.kind = "favorites") or (expectedType = reqType and pageContext.categoryId = activeOp.catId) then m.sectionScreen.callFunc("showCategoryError")
+                    if (pageContext.kind = "favorites") or (expectedType = reqType and pageContext.categoryId = activeOp.catId) then
+                        stopCategoryLoadWatchdog()
+                        m.pendingSectionPage = invalid
+                        m.sectionScreen.callFunc("showCategoryError")
+                    end if
                 end if
             end if
             if m.activeView = "search" then m.searchScreen.statusMessage = "Não foi possível completar a busca. Tente novamente."
@@ -3921,6 +3930,15 @@ sub processCatalogQueue()
     if m.catalogBuiltScope <> m.scopeKey then m.catalogBuiltRevision = invalid
     if livePage or diskPage or searchPage or personalPage then
         needsBuild = false
+    else if m.catalogQueue.Count() > 0 and m.catalogQueue[0].mode = "sidx_warm" then
+        needsBuild = false
+    else if m.catalogQueue.Count() > 0 and m.catalogQueue[0].mode = "personal" then
+        if m.catalogBuiltScope = m.scopeKey and m.catalogBuiltRevision <> invalid then
+            needsBuild = false
+        else if needsBuild and m.activeView <> "home" then
+            ' Pending build already runs RefreshPersonalIndex; drop redundant personal op so m.catalogQueue never deadlocks vod_streams/series_list in section view.
+            m.catalogQueue.Shift()
+        end if
     else if interactive <> invalid and m.catalogBuiltRevision <> invalid then
         ' The last completed snapshot serves the waiting page before maintenance.
         needsBuild = m.catalogBuiltRevision < SafeToInt(interactive.requiredRevision, 0)
@@ -4243,9 +4261,32 @@ sub onCatalogResponse()
                 m.diskPageStatsCache = nextStats
                 data.Delete("diskPageStats")
             end if
+            if data.items.Count() = 0 and data.cacheMiss <> true and data.isLoading <> true and data.categoryError <> true and m.activeSourceMode = "xtream" and (pageKind = "movies" or pageKind = "series") and pageCategory <> "all" and pageCategory <> "favorites" then
+                hasExactNonDump = false
+                if type(m.diskCatalogs) = "roArray" then
+                    for each dEntry in m.diskCatalogs
+                        if dEntry.kind = pageKind and NormalizeCategoryId(dEntry.categoryId, "") = NormalizeCategoryId(pageCategory, "") and dEntry.isGlobalDump <> true then
+                            hasExactNonDump = true
+                        end if
+                    end for
+                end if
+                zeroKey = m.scopeKey + ":" + m.navigationEpoch.ToStr() + ":" + pageKind + ":" + pageCategory
+                if not hasExactNonDump and m.zeroItemRecoveryKey <> zeroKey then
+                    m.zeroItemRecoveryKey = zeroKey
+                    print "[CATEGORY][ZERO_VERIFY_NETWORK] kind=" + pageKind + " category=" + pageCategory
+                    if m.diskFailures <> invalid then m.diskFailures.Delete(errorType + ":" + pageCategory)
+                    queueXtreamRequest(errorType, pageCategory, 0, true)
+                    m.sectionScreen.callFunc("showCategoryLoading")
+                    startCategoryLoadWatchdog()
+                    processNextXtreamQueueItem()
+                    processCatalogQueue()
+                    return
+                end if
+            end if
             if data.isLoading=true and data.items.Count()=0 and data.cacheMiss<>true then
                 ' Do not flash an empty page ahead of the download currently required.
                 m.sectionScreen.callFunc("showCategoryLoading")
+                startCategoryLoadWatchdog()
                 processNextXtreamQueueItem()
                 return
             end if
@@ -4253,6 +4294,7 @@ sub onCatalogResponse()
                 print "[PERF][CATEGORY_OPEN] ms=" + m.categoryVisibleClock.TotalMilliseconds().ToStr() + " category=" + SafeToString(operation.categoryId, "")
                 m.categoryVisibleClock=invalid
             end if
+            stopCategoryLoadWatchdog()
             m.sectionScreen.pageResponse = data
             if pageKind="favorites" and data.missingReferences<>invalid and m.activeSourceMode="xtream" then
                 if type(m.favoriteAttempted)<>"roAssociativeArray" then m.favoriteAttempted={}
@@ -4313,6 +4355,57 @@ sub onCatalogDeadline()
     refreshHomeDynamicData()
 end sub
 
+sub startCategoryLoadWatchdog()
+    if m.categoryLoadWatchdog <> invalid then
+        m.categoryLoadWatchdog.control = "stop"
+        m.categoryLoadWatchdog.control = "start"
+    end if
+end sub
+
+sub stopCategoryLoadWatchdog()
+    if m.categoryLoadWatchdog <> invalid then
+        m.categoryLoadWatchdog.control = "stop"
+    end if
+end sub
+
+sub onCategoryLoadWatchdogFired()
+    if m.activeView <> "section" or m.pendingSectionPage = invalid then return
+    pKind = SafeToString(m.pendingSectionPage.kind, "")
+    pCat = SafeToString(m.pendingSectionPage.categoryId, "")
+    if pKind <> "movies" and pKind <> "series" then return
+    print "[CATEGORY][LOAD_TIMEOUT] kind=" + pKind + " category=" + pCat + " reason=watchdog_25s"
+    reqType = "vod_streams"
+    if pKind = "series" then reqType = "series_list"
+    if m.activeXtreamOp <> invalid and m.activeXtreamOp.reqType = reqType and m.activeXtreamOp.catId = pCat then
+        m.xtreamTask.cancelRequested = true
+    end if
+    if m.diskFailures = invalid then m.diskFailures = {}
+    m.diskFailures[reqType + ":" + pCat] = true
+    m.pendingSectionPage = invalid
+    if m.sectionScreen <> invalid then m.sectionScreen.callFunc("showCategoryError")
+    processNextXtreamQueueItem()
+    processCatalogQueue()
+end sub
+
+function hasDiskCategoryFetchInFlight(kind as string, category as string) as boolean
+    reqType = "vod_streams"
+    if kind = "series" then reqType = "series_list"
+    normCat = NormalizeCategoryId(category, category)
+    if m.activeXtreamOp <> invalid and m.activeXtreamOp.reqType = reqType then
+        aCat = NormalizeCategoryId(m.activeXtreamOp.catId, "")
+        if aCat = normCat or aCat = "all" then return true
+    end if
+    if type(m.xtreamQueue) = "roArray" then
+        for each qOp in m.xtreamQueue
+            if qOp.reqType = reqType then
+                qCat = NormalizeCategoryId(qOp.catId, "")
+                if qCat = normCat or (qCat = "all" and qOp.fullCatalogBg <> true) then return true
+            end if
+        end for
+    end if
+    return false
+end function
+
 sub onSectionPageRequest()
     if m.activeView <> "section" or m.categoryActivationBusy=true then return
     request = m.sectionScreen.pageRequest
@@ -4340,13 +4433,24 @@ sub onSectionPageRequest()
             reqFailType = "vod_streams"
             if request.kind = "series" then reqFailType = "series_list"
             if m.diskFailures <> invalid and m.diskFailures[reqFailType + ":" + request.categoryId] = true then
+                stopCategoryLoadWatchdog()
+                m.pendingSectionPage = invalid
                 CategoryTrace("CATEGORY_LOAD_FAILED", request.kind, request.categoryId, 0, SafeToInt(request.requestId, 0))
+                m.sectionScreen.callFunc("showCategoryError")
+                processNextXtreamQueueItem()
+                return
+            end if
+            if not hasDiskCategoryFetchInFlight(request.kind, request.categoryId) then
+                stopCategoryLoadWatchdog()
+                m.pendingSectionPage = invalid
+                print "[CATEGORY][FETCH_UNAVAILABLE] kind=" + request.kind + " category=" + request.categoryId
                 m.sectionScreen.callFunc("showCategoryError")
                 processNextXtreamQueueItem()
                 return
             end if
             CategoryTrace("CATEGORY_CACHE_MISS",request.kind,request.categoryId)
             m.sectionScreen.callFunc("showCategoryLoading")
+            startCategoryLoadWatchdog()
             processNextXtreamQueueItem()
             return
         end if
@@ -4855,7 +4959,10 @@ sub ensureDiskCategory(kind as string, category as string)
         if operation.reqType <> reqType or operation.catId = "all" or operation.homeSeed = true or operation.fullCatalogBg = true or operation.searchIndex = true then pending.Push(operation)
     end for
     m.xtreamQueue = pending
-    if m.activeView = "section" then m.sectionScreen.callFunc("showCategoryLoading")
+    if m.activeView = "section" then
+        m.sectionScreen.callFunc("showCategoryLoading")
+        startCategoryLoadWatchdog()
+    end if
     print "[JESSFLIX_LOG][CATEGORY_NETWORK_REQUIRED] kind="+kind
     queueXtreamRequest(reqType, category, 0, false)
 end sub
