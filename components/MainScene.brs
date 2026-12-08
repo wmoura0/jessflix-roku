@@ -153,6 +153,7 @@ sub init()
     m.deletedProgressKeys = {}
     m.currentSeriesInfo = invalid
     m.catalogDiagnostics = {}
+    m.categoryCounts = {live: {}, movies: {}, series: {}}
     m.catalogUncategorized = {movies: 0, series: 0}
     m.fullCatalogQueued = {movies: false, series: false}
     m.fullCatalogRetries = {movies: 0, series: 0}
@@ -1429,9 +1430,20 @@ function buildSectionPayload(secKey as string, secTitle as string, overrideCateg
             subtitle = "Catálogo completo sob demanda"
         end if
     end if
+    secCountsMap = {}
+    if type(m.categoryCounts) = "roAssociativeArray" and type(m.categoryCounts[secKey]) = "roAssociativeArray" then
+        secCountsMap = m.categoryCounts[secKey]
+    end if
+    cwCnt = 0
+    if type(m.continueWatchingList) = "roArray" then cwCnt = m.continueWatchingList.Count()
+    favCnt = 0
+    if type(m.favoritesList) = "roArray" then favCnt = m.favoritesList.Count()
     return {
         defaultCategoryId: defaultCategory,
         scopeKey: m.scopeKey, section: secKey, title: secTitle, categories: categories,
+        categoryCounts: secCountsMap,
+        continueCount: cwCnt,
+        favoritesCount: favCnt,
         items: [], paged: true, totalCount: total,
         isLoading: m.isCatalogLoading, errorMessage: m.catalogErrorMessage,
         subtitle: subtitle
@@ -2342,6 +2354,7 @@ sub clearAllActiveSessionState()
     m.deletedProgressKeys = {}
     m.currentSeriesInfo = invalid
     m.catalogDiagnostics = {}
+    m.categoryCounts = {live: {}, movies: {}, series: {}}
     m.catalogUncategorized = {movies: 0, series: 0}
     m.fullCatalogQueued = {movies: false, series: false}
     m.fullCatalogRetries = {movies: 0, series: 0}
@@ -2886,6 +2899,9 @@ sub onXtreamTaskResponse()
     end if
 
     if resp.diskManifest <> invalid then
+        if type(resp.categoryCounts) = "roAssociativeArray" and type(resp.categoryCounts.counts) = "roAssociativeArray" then
+            m.categoryCounts = resp.categoryCounts.counts
+        end if
         navKind = "movies"
         if reqType = "series_list" then navKind = "series"
         if type(resp.diagnostics) = "roAssociativeArray" then
@@ -3081,6 +3097,9 @@ sub onXtreamTaskResponse()
         refreshHomeDynamicData()
         refreshOpenSectionIfVisible()
     else if reqType = "live_streams" then
+        if type(resp.categoryCounts) = "roAssociativeArray" and type(resp.categoryCounts.counts) = "roAssociativeArray" then
+            m.categoryCounts = resp.categoryCounts.counts
+        end if
         streamItems = resp.items
         if streamItems = invalid then streamItems = []
 
@@ -5329,6 +5348,9 @@ end sub
 
 sub applySearchWarmInspection(warm as object)
     if m.searchIndexState = invalid or m.searchIndexScope <> m.scopeKey then return
+    if type(warm.categoryCounts) = "roAssociativeArray" and type(warm.categoryCounts.counts) = "roAssociativeArray" then
+        m.categoryCounts = warm.categoryCounts.counts
+    end if
     m.searchIndexState.warmPending = false
     m.searchIndexState.warmed = true
     if m.searchIndexState.startedClock <> invalid then m.searchIndexState.startedClock.Mark()

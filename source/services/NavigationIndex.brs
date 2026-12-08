@@ -164,8 +164,8 @@ function NavigationPage(store as object, request as object) as object
     end if
     if items = invalid then items = []
     page = SafeToInt(request.page, 0)
-    pageSize = SafeToInt(request.pageSize, 8)
-    if pageSize < 1 or pageSize > 8 then pageSize = 8
+    pageSize = SafeToInt(request.pageSize, 15)
+    if pageSize < 1 or pageSize > 50 then pageSize = 15
     pages = Int((items.Count() + pageSize - 1) / pageSize)
     if page >= pages then page = pages - 1
     if page < 0 then page = 0
@@ -210,7 +210,7 @@ function ResolveLivePage(request as object) as object
         end for
     end if
     size = SafeToInt(request.pageSize, 8)
-    if size < 1 or size > 8 then size = 8
+    if size < 1 or size > 50 then size = 8
     page = SafeToInt(request.page, 0)
     if page < 0 then page = 0
     result = {items: [], totalCount: 0, page: page, favoriteIds: {}}

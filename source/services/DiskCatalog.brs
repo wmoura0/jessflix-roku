@@ -193,16 +193,8 @@ function DiskRowMatchesCategory(row as object, category as string) as boolean
 end function
 
 function DiskManifestTrustsServerCategory(manifest as object, category as string) as boolean
-    req = DiskNormalizeCatId(category, "")
-    if req = "" or req = "all" or req = "favorites" then return false
-    if manifest = invalid or type(manifest) <> "roAssociativeArray" then return false
-    if DiskNormalizeCatId(manifest.categoryId, "") <> req then return false
-    if manifest.filterIgnored = true or manifest.isGlobalDump = true then return false
-    if SafeToInt(manifest.totalAvailable, 0) <= 0 then return false
-    mHits = SafeToInt(manifest.matchCount, 0)
-    mMiss = SafeToInt(manifest.mismatchCount, 0)
-    if mHits = 0 then return true
-    if mMiss > mHits then return true
+    ' v3.2.0 REGRA CRITICA: NUNCA despejar itens de outras categorias dentro de uma categoria especifica.
+    ' Toda categoria especifica exige correspondencia estrita de category_id ou category_ids.
     return false
 end function
 
@@ -808,8 +800,8 @@ function DiskQuery(store as object, request as object) as object
     end if
     kind = SafeToString(request.kind, "movies")
     category = SafeToString(request.categoryId, "all")
-    size = SafeToInt(request.pageSize, 8)
-    if size < 1 or size > 8 then size = 8
+    size = SafeToInt(request.pageSize, 15)
+    if size < 1 or size > 50 then size = 15
     page = SafeToInt(request.page, 0)
     result = {items: [], totalCount: 0, page: page, favoriteIds: {}, resolvedIds: {}, residentCount: 0, cachedCategoryCount: store.disk.Count()}
     skip = SafeToInt(request.offset, page * size)
@@ -1131,8 +1123,8 @@ function DiskQuickPage(store as object, request as object) as dynamic
         total = total + store.diskStats[manifest.prefix].total
     end for
     if total <= 0 and hasNonEmptyManifest then return invalid
-    size = SafeToInt(request.pageSize, 8)
-    if size < 1 or size > 8 then size = 8
+    size = SafeToInt(request.pageSize, 15)
+    if size < 1 or size > 50 then size = 15
     page = SafeToInt(request.page, 0)
     maxPage = Int((total + size - 1) / size) - 1
     if page > maxPage then page = maxPage
@@ -1250,7 +1242,12 @@ function DiskResolvePage(request as object) as object
     CategoryTrace("DISK_PAGE_READ", request.kind, request.categoryId, -1, request.requestId)
     result=invalid
     resolvedPath="query"
-    if context.diskStats=invalid then
+    ' v3.2.0: Leitura direta particionada (cat_vod_<id>.dat / cat_series_<id>.dat) com isolamento estrito por category_id
+    if reqCatTrusted <> "all" and reqCatTrusted <> "favorites" and SafeToString(request.scopeKey, "") <> "" then
+        result = PartitionReadCategoryPage(SafeToString(request.scopeKey, ""), SafeToString(request.kind, "movies"), reqCatTrusted, SafeToInt(request.page, 0), SafeToInt(request.pageSize, 15), adult, hidden, context.favoriteIds)
+        if result <> invalid then resolvedPath = "partition"
+    end if
+    if result=invalid and context.diskStats=invalid then
         result=DiskRangePage(context,request)
         if result<>invalid then resolvedPath="range"
     end if
@@ -1258,8 +1255,8 @@ function DiskResolvePage(request as object) as object
         result = DiskNavigationPage(context, request)
         if result<>invalid and SafeToString(result.resolvePath,"")<>"" then resolvedPath=SafeToString(result.resolvePath,"query")
     end if
-    size = SafeToInt(request.pageSize, 8)
-    if size < 1 or size > 8 then size = 8
+    size = SafeToInt(request.pageSize, 15)
+    if size < 1 or size > 50 then size = 15
     last = Int((result.totalCount + size - 1) / size) - 1
     if last < 0 then last = 0
     if result.cacheMiss <> true and SafeToInt(request.page, 0) > last and SafeToInt(result.page,0)<>last then
@@ -1527,8 +1524,8 @@ function DiskRangePage(store as object,request as object) as dynamic
     if manifest.categoryId=category and manifest.filterIgnored<>true then
         if SafeToInt(manifest.mismatchCount,0)>0 then return invalid
     end if
-    size=SafeToInt(request.pageSize,8)
-    if size<1 or size>8 then size=8
+    size=SafeToInt(request.pageSize,15)
+    if size<1 or size>50 then size=15
     total=range.count
     page=SafeToInt(request.page,0):last=Int((total+size-1)/size)-1
     if last<0 then last=0
@@ -2542,7 +2539,8 @@ function SearchIndexWarmInspect(scopeKey as string) as object
         rawPosterBytes: rawPosterBytes,
         storedPosterBytes: storedPosterBytes,
         elapsedMs: elapsedWarmMs,
-        root: activeRoot
+        root: activeRoot,
+        categoryCounts: PartitionReadCounts(scopeKey)
     }
 end function
 
@@ -2848,6 +2846,14 @@ function DiskResolveSearch(request as object, taskCache = invalid as dynamic) as
     end if
 
     print "[SEARCH][CACHE_MISS] qlen=" + Len(normQuery).ToStr() + " filter=" + filter
+
+    ' v3.2.0: Consulta instantanea no indice particionado por letra inicial (search_a.idx..search_z.idx, search_num.idx)
+    if scopeKey <> "" and normQuery <> "" and request.globalSearch = true then
+        fastIdxResp = PartitionSearchLetterIndex(request, normQuery, queryTokens, filter, reqPage, pageSize, favoriteMap, adultMaps, hidden)
+        if fastIdxResp <> invalid then
+            return fastIdxResp
+        end if
+    end if
 
     groups = {live: [], movies: [], series: []}
     totals = {live: 0, movies: 0, series: 0}
@@ -3231,4 +3237,568 @@ function DiskResolveSearch(request as object, taskCache = invalid as dynamic) as
         queryGeneration: SafeToInt(request.queryGeneration, 0)
     }
     return response
+end function
+
+' =============================================================================
+' MOTOR DE CATALOGO PARTICIONADO POR CATEGORIA + INDICE DE BUSCA A-Z (v3.2.0)
+' - Arquivos por categoria: cat_vod_<id>.dat, cat_series_<id>.dat, cat_live_<id>.dat
+' - Contagens exatas + TTL 6h: category_counts.json
+' - Indice de busca por letra: search_a.idx .. search_z.idx, search_num.idx
+'   Formato: type|id|catId|normName|title|poster|year
+' =============================================================================
+
+function PartitionKindToken(kind as string) as string
+    k = LCase(SafeToString(kind, "movies"))
+    if k = "series" or k = "serie" then return "series"
+    if k = "live" or k = "tv" or k = "channel" then return "live"
+    return "vod"
+end function
+
+function PartitionCanonicalKind(kind as string) as string
+    k = LCase(SafeToString(kind, "movies"))
+    if k = "series" or k = "serie" then return "series"
+    if k = "live" or k = "tv" or k = "channel" then return "live"
+    return "movies"
+end function
+
+function PartitionSafeId(rawId as string) as string
+    clean = DiskNormalizeCatId(rawId, "0")
+    out = ""
+    for i = 1 to Len(clean)
+        ch = Mid(clean, i, 1)
+        code = Asc(ch)
+        if (code >= 48 and code <= 57) or (code >= 65 and code <= 90) or (code >= 97 and code <= 122) or code = 95 or code = 45 then
+            out = out + ch
+        else
+            out = out + "_"
+        end if
+    end for
+    if out = "" then return "0"
+    return out
+end function
+
+function PartitionPrefix(scopeKey as string) as string
+    return DiskNavPrimaryRoot() + "jf_p32_" + SearchIndexScopeHash(scopeKey) + "_"
+end function
+
+function PartitionCategoryPath(scopeKey as string, kind as string, categoryId as string) as string
+    return PartitionPrefix(scopeKey) + "cat_" + PartitionKindToken(kind) + "_" + PartitionSafeId(categoryId) + ".dat"
+end function
+
+function PartitionCountsPath(scopeKey as string) as string
+    return PartitionPrefix(scopeKey) + "category_counts.json"
+end function
+
+function PartitionSearchIdxPath(scopeKey as string, bucket as string) as string
+    return PartitionPrefix(scopeKey) + "search_" + bucket + ".idx"
+end function
+
+function PartitionSearchBucketForNorm(normTitle as string) as string
+    if normTitle = "" then return "num"
+    c = Asc(Left(normTitle, 1))
+    if c >= 97 and c <= 122 then return Chr(c)
+    return "num"
+end function
+
+function PartitionSanitizeField(rawVal as dynamic) as string
+    s = SafeToString(rawVal, "").Trim()
+    if s = "" then return ""
+    return s.Replace("|", " ").Replace(Chr(10), " ").Replace(Chr(13), " ")
+end function
+
+function PartitionExtractYear(title as string) as string
+    if Len(title) < 6 then return ""
+    re = CreateObject("roRegex", "\((19[5-9][0-9]|20[0-3][0-9])\)", "")
+    mList = re.Match(title)
+    if type(mList) = "roArray" and mList.Count() >= 2 then return mList[1]
+    return ""
+end function
+
+function PartitionNewEmptyCounts(scopeKey as string) as object
+    liveMap = CreateObject("roAssociativeArray") : liveMap.SetModeCaseSensitive()
+    movMap = CreateObject("roAssociativeArray") : movMap.SetModeCaseSensitive()
+    serMap = CreateObject("roAssociativeArray") : serMap.SetModeCaseSensitive()
+    return {
+        version: 320,
+        scopeKey: scopeKey,
+        ttlSecs: 21600,
+        syncedAt: {live: 0, movies: 0, series: 0},
+        counts: {live: liveMap, movies: movMap, series: serMap}
+    }
+end function
+
+function PartitionReadCounts(scopeKey as string) as object
+    if SafeToString(scopeKey, "") = "" then return PartitionNewEmptyCounts("")
+    path = PartitionCountsPath(scopeKey)
+    fs = CreateObject("roFileSystem")
+    if fs <> invalid and fs.Exists(path) then
+        raw = ReadAsciiFile(path)
+        if raw <> invalid and Len(raw) > 2 then
+            parsed = ParseJson(raw)
+            if type(parsed) = "roAssociativeArray" and SafeToInt(parsed.version, 0) = 320 and type(parsed.counts) = "roAssociativeArray" then
+                if type(parsed.syncedAt) <> "roAssociativeArray" then parsed.syncedAt = {live: 0, movies: 0, series: 0}
+                for each k in ["live", "movies", "series"]
+                    if type(parsed.counts[k]) <> "roAssociativeArray" then
+                        mMap = CreateObject("roAssociativeArray")
+                        mMap.SetModeCaseSensitive()
+                        parsed.counts[k] = mMap
+                    end if
+                end for
+                return parsed
+            end if
+        end if
+    end if
+    return PartitionNewEmptyCounts(scopeKey)
+end function
+
+sub PartitionWriteCounts(scopeKey as string, countsObj as object)
+    if SafeToString(scopeKey, "") = "" or type(countsObj) <> "roAssociativeArray" then return
+    DiskWrite(PartitionCountsPath(scopeKey), FormatJson(countsObj))
+end sub
+
+function PartitionCacheIsFresh(scopeKey as string, kind as string, ttlSecs = 21600 as integer) as boolean
+    cKind = PartitionCanonicalKind(kind)
+    meta = PartitionReadCounts(scopeKey)
+    if type(meta.syncedAt) <> "roAssociativeArray" then return false
+    syncedAt = SafeToInt(meta.syncedAt[cKind], 0)
+    if syncedAt <= 0 then return false
+    nowSecs = CreateObject("roDateTime").AsSeconds()
+    effTtl = ttlSecs
+    if effTtl <= 0 then effTtl = SafeToInt(meta.ttlSecs, 21600)
+    return (nowSecs - syncedAt) >= 0 and (nowSecs - syncedAt) < effTtl
+end function
+
+sub PartitionAppendLinesToFile(path as string, lines as object, overwrite = false as boolean)
+    if path = "" or type(lines) <> "roArray" or lines.Count() = 0 then return
+    payload = lines.Join(Chr(10)) + Chr(10)
+    if overwrite then
+        WriteAsciiFile(path, payload)
+        return
+    end if
+    ba = CreateObject("roByteArray")
+    if ba <> invalid then
+        ba.FromAsciiString(payload)
+        ba.AppendFile(path)
+    end if
+end sub
+
+sub PartitionFlushBuffers(scopeKey as string, kind as string, catBuffers as object, catWritten as object, searchBuffers as object, searchWritten as object)
+    for each cid in catBuffers
+        arr = catBuffers[cid]
+        if type(arr) = "roArray" and arr.Count() > 0 then
+            cPath = PartitionCategoryPath(scopeKey, kind, cid)
+            isFirst = (catWritten[cid] <> true)
+            PartitionAppendLinesToFile(cPath, arr, isFirst)
+            catWritten[cid] = true
+            catBuffers[cid] = []
+        end if
+    end for
+    for each bKey in searchBuffers
+        sArr = searchBuffers[bKey]
+        if type(sArr) = "roArray" and sArr.Count() > 0 then
+            sPath = PartitionSearchIdxPath(scopeKey, bKey)
+            PartitionAppendLinesToFile(sPath, sArr, false)
+            searchWritten[bKey] = true
+            searchBuffers[bKey] = []
+        end if
+    end for
+end sub
+
+sub PartitionRebuildSearchIdxForKind(scopeKey as string, typeTag as string)
+    ' Remove linhas antigas do mesmo typeTag (live/movie/series) apenas ao reindexar o catalogo completo daquele tipo
+    buckets = ["num","a","b","c","d","e","f","g","h","i","j","k","l","m","n","o","p","q","r","s","t","u","v","w","x","y","z"]
+    fs = CreateObject("roFileSystem")
+    if fs = invalid then return
+    prefixMatch = typeTag + "|"
+    pLen = Len(prefixMatch)
+    for each b in buckets
+        sPath = PartitionSearchIdxPath(scopeKey, b)
+        if fs.Exists(sPath) then
+            raw = ReadAsciiFile(sPath)
+            if raw <> invalid and Len(raw) > 0 then
+                kept = []
+                for each ln in raw.Split(Chr(10))
+                    if ln <> "" and Left(ln, pLen) <> prefixMatch then kept.Push(ln)
+                end for
+                if kept.Count() > 0 then
+                    WriteAsciiFile(sPath, kept.Join(Chr(10)) + Chr(10))
+                else
+                    fs.Delete(sPath)
+                end if
+            end if
+        end if
+    end for
+end sub
+
+function PartitionWriteFromManifest(scopeKey as string, kind as string, manifest as object) as object
+    countsMeta = PartitionReadCounts(scopeKey)
+    if SafeToString(scopeKey, "") = "" or manifest = invalid or type(manifest) <> "roAssociativeArray" then return countsMeta
+    cKind = PartitionCanonicalKind(kind)
+    isFullAll = (DiskNormalizeCatId(manifest.categoryId, "") = "all")
+    typeTag = "movie"
+    if cKind = "series" then typeTag = "series"
+    if isFullAll then
+        PartitionRebuildSearchIdxForKind(scopeKey, typeTag)
+        freshMap = CreateObject("roAssociativeArray")
+        freshMap.SetModeCaseSensitive()
+        countsMeta.counts[cKind] = freshMap
+    end if
+    catCounts = countsMeta.counts[cKind]
+    if type(catCounts) <> "roAssociativeArray" then
+        catCounts = CreateObject("roAssociativeArray")
+        catCounts.SetModeCaseSensitive()
+        countsMeta.counts[cKind] = catCounts
+    end if
+
+    catBuffers = CreateObject("roAssociativeArray") : catBuffers.SetModeCaseSensitive()
+    catWritten = CreateObject("roAssociativeArray") : catWritten.SetModeCaseSensitive()
+    searchBuffers = CreateObject("roAssociativeArray") : searchBuffers.SetModeCaseSensitive()
+    searchWritten = CreateObject("roAssociativeArray") : searchWritten.SetModeCaseSensitive()
+    localCatCounts = CreateObject("roAssociativeArray") : localCatCounts.SetModeCaseSensitive()
+    bufferedLines = 0
+    totalUnique = 0
+
+    for pIdx = 0 to SafeToInt(manifest.pages, 0) - 1
+        rows = DiskReadJson(manifest.prefix + "_" + pIdx.ToStr() + ".json")
+        if type(rows) = "roArray" then
+            for each row in rows
+                if type(row) = "roArray" and row.Count() >= 6 then
+                    rId = PartitionSanitizeField(row[0])
+                    rTitle = PartitionSanitizeField(row[1])
+                    rCat = DiskNormalizeCatId(row[2], "0")
+                    rPoster = PartitionSanitizeField(row[3])
+                    rExt = PartitionSanitizeField(row[4])
+                    rAdded = SafeToInt(row[5], 0)
+                    rYear = PartitionExtractYear(rTitle)
+                    totalUnique = totalUnique + 1
+
+                    ' Extrai estritamente category_id e category_ids (nunca mistura categorias)
+                    catTargets = [rCat]
+                    seenC = CreateObject("roAssociativeArray") : seenC.SetModeCaseSensitive()
+                    seenC[rCat] = true
+                    if row.Count() >= 7 and SafeToString(row[6], "") <> "" then
+                        for each pPart in SafeToString(row[6], "").Split(",")
+                            cTok = DiskNormalizeCatId(pPart, "")
+                            if cTok <> "" and cTok <> "0" and seenC[cTok] <> true then
+                                seenC[cTok] = true
+                                catTargets.Push(cTok)
+                            end if
+                        end for
+                    end if
+
+                    datLine = rId + "|" + rTitle + "|" + rCat + "|" + rPoster + "|" + rExt + "|" + rAdded.ToStr() + "|" + rYear
+                    for each targetCid in catTargets
+                        if not isFullAll and targetCid <> DiskNormalizeCatId(manifest.categoryId, "") then
+                            ' Em download de categoria unica, grava apenas itens cujo category_id/category_ids pertence a ela
+                        else
+                            if catBuffers[targetCid] = invalid then catBuffers[targetCid] = []
+                            catBuffers[targetCid].Push(datLine)
+                            localCatCounts[targetCid] = SafeToInt(localCatCounts[targetCid], 0) + 1
+                            bufferedLines = bufferedLines + 1
+                        end if
+                    end for
+
+                    if isFullAll then
+                        normName = SearchNormalizeTitle(rTitle)
+                        bKey = PartitionSearchBucketForNorm(normName)
+                        idxLine = typeTag + "|" + rId + "|" + rCat + "|" + normName + "|" + rTitle + "|" + rPoster + "|" + rYear
+                        if searchBuffers[bKey] = invalid then searchBuffers[bKey] = []
+                        searchBuffers[bKey].Push(idxLine)
+                        bufferedLines = bufferedLines + 1
+                    end if
+
+                    if bufferedLines >= 600 then
+                        PartitionFlushBuffers(scopeKey, cKind, catBuffers, catWritten, searchBuffers, searchWritten)
+                        bufferedLines = 0
+                    end if
+                end if
+            end for
+        end if
+        rows = invalid
+    end for
+    PartitionFlushBuffers(scopeKey, cKind, catBuffers, catWritten, searchBuffers, searchWritten)
+
+    for each lCid in localCatCounts
+        catCounts[lCid] = localCatCounts[lCid]
+    end for
+    if isFullAll then
+        catCounts["all"] = totalUnique
+        countsMeta.syncedAt[cKind] = CreateObject("roDateTime").AsSeconds()
+    end if
+    PartitionWriteCounts(scopeKey, countsMeta)
+    print "[PARTITION][SYNC_SAVED] kind=" + cKind + " cat=" + SafeToString(manifest.categoryId, "all") + " total=" + totalUnique.ToStr() + " buckets=" + localCatCounts.Count().ToStr()
+    return countsMeta
+end function
+
+function PartitionWriteLiveStreams(scopeKey as string, liveItems as object) as object
+    countsMeta = PartitionReadCounts(scopeKey)
+    if SafeToString(scopeKey, "") = "" or type(liveItems) <> "roArray" then return countsMeta
+    PartitionRebuildSearchIdxForKind(scopeKey, "live")
+    freshLive = CreateObject("roAssociativeArray") : freshLive.SetModeCaseSensitive()
+    countsMeta.counts.live = freshLive
+
+    catBuffers = CreateObject("roAssociativeArray") : catBuffers.SetModeCaseSensitive()
+    catWritten = CreateObject("roAssociativeArray") : catWritten.SetModeCaseSensitive()
+    searchBuffers = CreateObject("roAssociativeArray") : searchBuffers.SetModeCaseSensitive()
+    searchWritten = CreateObject("roAssociativeArray") : searchWritten.SetModeCaseSensitive()
+    bufferedLines = 0
+
+    for each ch in liveItems
+        if type(ch) = "roAssociativeArray" then
+            cId = PartitionSanitizeField(SafeToString(ch.id, ""))
+            cTitle = PartitionSanitizeField(SafeToString(ch.title, SafeToString(ch.name, "")))
+            cCat = DiskNormalizeCatId(ch.categoryId, "0")
+            cIcon = PartitionSanitizeField(SafeToString(ch.iconUrl, ""))
+            catTargets = [cCat]
+            seenC = CreateObject("roAssociativeArray") : seenC.SetModeCaseSensitive()
+            seenC[cCat] = true
+            if type(ch.categoryIds) = "roArray" then
+                for each extraC in ch.categoryIds
+                    ecTok = DiskNormalizeCatId(extraC, "")
+                    if ecTok <> "" and ecTok <> "0" and seenC[ecTok] <> true then
+                        seenC[ecTok] = true
+                        catTargets.Push(ecTok)
+                    end if
+                end for
+            end if
+            datLine = cId + "|" + cTitle + "|" + cCat + "|" + cIcon + "|ts|0|"
+            for each tCid in catTargets
+                if catBuffers[tCid] = invalid then catBuffers[tCid] = []
+                catBuffers[tCid].Push(datLine)
+                freshLive[tCid] = SafeToInt(freshLive[tCid], 0) + 1
+                bufferedLines = bufferedLines + 1
+            end for
+            normName = SearchNormalizeTitle(cTitle)
+            bKey = PartitionSearchBucketForNorm(normName)
+            idxLine = "live|" + cId + "|" + cCat + "|" + normName + "|" + cTitle + "|" + cIcon + "|"
+            if searchBuffers[bKey] = invalid then searchBuffers[bKey] = []
+            searchBuffers[bKey].Push(idxLine)
+            bufferedLines = bufferedLines + 1
+            if bufferedLines >= 600 then
+                PartitionFlushBuffers(scopeKey, "live", catBuffers, catWritten, searchBuffers, searchWritten)
+                bufferedLines = 0
+            end if
+        end if
+    end for
+    PartitionFlushBuffers(scopeKey, "live", catBuffers, catWritten, searchBuffers, searchWritten)
+    freshLive["all"] = liveItems.Count()
+    countsMeta.syncedAt.live = CreateObject("roDateTime").AsSeconds()
+    PartitionWriteCounts(scopeKey, countsMeta)
+    print "[PARTITION][SYNC_SAVED] kind=live total=" + liveItems.Count().ToStr() + " buckets=" + freshLive.Count().ToStr()
+    return countsMeta
+end function
+
+function PartitionReadCategoryPage(scopeKey as string, kind as string, category as string, page as integer, pageSize as integer, adultMap as dynamic, hidden as dynamic, favoriteIds as dynamic) as dynamic
+    cPath = PartitionCategoryPath(scopeKey, kind, category)
+    fs = CreateObject("roFileSystem")
+    if fs = invalid or not fs.Exists(cPath) then return invalid
+    raw = ReadAsciiFile(cPath)
+    if raw = invalid then return invalid
+    size = pageSize
+    if size < 1 or size > 50 then size = 15
+    reqPage = page
+    if reqPage < 0 then reqPage = 0
+    skip = reqPage * size
+    mediaType = "movie"
+    if kind = "series" then mediaType = "series"
+    if kind = "live" then mediaType = "live"
+
+    result = {items: [], totalCount: 0, page: reqPage, favoriteIds: {}, residentCount: 0, resolvePath: "partition"}
+    lines = raw.Split(Chr(10))
+    raw = ""
+    for each ln in lines
+        if ln <> "" then
+            parts = ln.Split("|")
+            if parts.Count() >= 6 then
+                rId = parts[0]
+                rTitle = parts[1]
+                rCat = parts[2]
+                rPoster = parts[3]
+                rExt = parts[4]
+                rAdded = SafeToInt(parts[5], 0)
+                rYear = ""
+                if parts.Count() >= 7 then rYear = parts[6]
+                isAdult = false
+                if adultMap <> invalid and type(adultMap) = "roAssociativeArray" then
+                    if adultMap[rCat] = true then isAdult = true
+                end if
+                if not isAdult and IsAdultCategoryText(rTitle) then isAdult = true
+                if not isAdult and not CategoryIsHidden(hidden, kind, rCat) then
+                    if result.totalCount >= skip and result.items.Count() < size then
+                        item = {
+                            id: rId,
+                            title: rTitle,
+                            name: rTitle,
+                            categoryId: rCat,
+                            iconUrl: rPoster,
+                            containerExtension: rExt,
+                            addedTimestamp: rAdded,
+                            year: rYear,
+                            itemType: mediaType,
+                            contentType: mediaType
+                        }
+                        if kind = "series" then
+                            item.seriesId = SafeToInt(rId, 0)
+                        else
+                            item.streamId = SafeToInt(rId, 0)
+                        end if
+                        result.items.Push(item)
+                        key = mediaType + ":" + rId
+                        if type(favoriteIds) = "roAssociativeArray" then result.favoriteIds[key] = (favoriteIds[key] = true)
+                    end if
+                    result.totalCount = result.totalCount + 1
+                end if
+            end if
+        end if
+    end for
+    result.residentCount = result.items.Count()
+    return result
+end function
+
+function PartitionSearchLetterIndex(request as object, normQuery as string, queryTokens as object, filter as string, reqPage as integer, pageSize as integer, favoriteMap as object, adultMaps as object, hidden as object) as dynamic
+    scopeKey = SafeToString(request.scopeKey, "")
+    if scopeKey = "" or normQuery = "" then return invalid
+    countsMeta = PartitionReadCounts(scopeKey)
+    hasMoviesIdx = (SafeToInt(countsMeta.syncedAt.movies, 0) > 0)
+    hasSeriesIdx = (SafeToInt(countsMeta.syncedAt.series, 0) > 0)
+    hasLiveIdx = (SafeToInt(countsMeta.syncedAt.live, 0) > 0)
+    if not hasMoviesIdx and not hasSeriesIdx and not hasLiveIdx then return invalid
+
+    clockFast = PerfStart()
+    fs = CreateObject("roFileSystem")
+    if fs = invalid then return invalid
+
+    firstBucket = PartitionSearchBucketForNorm(normQuery)
+    scanOrder = [firstBucket]
+    if Len(normQuery) >= 2 then
+        allBuckets = ["num","a","b","c","d","e","f","g","h","i","j","k","l","m","n","o","p","q","r","s","t","u","v","w","x","y","z"]
+        for each b in allBuckets
+            if b <> firstBucket then scanOrder.Push(b)
+        end for
+    end if
+
+    groups = {live: [], movies: [], series: []}
+    totals = {live: 0, movies: 0, series: 0}
+    seenIds = CreateObject("roAssociativeArray") : seenIds.SetModeCaseSensitive()
+    filesRead = 0
+
+    for each bucket in scanOrder
+        sPath = PartitionSearchIdxPath(scopeKey, bucket)
+        if fs.Exists(sPath) then
+            raw = ReadAsciiFile(sPath)
+            if raw <> invalid and Len(raw) > 0 then
+                filesRead = filesRead + 1
+                for each ln in raw.Split(Chr(10))
+                    if ln <> "" then
+                        ' type|id|catId|normName|title|poster|year
+                        parts = ln.Split("|")
+                        if parts.Count() >= 6 then
+                            tTag = parts[0]
+                            kindKey = "movies"
+                            if tTag = "series" then kindKey = "series"
+                            if tTag = "live" then kindKey = "live"
+                            allowFilter = (filter = "all" or filter = tTag)
+                            if allowFilter then
+                                normName = parts[3]
+                                if SearchMatchesNormalized(normName, normQuery, queryTokens) then
+                                    rId = parts[1]
+                                    rCat = parts[2]
+                                    dedupKey = tTag + ":" + rId
+                                    if seenIds[dedupKey] <> true then
+                                        if not CategoryIsHidden(hidden, kindKey, rCat) then
+                                            aMap = adultMaps[kindKey]
+                                            isAd = false
+                                            if aMap <> invalid and aMap[rCat] = true then isAd = true
+                                            if not isAd and IsAdultCategoryText(parts[4]) then isAd = true
+                                            if not isAd then
+                                                seenIds[dedupKey] = true
+                                                kPage = reqPage
+                                                if filter = "all" and type(request.sourcePages) = "roAssociativeArray" then kPage = SafeToInt(request.sourcePages[kindKey], 0)
+                                                if kPage < 0 then kPage = 0
+                                                kSkip = kPage * pageSize
+                                                if totals[kindKey] >= kSkip and groups[kindKey].Count() < pageSize then
+                                                    rYear = ""
+                                                    if parts.Count() >= 7 then rYear = parts[6]
+                                                    it = {
+                                                        id: rId,
+                                                        title: parts[4],
+                                                        name: parts[4],
+                                                        categoryId: rCat,
+                                                        iconUrl: parts[5],
+                                                        year: rYear,
+                                                        itemType: tTag,
+                                                        contentType: tTag
+                                                    }
+                                                    if tTag = "series" then it.seriesId = SafeToInt(rId, 0) else it.streamId = SafeToInt(rId, 0)
+                                                    groups[kindKey].Push(it)
+                                                end if
+                                                totals[kindKey] = totals[kindKey] + 1
+                                            end if
+                                        end if
+                                    end if
+                                end if
+                            end if
+                        end if
+                    end if
+                end for
+            end if
+        end if
+    end for
+
+    items = []
+    grandTotal = totals.live + totals.movies + totals.series
+    selectedTotal = grandTotal
+    if filter = "live" then
+        items = groups.live : selectedTotal = totals.live
+    else if filter = "movie" then
+        items = groups.movies : selectedTotal = totals.movies
+    else if filter = "series" then
+        items = groups.series : selectedTotal = totals.series
+    else
+        for each k in ["live", "movies", "series"]
+            for each gIt in groups[k]
+                items.Push(gIt)
+            end for
+        end for
+    end if
+
+    respFavs = {}
+    for each outItem in items
+        itKey = NormalizeMediaTypeKey(SafeToString(outItem.itemType, "live")) + ":" + SafeToString(outItem.id, "")
+        respFavs[itKey] = (favoriteMap[itKey] = true)
+    end for
+
+    allComplete = (hasMoviesIdx and hasSeriesIdx)
+    states = {live: "ready", movies: "ready", series: "ready"}
+    if not hasMoviesIdx then states.movies = "indexing"
+    if not hasSeriesIdx then states.series = "indexing"
+    pendingKind = ""
+    if not hasMoviesIdx then pendingKind = "movies" else if not hasSeriesIdx then pendingKind = "series"
+
+    elapsedMs = clockFast.TotalMilliseconds()
+    print "[SEARCH][PARTITION_IDX_MS] bucket=" + firstBucket + " files=" + filesRead.ToStr() + " live=" + totals.live.ToStr() + " movies=" + totals.movies.ToStr() + " series=" + totals.series.ToStr() + " ms=" + elapsedMs.ToStr()
+    return {
+        items: items,
+        groups: groups,
+        sourceTotals: totals,
+        sourceStates: states,
+        sourceResults: {},
+        searchCursors: {},
+        corruptSegments: {movies: [], series: []},
+        liveGroupHints: [],
+        hasContinuation: false,
+        partial: false,
+        allSourcesComplete: allComplete,
+        indexPending: pendingKind,
+        totalCount: selectedTotal,
+        grandTotal: grandTotal,
+        page: reqPage,
+        favoriteIds: respFavs,
+        residentCount: items.Count(),
+        pendingNetwork: (pendingKind <> ""),
+        searchProgressText: SafeToString(request.searchProgressText, ""),
+        searchFailed: false,
+        scanMode: "partition_idx",
+        queryGeneration: SafeToInt(request.queryGeneration, 0)
+    }
 end function

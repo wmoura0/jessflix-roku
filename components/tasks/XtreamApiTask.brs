@@ -245,12 +245,19 @@ sub executeXtreamRequest()
         if type(json) = "roArray" then totalRawCount = json.Count()
         items = ParseCompleteXtreamCatalog(json, reqType)
         json = invalid
+        liveCountsMeta = invalid
+        if catId = "all" then
+            sidxScopeLive = SafeToString(m.top.favoriteScopeKey, "")
+            if sidxScopeLive = "" then sidxScopeLive = BuildAccountScopeKey(cleanServer, user)
+            liveCountsMeta = PartitionWriteLiveStreams(sidxScopeLive, items)
+        end if
         resPayload = {
             requestToken: token,
             requestType: reqType,
             categoryId: catId,
             isSuccess: true,
             items: items,
+            categoryCounts: liveCountsMeta,
             isTruncated: false,
             totalCount: totalRawCount,
             diagnostics: {
@@ -637,6 +644,11 @@ sub executeDiskCatalog(url as string, scope as string, reqType as string, catego
                     if (category = "all" or cachedManifest.filterIgnored <> true) and not SearchIndexHasValidSegment(sidxScopeKey, kind, category) then
                         SearchIndexWriteFromNavManifest(sidxScopeKey, kind, category, cachedManifest, secrets)
                     end if
+                    if category = "all" and not PartitionCacheIsFresh(sidxScopeKey, kind, 21600) then
+                        response.categoryCounts = PartitionWriteFromManifest(sidxScopeKey, kind, cachedManifest)
+                    else
+                        response.categoryCounts = PartitionReadCounts(sidxScopeKey)
+                    end if
                     elapsedDiskHit = clockLookup.TotalMilliseconds()
                     print "[CATEGORY][CACHE_HIT] kind=" + kind + " category=" + category + " elapsedMs=" + elapsedDiskHit.ToStr() + " source=disk"
                     print "[JESSFLIX_LOG][CATEGORY_CACHE_HIT] kind=" + kind
@@ -774,6 +786,7 @@ sub executeDiskCatalog(url as string, scope as string, reqType as string, catego
                         response.sidxSegment = sidxSeg
                         response.sidxIndexed = true
                     end if
+                    response.categoryCounts = PartitionWriteFromManifest(sidxScopeKey, kind, manifest)
                 end if
                 if m.top.searchIndex = true then
                     totalCatMs = elapsedNetwork + elapsedParse
