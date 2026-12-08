@@ -1206,7 +1206,6 @@ sub onScreenNavigateBack(event = invalid as dynamic)
     if m.activeView="section" or m.activeView="search" or m.activeView="settings" then
         m.navStack=[]
         navigateToView("home",false)
-        onGlobalSidebarRequested()
         return
     end if
     while m.navStack.Count() > 0
@@ -4954,6 +4953,14 @@ sub updateFigmaChrome()
 end sub
 sub onGlobalSidebarRequested()
     if m.figmaSidebar=invalid then return
+    if m.activeView="home" then
+        m.figmaSidebar.visible=false
+        if m.homeScreen<>invalid then
+            m.homeScreen.sidebarFocused=false
+            m.homeScreen.callFunc("restoreFocus")
+        end if
+        return
+    end if
     m.figmaSidebar.visible=true
     node=navigationNode(m.activeView)
     if node<>invalid then node.sidebarFocused=true

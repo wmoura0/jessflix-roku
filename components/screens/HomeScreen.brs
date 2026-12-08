@@ -327,7 +327,20 @@ sub refreshHeroContent()
     if m.heroMetaLabel <> invalid then m.heroMetaLabel.text = metaParts.Join("  •  ")
 
     rawTitle = SafeToString(item.title, SafeToString(item.name, "JessFlix")).Trim()
-    if m.heroTitleLabel <> invalid then m.heroTitleLabel.text = UCase(rawTitle)
+    if m.heroTitleLabel <> invalid then
+        titleUpper = UCase(rawTitle)
+        tLen = Len(titleUpper)
+        heroFontSize = 52
+        if tLen > 54 then
+            heroFontSize = 30
+        else if tLen > 36 then
+            heroFontSize = 36
+        else if tLen > 22 then
+            heroFontSize = 42
+        end if
+        UiFont(m.heroTitleLabel, heroFontSize, true)
+        m.heroTitleLabel.text = titleUpper
+    end if
 
     descTxt = SafeToString(item.plot, SafeToString(item.subtitle, "")).Trim()
     if descTxt = "" then descTxt = "Disponível no catálogo completo JessFlix em alta definição na sua Roku TV."

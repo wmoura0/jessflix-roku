@@ -45,11 +45,11 @@
         <Label id="heroTagLabel" translation="[56, 124]" width="212" height="34" horizAlign="center" vertAlign="center" font="font:SmallBoldSystemFont" color="0xF7F7FAFF" text="DESTAQUE" />
         <Label id="heroMetaLabel" translation="[284, 124]" width="840" height="34" vertAlign="center" font="font:SmallBoldSystemFont" color="0xD6DAE8FF" text="Catálogo JessFlix" />
 
-        <!-- Título Hero Grande -->
-        <Label id="heroTitleLabel" translation="[56, 168]" width="820" height="118" wrap="true" maxLines="2" font="font:LargeBoldSystemFont" color="0xFFFFFFFF" text="JESSFLIX" />
+        <!-- Título Hero Grande (largura total sem sidebar; fonte adaptativa sem corte) -->
+        <Label id="heroTitleLabel" translation="[56, 162]" width="1020" height="128" wrap="true" maxLines="2" ellipsizeOnBoundary="word" font="font:LargeBoldSystemFont" color="0xFFFFFFFF" text="JESSFLIX" />
 
         <!-- Sinopse em até 2 linhas -->
-        <Label id="heroDescLabel" translation="[56, 294]" width="780" height="72" wrap="true" maxLines="2" font="font:SmallSystemFont" color="0xCFD4E4FF" text="Explore filmes, séries e canais ao vivo no seu dispositivo Roku TV." />
+        <Label id="heroDescLabel" translation="[56, 298]" width="920" height="72" wrap="true" maxLines="2" font="font:SmallSystemFont" color="0xCFD4E4FF" text="Explore filmes, séries e canais ao vivo no seu dispositivo Roku TV." />
 
         <!-- Botões Hero em Pílulas Arredondadas (Assistir vermelho, Favoritar, Info circular) + Carrossel -->
         <Group id="heroBtnPlay" translation="[56, 386]">
