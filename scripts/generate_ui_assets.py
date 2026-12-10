@@ -209,6 +209,17 @@ def save_gradients() -> None:
         vrows.append(pixel * vw)
     write_png(OUT_DIR / "grad_hero_bottom.png", vw, vh, vrows)
 
+    # Vertical top-nav fade gradient (#0E1015 84% top -> 0% bottom) for clean floating header
+    tw, th = 64, 140
+    trows = []
+    for y in range(th):
+        t = y / float(th - 1)
+        a = clamp(((1.0 - t) ** 1.45) * 0.84, 0.0, 1.0)
+        alpha_byte = int(a * 255.0)
+        pixel = bytes((base_r, base_g, base_b, alpha_byte))
+        trows.append(pixel * tw)
+    write_png(OUT_DIR / "grad_top_nav.png", tw, th, trows)
+
 
 def point_seg_dist(px: float, py: float, ax: float, ay: float, bx: float, by: float) -> float:
     vx, vy = bx - ax, by - ay
@@ -352,9 +363,9 @@ def save_icons() -> None:
 def main() -> None:
     OUT_DIR.mkdir(parents=True, exist_ok=True)
 
-    # 1. Rounded MaskGroup masks
-    save_mask("mask_poster_rounded.png", 210, 315, 14.0)
-    save_mask("mask_card_wide.png", 320, 180, 14.0)
+    # 1. Rounded MaskGroup masks (unmistakable rounded corners on 720p/1080p TVs)
+    save_mask("mask_poster_rounded.png", 210, 315, 18.0)
+    save_mask("mask_card_wide.png", 320, 180, 16.0)
 
     # 2. 9-patch rounded surfaces (.9.png)
     # Primary accent coral-red (#E54858) pill
@@ -367,27 +378,27 @@ def main() -> None:
     save_nine_patch("sidebar_focus.9.png", 64, 48, 10.0, (214, 220, 226, 255))
     # Small white rounded badge (NOVO)
     save_nine_patch("badge_new.9.png", 56, 28, 14.0, (244, 246, 249, 245))
-    # Subtle light poster focus ring (#E2E8F0, 14px radius + soft glow, transparent interior)
+    # Subtle light poster focus ring (#E2E8F0, 18px radius + soft glow, transparent interior)
     save_nine_patch(
         "poster_focus_ring.9.png",
-        64,
-        64,
-        14.0,
+        68,
+        68,
+        18.0,
         (0, 0, 0, 0),
-        (226, 232, 240, 245),
+        (226, 232, 240, 248),
         3.0,
         (226, 232, 240, 95),
         5.0,
         inset=5.0,
-        stretch_margin=22,
+        stretch_margin=24,
     )
     # Live TV focused channel row (#E2E8F0 rounded 12px)
     save_nine_patch("channel_row_focus.9.png", 64, 56, 12.0, (226, 232, 240, 255))
     # Search keyboard keys (focus #E2E8F0 vs idle #1A1E26 with subtle border)
     save_nine_patch("key_focus.9.png", 52, 52, 10.0, (226, 232, 240, 255))
     save_nine_patch("key_idle.9.png", 52, 52, 10.0, (26, 30, 38, 245), (50, 58, 72, 180), 1.2)
-    # Dark rounded card container (#1A1E26 with 1px subtle border, 12px radius)
-    save_nine_patch("card_dark.9.png", 64, 64, 12.0, (26, 30, 38, 245), (48, 56, 70, 160), 1.2)
+    # Dark rounded card container (#1A1E26 with 1px subtle border, 16px radius)
+    save_nine_patch("card_dark.9.png", 64, 64, 16.0, (26, 30, 38, 245), (48, 56, 70, 160), 1.2)
     # Focus ring for rounded pills (#E2E8F0)
     save_nine_patch("pill_focus.9.png", 88, 60, 30.0, (0, 0, 0, 0), (226, 232, 240, 255), 3.0, stretch_margin=30)
 

@@ -48,27 +48,27 @@ sub init()
 
     m.releasesRowGroup = m.top.findNode("releasesRowGroup")
     m.releasesRowTitleLabel = m.top.findNode("releasesRowTitleLabel")
-    m.relCards = collectRailCards("relCard", 6)
+    m.relCards = collectRailCards("relCard", 5)
 
     m.cwRowGroup = m.top.findNode("cwRowGroup")
     m.cwCountLabel = m.top.findNode("cwCountLabel")
-    m.cwCards = collectRailCards("cwCard", 6)
+    m.cwCards = collectRailCards("cwCard", 5)
 
     m.mostWatchedRowGroup = m.top.findNode("mostWatchedRowGroup")
     m.mostWatchedTitleLabel = m.top.findNode("mostWatchedTitleLabel")
-    m.mwCards = collectRailCards("mwCard", 6)
+    m.mwCards = collectRailCards("mwCard", 5)
 
     m.moviesRowGroup = m.top.findNode("moviesRowGroup")
     m.moviesRowTitleLabel = m.top.findNode("moviesRowTitleLabel")
-    m.movCards = collectRailCards("movCard", 6)
+    m.movCards = collectRailCards("movCard", 5)
 
     m.seriesRowGroup = m.top.findNode("seriesRowGroup")
     m.seriesRowTitleLabel = m.top.findNode("seriesRowTitleLabel")
-    m.serCards = collectRailCards("serCard", 6)
+    m.serCards = collectRailCards("serCard", 5)
 
     m.favoritesRowGroup = m.top.findNode("favoritesRowGroup")
     m.favoritesRowTitleLabel = m.top.findNode("favoritesRowTitleLabel")
-    m.favCards = collectRailCards("favCard", 6)
+    m.favCards = collectRailCards("favCard", 5)
 
     m.stateBannerGroup = m.top.findNode("stateBannerGroup")
     m.stateBannerHeader = m.top.findNode("stateBannerHeader")
@@ -168,13 +168,17 @@ sub syncModelHelpers()
     if type(m.model) <> "roAssociativeArray" then return
     m.futebolCat = m.model.futebolCategory
     if type(m.model.heroItems) = "roArray" and m.model.heroItems.Count() > 0 then
-        m.heroItems = m.model.heroItems
+        trimmedHero = []
+        for each hCand in m.model.heroItems
+            if trimmedHero.Count() < 6 then trimmedHero.Push(hCand)
+        end for
+        m.heroItems = trimmedHero
     else
         builtHero = []
         for each srcList in [m.model.releases, m.model.recentMovies, m.model.recentSeries, m.model.continueWatching]
             if type(srcList) = "roArray" then
                 for each cand in srcList
-                    if builtHero.Count() < 8 then builtHero.Push(cand)
+                    if builtHero.Count() < 6 then builtHero.Push(cand)
                 end for
             end if
         end for
@@ -199,15 +203,15 @@ sub rebuildTopNavLayout()
         m.visibleNavIndices = [0, 1, 2, 3, 5, 6, 7]
     end if
     widths = [106, 118, 108, 104, 118]
-    curX = 256
+    curX = 268
     for i = 0 to 4
         btn = m.topNavBtns[i]
         if btn <> invalid then
             showBtn = (i <> 4 or hasFut)
             btn.visible = showBtn
             if showBtn then
-                btn.translation = [curX, 18]
-                curX = curX + widths[i] + 18
+                btn.translation = [curX, 20]
+                curX = curX + widths[i] + 20
             end if
         end if
     end for
@@ -324,7 +328,8 @@ sub refreshHeroContent()
     if normType = "series" then typeStr = "Série"
     if normType = "live" then typeStr = "Ao vivo"
 
-    tagStr = "TOP " + (m.heroIndex + 1).ToStr() + " DA SEMANA"
+    tagStr = "DESTAQUE"
+    if m.heroIndex > 0 then tagStr = "TOP " + (m.heroIndex + 1).ToStr()
     if item.isProgress = true or SafeToInt(item.positionSecs, 0) >= 10 then
         tagStr = "CONTINUAR"
     end if
@@ -334,7 +339,7 @@ sub refreshHeroContent()
     yr = SafeToString(item.year, SafeToString(item.releaseDate, "")).Trim()
     if Len(yr) >= 4 then metaParts.Push(Left(yr, 4))
     catTxt = SanitizeCategoryDisplayName(SafeToString(item.groupTitle, SafeToString(item.genre, "")), "")
-    if catTxt <> "" then metaParts.Push(catTxt)
+    if catTxt <> "" and Len(catTxt) <= 28 then metaParts.Push(catTxt)
     if m.heroMetaLabel <> invalid then m.heroMetaLabel.text = metaParts.Join("  ·  ")
     rat = SafeToString(item.rating, "").Trim()
     if m.heroRatingGroup <> invalid and m.heroRatingLabel <> invalid then
@@ -431,7 +436,7 @@ sub populatePosterRail(cards as object, items as object, badgeLabel as string, i
     for i = 0 to cards.Count() - 1
         card = cards[i]
         if card <> invalid then
-            if i < 7 and i < items.Count() then
+            if i < 6 and i < items.Count() then
                 item = items[i]
                 card.visible = true
                 card.titleText = SafeToString(item.title, SafeToString(item.name, "Título"))
@@ -492,20 +497,20 @@ sub rebuildDynamicRowsLayout()
     totalContent = rels.Count() + cws.Count() + mws.Count() + movs.Count() + sers.Count() + favs.Count()
 
     railSpecs = [
-        {kind: "releases", group: m.releasesRowGroup, cards: m.relCards, items: rels, badge: "NOVO", cw: false, h: 524},
-        {kind: "cw", group: m.cwRowGroup, cards: m.cwCards, items: cws, badge: "", cw: true, h: 524},
-        {kind: "most_watched", group: m.mostWatchedRowGroup, cards: m.mwCards, items: mws, badge: "", cw: false, h: 524},
-        {kind: "movies", group: m.moviesRowGroup, cards: m.movCards, items: movs, badge: "", cw: false, h: 524},
-        {kind: "series", group: m.seriesRowGroup, cards: m.serCards, items: sers, badge: "", cw: false, h: 524},
-        {kind: "favorites", group: m.favoritesRowGroup, cards: m.favCards, items: favs, badge: "", cw: false, h: 524}
+        {kind: "releases", group: m.releasesRowGroup, cards: m.relCards, items: rels, badge: "", cw: false, h: 568},
+        {kind: "cw", group: m.cwRowGroup, cards: m.cwCards, items: cws, badge: "", cw: true, h: 568},
+        {kind: "most_watched", group: m.mostWatchedRowGroup, cards: m.mwCards, items: mws, badge: "", cw: false, h: 568},
+        {kind: "movies", group: m.moviesRowGroup, cards: m.movCards, items: movs, badge: "", cw: false, h: 568},
+        {kind: "series", group: m.seriesRowGroup, cards: m.serCards, items: sers, badge: "", cw: false, h: 568},
+        {kind: "favorites", group: m.favoritesRowGroup, cards: m.favCards, items: favs, badge: "", cw: false, h: 568}
     ]
 
     for each spec in railSpecs
         if spec.group <> invalid then
             if spec.items.Count() > 0 then
                 spec.group.visible = true
-                spec.group.translation = [56, curY]
-                m.dynamicRows.Push({kind: spec.kind, group: spec.group, cards: spec.cards, items: spec.items, badge: spec.badge, cw: spec.cw, topY: 486 + curY, height: spec.h})
+                spec.group.translation = [64, curY]
+                m.dynamicRows.Push({kind: spec.kind, group: spec.group, cards: spec.cards, items: spec.items, badge: spec.badge, cw: spec.cw, topY: 526 + curY, height: spec.h})
                 curY = curY + spec.h
             else
                 spec.group.visible = false
@@ -516,7 +521,7 @@ sub rebuildDynamicRowsLayout()
 
     if m.cwCountLabel <> invalid then
         if cws.Count() > 0 then
-            m.cwCountLabel.text = cws.Count().ToStr() + " em andamento • [OK] Retomar • [*] Gerenciar"
+            m.cwCountLabel.text = "[OK] Retomar • [*] Opções"
         else
             m.cwCountLabel.text = ""
         end if
@@ -524,7 +529,7 @@ sub rebuildDynamicRowsLayout()
 
     if totalContent = 0 then
         m.stateBannerGroup.visible = true
-        m.stateBannerGroup.translation = [56, curY]
+        m.stateBannerGroup.translation = [64, curY]
         if m.isLoadingCatalog then
             m.stateBannerHeader.text = "Sincronizando seu catálogo de filmes, séries e canais ao vivo..."
             m.stateCard0.titleText = "Sincronizando..."
@@ -536,7 +541,7 @@ sub rebuildDynamicRowsLayout()
             m.stateCard0.titleText = "Configurar Lista"
         end if
         m.stateCard1.titleText = "Configurações"
-        m.dynamicRows.Push({kind: "state", items: [{}, {}], cards: invalid, topY: 486 + curY, height: 180})
+        m.dynamicRows.Push({kind: "state", items: [{}, {}], cards: invalid, topY: 526 + curY, height: 180})
     else
         m.stateBannerGroup.visible = false
     end if
@@ -565,7 +570,7 @@ sub updateViewportScroll()
         dynIdx = m.focusRow - 2
         if dynIdx >= m.dynamicRows.Count() then dynIdx = m.dynamicRows.Count() - 1
         if dynIdx >= 1 then
-            rowTop = SafeToInt(m.dynamicRows[dynIdx].topY, 486)
+            rowTop = SafeToInt(m.dynamicRows[dynIdx].topY, 526)
             nextScrollY = -(rowTop - 128)
             if nextScrollY > 0 then nextScrollY = 0
         end if
@@ -590,7 +595,7 @@ function getMaxColForRow(rowIdx as integer) as integer
     dynIdx = rowIdx - 2
     if dynIdx >= 0 and dynIdx < m.dynamicRows.Count() then
         cnt = m.dynamicRows[dynIdx].items.Count()
-        if cnt > 7 then cnt = 7
+        if cnt > 6 then cnt = 6
         if cnt > 0 then return cnt - 1
     end if
     return 0
@@ -623,7 +628,7 @@ sub refreshFocusVisuals()
         lbl = m.topNavLbls[realIdx]
         bar = m.topNavBars[realIdx]
         if realIdx <= 4 then
-            if bgNode <> invalid then bgNode.visible = (isFocusedBtn or isCurrentTab)
+            if bgNode <> invalid then bgNode.visible = false
             if lbl <> invalid then
                 if isFocusedBtn or isCurrentTab then lbl.color = "0xFFFFFFFF" else lbl.color = "0x9BA3B4FF"
             end if
@@ -632,6 +637,7 @@ sub refreshFocusVisuals()
                 if isFocusedBtn then bar.color = "0xE2E8F0FF" else bar.color = "0xE54858FF"
             end if
         else
+            if bgNode <> invalid then bgNode.visible = isFocusedBtn
             if bNode <> invalid then bNode.visible = isFocusedBtn
         end if
     end for
