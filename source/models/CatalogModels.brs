@@ -25,9 +25,17 @@ end function
 function SafeToInt(rawValue as dynamic, defaultInt = 0 as integer) as integer
     if rawValue = invalid then return defaultInt
     t = type(rawValue)
-    if t = "roInt" or t = "roInteger" or t = "Integer" or t = "LongInteger" then
-        return int(rawValue)
-    else if t = "roFloat" or t = "Float" or t = "roDouble" or t = "Double" then
+    if t = "roInt" or t = "roInteger" or t = "Integer" then
+        return rawValue
+    else if t = "LongInteger" or t = "roLongInteger" then
+        if rawValue > 2147483647& then return 2147483647
+        if rawValue < -2147483648& then return -2147483648
+        return rawValue
+    else if t = "roDouble" or t = "Double" then
+        if rawValue > 2147483647.0# then return 2147483647
+        if rawValue < -2147483648.0# then return -2147483648
+        return Fix(rawValue)
+    else if t = "roFloat" or t = "Float" then
         return int(rawValue)
     else if t = "roString" or t = "String" then
         trimmed = rawValue.Trim()

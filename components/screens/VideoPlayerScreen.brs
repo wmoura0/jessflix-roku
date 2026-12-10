@@ -178,6 +178,99 @@ function liveStageElapsedMs() as integer
     return 0
 end function
 
+function getLiveFormatCachePath(useTmp = false as boolean) as string
+    if useTmp then return "tmp:/jf_live_fmt_v1.json"
+    return "cachefs:/jf_live_fmt_v1.json"
+end function
+
+sub ensureLiveFormatMemoryLoaded()
+    if type(m.liveFormatMem) = "roAssociativeArray" then return
+    m.liveFormatMem = {}
+    fs = CreateObject("roFileSystem")
+    if fs = invalid then return
+    for each p in [getLiveFormatCachePath(false), getLiveFormatCachePath(true)]
+        if fs.Exists(p) then
+            raw = ReadAsciiFile(p)
+            if raw <> invalid and Len(raw) > 2 then
+                parsed = ParseJson(raw)
+                if type(parsed) = "roAssociativeArray" then
+                    m.liveFormatMem = parsed
+                    return
+                end if
+            end if
+        end if
+    end for
+end sub
+
+function getMemorizedLiveFormat(streamId as string) as string
+    sid = SafeToString(streamId, "").Trim()
+    if sid = "" then return ""
+    ensureLiveFormatMemoryLoaded()
+    entry = m.liveFormatMem[sid]
+    if type(entry) <> "roAssociativeArray" then return ""
+    nowSecs = CreateObject("roDateTime").AsSeconds()
+    age = nowSecs - SafeToInt(entry.ts, 0)
+    if age < 0 or age > 86400 then
+        m.liveFormatMem.Delete(sid)
+        return ""
+    end if
+    fmt = LCase(SafeToString(entry.fmt, ""))
+    if fmt = "hls" or fmt = "ts" then return fmt
+    return ""
+end function
+
+sub saveMemorizedLiveFormat(streamId as string, fmt as string)
+    sid = SafeToString(streamId, "").Trim()
+    cleanFmt = LCase(SafeToString(fmt, "").Trim())
+    if sid = "" or (cleanFmt <> "hls" and cleanFmt <> "ts") then return
+    ensureLiveFormatMemoryLoaded()
+    nowSecs = CreateObject("roDateTime").AsSeconds()
+    prev = m.liveFormatMem[sid]
+    if type(prev) = "roAssociativeArray" and LCase(SafeToString(prev.fmt, "")) = cleanFmt and (nowSecs - SafeToInt(prev.ts, 0)) < 3600 then
+        return
+    end if
+    m.liveFormatMem[sid] = { fmt: cleanFmt, ts: nowSecs }
+    ' Limita a 256 canais memorizados
+    if m.liveFormatMem.Count() > 256 then
+        oldestKey = ""
+        oldestTs = nowSecs + 1
+        for each k in m.liveFormatMem
+            e = m.liveFormatMem[k]
+            if type(e) = "roAssociativeArray" and SafeToInt(e.ts, 0) < oldestTs then
+                oldestTs = SafeToInt(e.ts, 0)
+                oldestKey = k
+            end if
+        end for
+        if oldestKey <> "" then m.liveFormatMem.Delete(oldestKey)
+    end if
+    payload = FormatJson(m.liveFormatMem)
+    if not WriteAsciiFile(getLiveFormatCachePath(false), payload) then
+        WriteAsciiFile(getLiveFormatCachePath(true), payload)
+    end if
+end sub
+
+function prioritizeMemorizedLiveCandidates(candidates as object, streamId as string) as object
+    m.liveFormatSource = "default"
+    if type(candidates) <> "roArray" or candidates.Count() <= 1 then return candidates
+    memFmt = getMemorizedLiveFormat(streamId)
+    if memFmt = "" then return candidates
+    preferred = []
+    others = []
+    for each cand in candidates
+        if type(cand) = "roAssociativeArray" and LCase(SafeToString(cand.streamFormat, "")) = memFmt then
+            preferred.Push(cand)
+        else
+            others.Push(cand)
+        end if
+    end for
+    if preferred.Count() = 0 then return candidates
+    m.liveFormatSource = "memorized"
+    for each o in others
+        preferred.Push(o)
+    end for
+    return preferred
+end function
+
 function normalizeRokuStreamFormat(rawFmt as string, streamUrl as string, isLive as boolean) as string
     fLower = LCase(SafeToString(rawFmt, ""))
     uLower = LCase(SafeToString(streamUrl, ""))
@@ -273,6 +366,7 @@ sub onPlaybackRequestChanged()
     m.osdOverlay.visible = not m.top.previewMode
 
     m.candidates = normalizeCandidatesList(req.candidates, req.streamUrl, req.streamFormat, isLive)
+    if isLive then m.candidates = prioritizeMemorizedLiveCandidates(m.candidates, SafeToString(req.id, ""))
     m.candidateIndex = findNextValidCandidateIndex(0)
 
     if isLive then
@@ -280,7 +374,7 @@ sub onPlaybackRequestChanged()
         for each cItem in m.candidates
             if type(cItem) = "roAssociativeArray" then cFmts.Push(SafeToString(cItem.streamFormat, "hls"))
         end for
-        print "[LIVE_TRACE] stage=candidates streamId=" + SafeToString(req.id, "") + " count=" + m.candidates.Count().ToStr() + " formats=" + cFmts.Join(",") + " ms=" + liveStageElapsedMs().ToStr()
+        print "[LIVE_TRACE] stage=candidates streamId=" + SafeToString(req.id, "") + " count=" + m.candidates.Count().ToStr() + " formats=" + cFmts.Join(",") + " formatSource=" + SafeToString(m.liveFormatSource, "default") + " ms=" + liveStageElapsedMs().ToStr()
     end if
 
     if m.candidates.Count() = 0 or m.candidateIndex < 0 then
@@ -418,7 +512,13 @@ sub startCandidateStream(index as integer)
         m.openWatchdogTimer.control = "stop"
         hasNextCand = (findNextValidCandidateIndex(index + 1) >= 0)
         if m.top.previewMode then
-            if hasNextCand then m.openWatchdogTimer.duration = 9 else m.openWatchdogTimer.duration = 12
+            if hasNextCand and content.live then
+                m.openWatchdogTimer.duration = 5
+            else if hasNextCand then
+                m.openWatchdogTimer.duration = 9
+            else
+                m.openWatchdogTimer.duration = 12
+            end if
         else
             if hasNextCand then m.openWatchdogTimer.duration = 14 else m.openWatchdogTimer.duration = 25
         end if
@@ -451,9 +551,10 @@ sub onVideoStateChanged()
             print "[LIVE_TRACE] stage=" + state + " streamId=" + SafeToString(m.currentRequest.id, "") + " fmt=" + curFmt + " preview=" + m.top.previewMode.ToStr() + " ms=" + liveStageElapsedMs().ToStr()
             if state = "playing" and m.firstFrameLogged <> true then
                 m.firstFrameLogged = true
+                saveMemorizedLiveFormat(SafeToString(m.currentRequest.id, ""), curFmt)
                 ttffMs = SafeToInt(m.liveOkOffsetMs, 0) + liveStageElapsedMs()
                 chTitleSafe = SanitizeCategoryDisplayName(SafeToString(m.currentRequest.title, "Canal"), "Canal")
-                print "[LIVE_TRACE] TIME_TO_FIRST_FRAME_MS=" + ttffMs.ToStr() + " streamId=" + SafeToString(m.currentRequest.id, "") + " fmt=" + curFmt + " preview=" + m.top.previewMode.ToStr() + " title=" + chTitleSafe
+                print "[LIVE_TRACE] TIME_TO_FIRST_FRAME_MS=" + ttffMs.ToStr() + " streamId=" + SafeToString(m.currentRequest.id, "") + " fmt=" + curFmt + " formatSource=" + SafeToString(m.liveFormatSource, "default") + " preview=" + m.top.previewMode.ToStr() + " title=" + chTitleSafe
             end if
         end if
     end if
@@ -595,6 +696,7 @@ sub handlePlaybackError()
         dt = CreateObject("roDateTime")
         sessionAge = 0
         if SafeToInt(m.liveSessionStartSecs, 0) > 0 then sessionAge = dt.AsSeconds() - SafeToInt(m.liveSessionStartSecs, 0)
+        if sessionAge < 0 then sessionAge = 0
         errCat = "NETWORK_OR_TIMEOUT"
         if errCode = -3 or errCode = -5 then errCat = "DECODER_FORMAT"
         print "[LIVE][PLAY_ERROR] code=" + errCode.ToStr() + " category=" + errCat
@@ -1194,6 +1296,7 @@ sub saveCurrentPlaybackProgress(forceFinal = false as boolean)
 end sub
 
 sub stopAndCleanVideo()
+    wasActive = (m.playbackActive = true or (m.rokuVideo <> invalid and m.rokuVideo.content <> invalid))
     m.playbackActive = false
     m.userSeekPending = false
     m.userSeekQueuedForBuffering = false
@@ -1210,7 +1313,7 @@ sub stopAndCleanVideo()
     m.osdHideTimer.control = "stop"
     if m.zappingHideTimer <> invalid then m.zappingHideTimer.control = "stop"
     saveCurrentPlaybackProgress(true)
-    if m.top.previewMode then
+    if m.top.previewMode and wasActive then
         print "[JESSFLIX_LOG][PREVIEW_STOPPED]"
         if m.currentRequest <> invalid then m.top.previewStatus = {id: SafeToString(m.currentRequest.id, ""), state: "stopped", title: SafeToString(m.currentRequest.title, "")}
         updatePreviewOverlayText("stopped")
@@ -1462,6 +1565,13 @@ sub onPreviewModeChanged()
         m.rokuVideo.width = 1920
         m.rokuVideo.height = 1080
         m.rokuVideo.enableUI = false
+        ' Na promocao preview->tela cheia durante buffering, reinicia o watchdog com tempo de tela cheia sem reiniciar o stream
+        if m.playbackActive = true and m.hasStartedPlaying <> true and m.openWatchdogTimer <> invalid then
+            m.openWatchdogTimer.control = "stop"
+            hasNextProm = (findNextValidCandidateIndex(m.candidateIndex + 1) >= 0)
+            if hasNextProm then m.openWatchdogTimer.duration = 14 else m.openWatchdogTimer.duration = 25
+            m.openWatchdogTimer.control = "start"
+        end if
         restorePlayerFocus()
     end if
     onPreviewFocusChanged()
@@ -2017,6 +2127,7 @@ sub zapToChannel(targetIndex as integer)
     end if
     print "[LIVE_TRACE] stage=zap_direct index=" + targetIndex.ToStr() + " streamId=" + SafeToString(newCh.id, "") + " total=" + cnt.ToStr() + " ms=0"
     m.candidates = normalizeCandidatesList(zapCandidates, newCh.streamUrl, newCh.streamFormat, true)
+    m.candidates = prioritizeMemorizedLiveCandidates(m.candidates, SafeToString(newCh.id, ""))
     m.candidateIndex = findNextValidCandidateIndex(0)
     if m.candidateIndex >= 0 then
         startCandidateStream(m.candidateIndex)
