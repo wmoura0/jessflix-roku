@@ -1568,9 +1568,10 @@ function readEpgFromMemory(streamIdStr as string) as dynamic
     if entry = invalid or type(entry) <> "roAssociativeArray" then return invalid
     nowSecs = CreateObject("roDateTime").AsSeconds()
     age = nowSecs - SafeToInt(entry.cachedAt, 0)
-    if age < 0 then return invalid
+    if age < -5 then return invalid
+    if age < 0 then age = 0
     if type(entry.epg) = "roArray" then
-        if entry.epg.Count() > 0 and age <= 900 and EpgHasCurrentOrUpcoming(entry.epg, nowSecs) then
+        if entry.epg.Count() > 0 and age <= 900 and (EpgHasCurrentOrUpcoming(entry.epg, nowSecs) or age <= 120) then
             return entry.epg
         else if entry.epg.Count() = 0 and age <= 300 then
             return entry.epg
@@ -1674,6 +1675,7 @@ sub onLiveFocusRequest()
     memHit = readEpgFromMemory(sIdStr)
     if memHit <> invalid then
         print "[EPG_TRACE] stage=mem_cache_hit streamId=" + sIdStr + " listings=" + memHit.Count().ToStr() + " ms=0"
+        print "[EPG_TRACE] stage=ready source=cache streamId=" + sIdStr + " listings=" + memHit.Count().ToStr() + " ms=0"
         m.sectionScreen.epgData = {id: sIdStr, epg: memHit}
         return
     end if

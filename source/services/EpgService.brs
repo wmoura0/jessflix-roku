@@ -177,10 +177,11 @@ function GetChannelEpgCached(channelId as string) as dynamic
                     obj = ParseJson(raw)
                     if obj <> invalid and type(obj) = "roAssociativeArray" and type(obj.listings) = "roArray" then
                         age = nowSecs - SafeToInt(obj.cachedAt, 0)
-                        if age >= 0 then
-                            if obj.listings.Count() > 0 and age <= 3600 and EpgHasCurrentOrUpcoming(obj.listings, nowSecs) then
+                        if age >= -5 then
+                            if age < 0 then age = 0
+                            if obj.listings.Count() > 0 and age <= 900 and (EpgHasCurrentOrUpcoming(obj.listings, nowSecs) or age <= 120) then
                                 return obj.listings
-                            else if obj.listings.Count() = 0 and age <= 600 then
+                            else if obj.listings.Count() = 0 and age <= 300 then
                                 return obj.listings
                             end if
                         end if
