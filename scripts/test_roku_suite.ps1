@@ -56,31 +56,31 @@ function Convert-JsonHelper {
 }
 
 Write-Host "=================================================================" -ForegroundColor Cyan
-Write-Host " JESSFLIX ROKU TV v3.2.1 - AUDITORIA E SUITE AUTOMATIZADA" -ForegroundColor Cyan
+Write-Host " JESSFLIX ROKU TV v3.2.2 - AUDITORIA E SUITE AUTOMATIZADA" -ForegroundColor Cyan
 Write-Host "=================================================================" -ForegroundColor Cyan
 
 # -----------------------------------------------------------------------------
-# 1. VALIDACAO DO MANIFEST, CONSISTENCIA DE VERSAO 3.2.1 E ASSETS GRAFICOS ROKU
+# 1. VALIDACAO DO MANIFEST, CONSISTENCIA DE VERSAO 3.2.2 E ASSETS GRAFICOS ROKU
 # -----------------------------------------------------------------------------
-Write-Host "`n[1/10] Validando Manifest, Consistencia de Versao (3.2.1) e Assets FHD/HD/SD..." -ForegroundColor Yellow
+Write-Host "`n[1/10] Validando Manifest, Consistencia de Versao (3.2.2) e Assets FHD/HD/SD..." -ForegroundColor Yellow
 $ManifestPath = Join-Path $ProjectRoot "manifest"
 Assert-Condition (Test-Path $ManifestPath) "Arquivo manifest existe na raiz"
 $ManifestContent = Get-Content $ManifestPath -Raw -Encoding UTF8
 Assert-Condition ($ManifestContent -match "ui_resolutions=fhd") "Manifest declara ui_resolutions=fhd (1920x1080)"
 Assert-Condition ($ManifestContent -match "title=JessFlix") "Manifest declara title=JessFlix"
-Assert-Condition ($ManifestContent -match "major_version=3" -and $ManifestContent -match "minor_version=2" -and $ManifestContent -match "build_version=1") "Manifest declara versao 3.2.1 consistente"
+Assert-Condition ($ManifestContent -match "major_version=3" -and $ManifestContent -match "minor_version=2" -and $ManifestContent -match "build_version=2") "Manifest declara versao 3.2.2 consistente"
 
 $MainBrsPath = Join-Path $ProjectRoot "source\Main.brs"
 Assert-Condition (Test-Path $MainBrsPath) "Arquivo source/Main.brs existe"
 $MainBrsContent = Get-Content $MainBrsPath -Raw -Encoding UTF8
-Assert-Condition ($MainBrsContent -match 'v3\.2\.1' -and $MainBrsContent -match 'appVersion:\s*"3\.2\.1"') "Main.brs exibe e registra versao 3.2.1"
+Assert-Condition ($MainBrsContent -match 'v3\.2\.2' -and $MainBrsContent -match 'appInfo\.GetVersion\(\)' -and $MainBrsContent -match 'appVersion:\s*installedVer') "Main.brs exibe e registra versao real do manifest via roAppInfo (3.2.2)"
 Assert-Condition ($MainBrsContent -notmatch '1\.0\.2' -and $MainBrsContent -notmatch '1\.1\.0' -and $MainBrsContent -notmatch '1\.2\.0' -and $MainBrsContent -notmatch '1\.7\.3' -and $MainBrsContent -notmatch '1\.7\.4' -and $MainBrsContent -notmatch '1\.7\.5' -and $MainBrsContent -notmatch '1\.7\.6' -and $MainBrsContent -notmatch '1\.7\.7' -and $MainBrsContent -notmatch '1\.7\.8' -and $MainBrsContent -notmatch '1\.7\.9' -and $MainBrsContent -notmatch '1\.8\.0') "Main.brs nao contem versoes anteriores defasadas"
 Assert-Condition ($MainBrsContent -match 'CreateScene\(\s*"MainScene"\s*\)') "Main.brs instancia CreateScene('MainScene')"
 Assert-Condition ($MainBrsContent -match "if\s+scene\s*=\s*invalid\s+then") "Main.brs valida retorno invalid de CreateScene('MainScene') antes do uso"
 Assert-Condition ($MainBrsContent -match 'scene\.observeField\(\s*"exitApp"\s*,\s*m\.port\s*\)') "Main.brs registra scene.observeField('exitApp', m.port)"
 
 $SettingsBrsContent = Get-Content (Join-Path $ProjectRoot "components\screens\SettingsScreen.brs") -Raw -Encoding UTF8
-Assert-Condition ($SettingsBrsContent -match 'v3\.2\.1' -and $SettingsBrsContent -notmatch '1\.1\.0' -and $SettingsBrsContent -notmatch '1\.2\.0' -and $SettingsBrsContent -notmatch '1\.7\.3' -and $SettingsBrsContent -notmatch '1\.7\.4' -and $SettingsBrsContent -notmatch '1\.7\.5' -and $SettingsBrsContent -notmatch '1\.7\.6' -and $SettingsBrsContent -notmatch '1\.7\.7' -and $SettingsBrsContent -notmatch '1\.7\.8' -and $SettingsBrsContent -notmatch '1\.7\.9' -and $SettingsBrsContent -notmatch '1\.8\.0') "SettingsScreen.brs exibe versao v3.2.1 consistente"
+Assert-Condition ($SettingsBrsContent -match 'GetInstalledAppVersion\("3\.2\.2"\)' -and $SettingsBrsContent -notmatch '1\.1\.0' -and $SettingsBrsContent -notmatch '1\.2\.0' -and $SettingsBrsContent -notmatch '1\.7\.3' -and $SettingsBrsContent -notmatch '1\.7\.4' -and $SettingsBrsContent -notmatch '1\.7\.5' -and $SettingsBrsContent -notmatch '1\.7\.6' -and $SettingsBrsContent -notmatch '1\.7\.7' -and $SettingsBrsContent -notmatch '1\.7\.8' -and $SettingsBrsContent -notmatch '1\.7\.9' -and $SettingsBrsContent -notmatch '1\.8\.0') "SettingsScreen.brs exibe versao dinamica do manifest (3.2.2) via GetInstalledAppVersion"
 
 $CanUseSystemDrawing = ([System.Environment]::OSVersion.Platform -eq "Win32NT")
 if ($CanUseSystemDrawing) { Add-Type -AssemblyName System.Drawing }
@@ -2598,8 +2598,8 @@ Assert-Condition (
 # Cenario 8: Home com catalogo grande
 Assert-Condition (
     ($HomeBrs -match 'applyVisibleRowImages') -and
-    ($HomeBrs -match 'collectRailCards\("movCard",\s*6\)') -and
-    ($HomeBrs -match 'collectRailCards\("serCard",\s*6\)')
+    ($HomeBrs -match 'collectRailCards\("movCard",\s*[56]\)') -and
+    ($HomeBrs -match 'collectRailCards\("serCard",\s*[56]\)')
 ) "[T08] Home com catalogo grande limita cartoes por trilho e carrega imagens apenas no viewport"
 
 # Cenario 9: Fila Xtream e prioridades
@@ -2767,8 +2767,16 @@ Assert-Condition ($SecBrsR3 -match 'm\.gridColsCount\s*=\s*5' -and $SecBrsR3 -ma
 Assert-Condition ($DiskCatalogR3 -match 'strictCatRev:\s*321' -and $DiskCatalogR3 -match '\[CATEGORY\]\[LEAK_BLOCKED\]' -and $DiskCatalogR3 -match '\[CATEGORY\]\[PARTITION_AUDIT\]') "[v3.2.1][1] Blindagem anti-vazamento de categoria com strictCatRev=321 e auditoria por particao"
 Assert-Condition ($MainSceneR3 -match 'if\s+pageKind\s*=\s*"favorites"\s+or\s+data\.items\.Count\(\)\s*>\s*0\s+then' -and $SecBrsR3 -match 'hasLoadedCards\s*=' -and $SecBrsR3 -match 'Recém adicionados') "[v3.2.1][2] Favoritos sem loading sobreposto, canais em lista, Recem adicionados e sem badge FAV redundante"
 Assert-Condition ($HomeXmlR3 -notmatch 'uri="[^"]*\.9\.png"[^>]*loadDisplayMode="scaleToFill"' -and $SearchBrsR3 -match 'Filme, série ou canal\.\.\.' -and $SearchBrsR3 -match 'searchEmptyStateGroup') "[v3.2.1][3] 9-patch nativo sem scaleToFill e Busca com placeholder/estado vazio com lupa coral"
+$XtreamBrsR3 = Get-Content (Join-Path $ProjectRoot "components\tasks\XtreamApiTask.brs") -Raw -Encoding UTF8
+$PlayerBrsR3 = Get-Content (Join-Path $ProjectRoot "components\screens\VideoPlayerScreen.brs") -Raw -Encoding UTF8
+Assert-Condition ($DiskCatalogR3 -match 'function\s+SearchIndexSegmentIsPolluted\(' -and $DiskCatalogR3 -match 'sidxLeakGuardRev:\s*322' -and $XtreamBrsR3 -match 'SIDX_INVALIDATED_FALLTHROUGH' -and $MainSceneR3 -match 'isPollutedCategoryPage') "[v3.2.2][1] Bug 1: sidx corrompido/fp duplicado invalidado e rede forcada em qualquer path"
+Assert-Condition ($DiskCatalogR3 -match 'function\s+PartitionBuildSearchIdxFromDiskPartitions\(' -and $MainSceneR3 -match '\[SEARCH\]\[BULK_ALL_START\]' -and $SearchBrsR3 -match 'onIndexProgressTextChanged') "[v3.2.2][2] Bug 2: indice de busca a partir das particoes em disco, cat=all e progresso real"
+Assert-Condition ($MainSceneR3 -match 'stage=ok_pressed' -and $PlayerBrsR3 -match 'TIME_TO_FIRST_FRAME_MS=') "[v3.2.2][3] Bug 3: telemetria TIME_TO_FIRST_FRAME_MS por canal ao vivo"
+Assert-Condition ((Test-Path (Join-Path $ProjectRoot "images\ui\grad_top_nav.png")) -and $HomeXmlR3 -match 'id="topNavGradient"' -and $HomeXmlR3 -match 'id="relCard0"[^>]+cardWidth="272"') "[v3.2.2][4] Bug 4: Home com topo flutuante limpo, 6 cards espacosos arredondados e respiro"
 
-Write-Host "`n[9/10] Gerando novo pacote out/jessflix_roku_v3.2.1.zip preservando todos os pacotes anteriores..." -ForegroundColor Yellow
+Write-Host "`n[9/10] Gerando novo pacote out/jessflix_roku_v3.2.2.zip preservando todos os pacotes anteriores..." -ForegroundColor Yellow
+$V321ZipFile = Join-Path $ProjectRoot "out\jessflix_roku_v3.2.1.zip"
+$V321HashBefore = if (Test-Path $V321ZipFile) { (Get-FileHash $V321ZipFile -Algorithm SHA256).Hash } else { $null }
 $V320ZipFile = Join-Path $ProjectRoot "out\jessflix_roku_v3.2.0.zip"
 $V320HashBefore = if (Test-Path $V320ZipFile) { (Get-FileHash $V320ZipFile -Algorithm SHA256).Hash } else { $null }
 $V311ZipFile = Join-Path $ProjectRoot "out\jessflix_roku_v3.1.1.zip"
@@ -2839,10 +2847,12 @@ $V175TimeBefore = if (Test-Path $V175ZipFile) { (Get-Item $V175ZipFile).LastWrit
 $V176TimeBefore = if (Test-Path $V176ZipFile) { (Get-Item $V176ZipFile).LastWriteTimeUtc } else { $null }
 $V177TimeBefore = if (Test-Path $V177ZipFile) { (Get-Item $V177ZipFile).LastWriteTimeUtc } else { $null }
 
-& (Join-Path $PSScriptRoot "package_roku.ps1") -OutputZipName "jessflix_roku_v3.2.1.zip" | Out-Null
+& (Join-Path $PSScriptRoot "package_roku.ps1") -OutputZipName "jessflix_roku_v3.2.2.zip" | Out-Null
 
-$NewZipFile = Join-Path $ProjectRoot "out\jessflix_roku_v3.2.1.zip"
-Assert-Condition (Test-Path $NewZipFile) "Novo pacote out/jessflix_roku_v3.2.1.zip gerado com sucesso"
+$NewZipFile = Join-Path $ProjectRoot "out\jessflix_roku_v3.2.2.zip"
+Assert-Condition (Test-Path $NewZipFile) "Novo pacote out/jessflix_roku_v3.2.2.zip gerado com sucesso"
+if ($null -ne $V321HashBefore) { Assert-Condition ((Get-FileHash $V321ZipFile -Algorithm SHA256).Hash -eq $V321HashBefore) "Pacote anterior out/jessflix_roku_v3.2.1.zip preservado intacto (SHA-256 identico)" }
+Assert-Condition ($V321HashBefore -eq "40C3F4445340E8EDA9B9E1BD2A71578BF965210FBAC14BDB13EBE70423BAC9A1") "Hash SHA-256 do pacote v3.2.1 confere com assinatura de referencia"
 if ($null -ne $V320HashBefore) { Assert-Condition ((Get-FileHash $V320ZipFile -Algorithm SHA256).Hash -eq $V320HashBefore) "Pacote anterior out/jessflix_roku_v3.2.0.zip preservado intacto (SHA-256 identico)" }
 Assert-Condition ($V320HashBefore -eq "9A77F2F9759E530B73E9E9EF95A883CEF48A8997394773925C82B54F75B7688E") "Hash SHA-256 do pacote v3.2.0 confere com assinatura de referencia"
 if ($null -ne $V311HashBefore) { Assert-Condition ((Get-FileHash $V311ZipFile -Algorithm SHA256).Hash -eq $V311HashBefore) "Pacote anterior out/jessflix_roku_v3.1.1.zip preservado intacto (SHA-256 identico)" }

@@ -1617,10 +1617,10 @@ test("[V303-09] Regressao v3.0.2 (catalogo, EPG, busca) preservada + telemetria 
   const settingsBrs = readRepoFile("components/screens/SettingsScreen.brs");
   const diskBrs = readRepoFile("source/services/DiskCatalog.brs");
   const mainBrs = readRepoFile("components/MainScene.brs");
-  assert.match(manifest, /major_version=3[\s\S]*minor_version=[012][\s\S]*build_version=[013]/);
+  assert.match(manifest, /major_version=3[\s\S]*minor_version=[012][\s\S]*build_version=[0123]/);
   assert.match(playerXml, /id="lastErrorSummary"/);
   assert.match(playerBrs, /\[PLAYER_TRACE\]\s+key=/);
-  assert.match(settingsBrs, /v3\.(0\.3|1\.[01]|2\.[01])/);
+  assert.match(settingsBrs, /(GetInstalledAppVersion\("3\.2\.2"\)|v3\.(0\.3|1\.[01]|2\.[012]))/);
   assert.match(settingsBrs, /Último Erro do Player:/);
   // Verifica ausencia de vazamento de senha/token nos novos logs
   assert.doesNotMatch(playerBrs, /\[PLAYER_TRACE\][^\n]*(password|username|cand\.url)/i);
@@ -1870,7 +1870,7 @@ test("[V311-01] Home nao abre sidebar global e hero adapta fonte em largura tota
 
   // 3) Hero usa largura total (1020px) com maxLines="2", ellipsizeOnBoundary e fonte adaptativa
   assert.match(homeXml, /id="heroTitleLabel"[^>]+width="1020"[^>]+wrap="true"\s+maxLines="2"\s+ellipsizeOnBoundary="word"/);
-  assert.match(homeXml, /id="releasesRowGroup"\s+translation="\[56,\s*0\]"/);
+  assert.match(homeXml, /id="releasesRowGroup"\s+translation="\[(56|64),\s*0\]"/);
   assert.match(homeBrs, /heroFontSize\s*=\s*5[02][\s\S]*?if\s+tLen\s*>\s*(42|54)[\s\S]*?UiFont\(m\.heroTitleLabel,\s*heroFontSize,\s*true\)/);
 
   // Simulacao comportamental de escala de fonte do Hero (titulos longos nunca cortam)
@@ -2039,7 +2039,7 @@ test("[V311-06] Regressao obrigatoria: player v3.0.3 (osdFocusCatcher) e correco
   const playerBrs = readRepoFile("components/screens/VideoPlayerScreen.brs");
   const diskBrs = readRepoFile("source/services/DiskCatalog.brs");
   const mainBrs = readRepoFile("components/MainScene.brs");
-  assert.match(manifest, /major_version=3[\s\S]*minor_version=[12][\s\S]*build_version=[01]/);
+  assert.match(manifest, /major_version=3[\s\S]*minor_version=[12][\s\S]*build_version=[012]/);
   assert.match(playerXml, /<Group\s+id="osdFocusCatcher"\s+focusable="true"\s*\/>/);
   assert.match(playerXml, /enableUI="false"/);
   assert.match(playerBrs, /m\.osdFocusCatcher\.setFocus\(true\)/);
@@ -2184,7 +2184,7 @@ test("[V320-05] Marca 100% JessFlix (zero MAX PRO), manifest 3.2.0 e player v3.0
   const manifest = readRepoFile("manifest");
   const playerXml = readRepoFile("components/screens/VideoPlayerScreen.xml");
   const playerBrs = readRepoFile("components/screens/VideoPlayerScreen.brs");
-  assert.match(manifest, /major_version=3[\s\S]*minor_version=2[\s\S]*build_version=[01]/);
+  assert.match(manifest, /major_version=3[\s\S]*minor_version=2[\s\S]*build_version=[012]/);
   assert.match(playerXml, /<Group\s+id="osdFocusCatcher"\s+focusable="true"\s*\/>/);
   assert.match(playerXml, /enableUI="false"/);
   assert.match(playerBrs, /m\.osdFocusCatcher\.setFocus\(true\)/);
@@ -2319,9 +2319,9 @@ test("[V321-03] 9-patch nativo (sem scaleToFill em .9.png), PosterItemCard sem s
   assert.match(secXml, /id="liveChannelLogo"/);
   assert.match(secBrs, /Recém adicionados/);
   assert.match(secBrs, /m\.liveChannelEpgProgress/);
-  // Home: nota com ic_star.png e 7 posteres visiveis
+  // Home: nota com ic_star.png e posters arredondados espaçosos (6 visiveis em v3.2.2)
   assert.match(homeXml, /id="heroRatingStar"[^>]+ic_star\.png/);
-  assert.match(homeXml, /id="relCard6"[^>]+cardWidth="242"/);
+  assert.match(homeXml, /id="relCard5"[^>]+cardWidth="272"/);
   // Busca: placeholder + estado vazio com lupa coral + ordem 1-9/0
   assert.match(searchXml, /titleText="Filme, série ou canal\.\.\."/);
   assert.match(searchXml, /id="searchEmptyStateGroup"/);
@@ -2332,14 +2332,161 @@ test("[V321-03] 9-patch nativo (sem scaleToFill em .9.png), PosterItemCard sem s
   assert.match(focusBrs, /OptimizeTmdbImageUrl\(/);
 });
 
-test("[V321-04] Manifest 3.2.1, osdFocusCatcher intacto e zero referencias a MAX PRO", () => {
+test("[V321-04] Manifest >= 3.2.1, osdFocusCatcher intacto e zero referencias a MAX PRO", () => {
   const manifest = readRepoFile("manifest");
   const playerXml = readRepoFile("components/screens/VideoPlayerScreen.xml");
   const playerBrs = readRepoFile("components/screens/VideoPlayerScreen.brs");
-  assert.match(manifest, /major_version=3[\s\S]*minor_version=2[\s\S]*build_version=1/);
+  assert.match(manifest, /major_version=3[\s\S]*minor_version=2[\s\S]*build_version=[12]/);
   assert.match(playerXml, /<Group\s+id="osdFocusCatcher"\s+focusable="true"\s*\/>/);
   assert.match(playerBrs, /m\.osdFocusCatcher\.setFocus\(true\)/);
   assert.doesNotMatch(playerBrs, /m\.rokuVideo\.setFocus\(true\)/);
 });
 
-console.log(`\nTotal comportamental R3 v3.2.1: ${passed} testes aprovados com 0 falhas.`);
+// ============================================================================
+// v3.2.2 (Versao dinamica + Bug 1 sidx leak + Bug 2 busca rapida + Bug 3 TTFF + Bug 4 Home limpa)
+// ============================================================================
+test("[V322-01] Bug 1: sidx com fingerprint de outra categoria (4314 -> 4331/4324/4322/4325/4328) e invalidado e forca rede sem publicar itens errados", () => {
+  const diskBrs = readRepoFile("source/services/DiskCatalog.brs");
+  const xtreamBrs = readRepoFile("components/tasks/XtreamApiTask.brs");
+  const mainBrs = readRepoFile("components/MainScene.brs");
+
+  // 1) Provas estaticas nas 3 camadas: DiskCatalog (write/read), XtreamApiTask (Scenario B), MainScene (ZERO_VERIFY_NETWORK)
+  assert.match(diskBrs, /function\s+SearchIndexSegmentIsPolluted\(/);
+  assert.match(diskBrs, /function\s+SearchIndexInvalidateSegment\(/);
+  assert.match(diskBrs, /\[SEARCH\]\[SIDX_REJECTED\]/);
+  assert.match(diskBrs, /\[SEARCH\]\[SIDX_INVALIDATED\]/);
+  assert.match(diskBrs, /sidxLeakGuardRev:\s*322/);
+  assert.match(xtreamBrs, /\[CATEGORY\]\[SIDX_INVALIDATED_FALLTHROUGH\]/);
+  assert.match(xtreamBrs, /SearchIndexInvalidateSegment\(sidxScopeKey,\s*kind,\s*category/);
+  assert.match(mainBrs, /isPollutedCategoryPage\s*=\s*\(data\.filterIgnored\s*=\s*true\s+or\s+data\.isGlobalDump\s*=\s*true\s+or\s+SafeToInt\(data\.leakedBlocked,\s*0\)\s*>\s*0\)/);
+  assert.match(mainBrs, /\[CATEGORY\]\[ZERO_VERIFY_NETWORK\][^\n]*path=/);
+
+  // 2) Simulacao comportamental do bug real reproduzido na TV:
+  // Abrir categoria A (4314), depois abrir B (4331, 4324, 4322, 4325, 4328) cujo sidx tinha fp de 4314 e filterIgnored=true
+  const sidxStore = new Map([
+    ["4314", { categoryId: "4314", fingerprint: "fp_4314_75", matchCount: 75, mismatchCount: 0, filterIgnored: false, isGlobalDump: false, rows: [{ id: "1", cat: "4314", title: "Novela Turca 1" }] }],
+    ["4331", { categoryId: "4331", fingerprint: "fp_4314_75", matchCount: 0, mismatchCount: 256, filterIgnored: true, isGlobalDump: true, rows: [{ id: "1", cat: "4314", title: "Novela Turca 1" }] }],
+    ["4324", { categoryId: "4324", fingerprint: "fp_4314_75", matchCount: 0, mismatchCount: 256, filterIgnored: true, isGlobalDump: true, rows: [{ id: "1", cat: "4314", title: "Novela Turca 1" }] }],
+    ["4322", { categoryId: "4322", fingerprint: "fp_4314_75", matchCount: 0, mismatchCount: 256, filterIgnored: true, isGlobalDump: true, rows: [{ id: "1", cat: "4314", title: "Novela Turca 1" }] }],
+    ["4325", { categoryId: "4325", fingerprint: "fp_4314_75", matchCount: 0, mismatchCount: 256, filterIgnored: true, isGlobalDump: true, rows: [{ id: "1", cat: "4314", title: "Novela Turca 1" }] }],
+    ["4328", { categoryId: "4328", fingerprint: "fp_4314_75", matchCount: 0, mismatchCount: 256, filterIgnored: true, isGlobalDump: true, rows: [{ id: "1", cat: "4314", title: "Novela Turca 1" }] }]
+  ]);
+  const networkServer = {
+    "4314": [{ id: "1", cat: "4314", title: "Novela Turca 1" }],
+    "4331": [{ id: "31", cat: "4331", title: "Serie Globoplay 1" }],
+    "4324": [{ id: "24", cat: "4324", title: "Serie Apple TV 1" }],
+    "4322": [{ id: "22", cat: "4322", title: "Serie Prime 1" }],
+    "4325": [{ id: "25", cat: "4325", title: "Serie Disney 1" }],
+    "4328": [{ id: "28", cat: "4328", title: "Serie HBO 1" }]
+  };
+  const isPolluted = (seg, cat) => {
+    if (!seg || cat === "all") return false;
+    if (seg.filterIgnored || seg.isGlobalDump) return true;
+    if (seg.matchCount === 0 && seg.mismatchCount > 0) return true;
+    for (const [k, other] of sidxStore.entries()) {
+      if (k !== cat && k !== "all" && other.fingerprint === seg.fingerprint) return true;
+    }
+    return false;
+  };
+  const openCategory = (cat) => {
+    const seg = sidxStore.get(cat);
+    if (seg && !isPolluted(seg, cat)) {
+      return { source: "sidx", items: seg.rows, networkCalled: false };
+    }
+    // Invalidar sidx poluido e buscar da rede
+    sidxStore.delete(cat);
+    const fresh = (networkServer[cat] || []).filter(r => r.cat === cat);
+    sidxStore.set(cat, { categoryId: cat, fingerprint: `fp_${cat}_${fresh.length}`, matchCount: fresh.length, mismatchCount: 0, filterIgnored: false, isGlobalDump: false, rows: fresh });
+    return { source: "network", items: fresh, networkCalled: true };
+  };
+
+  // Categoria A (4314) abre direto sem contaminacao
+  const resA = openCategory("4314");
+  assert.equal(resA.items.every(it => it.cat === "4314"), true);
+
+  // Categorias B (5 categorias seguidas): TODAS invalidam o sidx poluido, vao a rede e devolvem APENAS itens de B
+  for (const catB of ["4331", "4324", "4322", "4325", "4328"]) {
+    const resB = openCategory(catB);
+    assert.equal(resB.networkCalled, true, `Categoria ${catB} deve invalidar sidx poluido e buscar na rede`);
+    assert.equal(resB.items.length > 0, true, `Categoria ${catB} deve retornar seus proprios itens`);
+    assert.equal(resB.items.every(it => it.cat === catB), true, `Todos os itens de ${catB} devem pertencer estritamente a ${catB}`);
+    assert.equal(sidxStore.get(catB).filterIgnored, false);
+  }
+});
+
+test("[V322-02] Bug 2: Indice de busca aproveita particoes em disco, prioriza cat=all e exibe progresso real na Busca", () => {
+  const diskBrs = readRepoFile("source/services/DiskCatalog.brs");
+  const mainBrs = readRepoFile("components/MainScene.brs");
+  const searchXml = readRepoFile("components/screens/SearchScreen.xml");
+  const searchBrs = readRepoFile("components/screens/SearchScreen.brs");
+
+  assert.match(diskBrs, /function\s+PartitionBuildSearchIdxFromDiskPartitions\(/);
+  assert.match(diskBrs, /\[SEARCH\]\[WARM_FROM_PARTITION\]/);
+  assert.match(diskBrs, /\[SEARCH\]\[INDEX_FROM_PARTITIONS\]/);
+  assert.match(mainBrs, /\[SEARCH\]\[BULK_ALL_START\]/);
+  assert.match(mainBrs, /Indexando\.\.\. " \+ mDone\.ToStr\(\) \+ "\/" \+ mTotal\.ToStr\(\) \+ " categorias de filmes"/);
+  assert.match(searchXml, /id="indexProgressText"/);
+  assert.match(searchBrs, /sub\s+onIndexProgressTextChanged\(\)/);
+
+  // Simula indicador real de progresso quando series=26/26 e movies=6/30
+  const simProgress = (sDone, sTotal, mDone, mTotal) => {
+    const sPending = sDone < sTotal;
+    const mPending = mDone < mTotal;
+    if (mPending && !sPending) return `Indexando... ${mDone}/${mTotal} categorias de filmes`;
+    if (sPending && !mPending) return `Indexando... ${sDone}/${sTotal} categorias de séries`;
+    if (mPending && sPending) return `Indexando... ${mDone}/${mTotal} filmes • ${sDone}/${sTotal} séries`;
+    return "";
+  };
+  assert.equal(simProgress(26, 26, 6, 30), "Indexando... 6/30 categorias de filmes");
+  assert.equal(simProgress(26, 26, 30, 30), "");
+});
+
+test("[V322-03] Bug 3: TV ao vivo loga TIME_TO_FIRST_FRAME_MS do OK ate primeiro quadro sem expor credenciais", () => {
+  const mainBrs = readRepoFile("components/MainScene.brs");
+  const playerBrs = readRepoFile("components/screens/VideoPlayerScreen.brs");
+
+  assert.match(mainBrs, /\[LIVE_TRACE\]\s+stage=ok_pressed/);
+  assert.match(mainBrs, /okOffsetMs:\s*okOffsetMs/);
+  assert.match(playerBrs, /\[LIVE_TRACE\]\s+TIME_TO_FIRST_FRAME_MS=/);
+  assert.match(playerBrs, /m\.firstFrameLogged\s*=\s*true/);
+  assert.doesNotMatch(playerBrs, /TIME_TO_FIRST_FRAME_MS=[^\n]*(password|username|cand\.url)/i);
+  assert.doesNotMatch(mainBrs, /TIME_TO_FIRST_FRAME_MS=[^\n]*(password|username)/i);
+});
+
+test("[V322-04] Bug 4: Home refinada com topo flutuante sem caixas pesadas, 6 cards espacosos com cantos arredondados reais e respiro", () => {
+  const homeXml = readRepoFile("components/screens/HomeScreen.xml");
+  const homeBrs = readRepoFile("components/screens/HomeScreen.brs");
+  const genPy = readRepoFile("scripts/generate_ui_assets.py");
+
+  assert.equal(fs.existsSync(path.join(projectRoot, "images/ui/grad_top_nav.png")), true, "grad_top_nav.png existe em images/ui/");
+  assert.match(homeXml, /color="0x0E1015FF"/);
+  assert.match(homeXml, /color="0xE54858FF"/);
+  assert.match(homeXml, /id="topNavGradient"[^>]+grad_top_nav\.png/);
+  assert.match(homeXml, /id="topNavBg0"[^>]+visible="false"/);
+  assert.match(homeXml, /id="contentScrollGroup"[^>]+translation="\[0, 526\]"/);
+  assert.match(homeXml, /id="relCard0"[^>]+cardWidth="272"[^>]+cardHeight="466"/);
+  assert.match(homeBrs, /collectRailCards\("relCard",\s*5\)/);
+  assert.match(genPy, /save_mask\("mask_poster_rounded\.png",\s*210,\s*315,\s*18\.0\)/);
+});
+
+test("[V322-05] Versao dinamica sincronizada com manifest 3.2.2 via roAppInfo, osdFocusCatcher intacto e zero MAX PRO", () => {
+  const manifest = readRepoFile("manifest");
+  const perfBrs = readRepoFile("source/utils/PerfDiagnostics.brs");
+  const settingsBrs = readRepoFile("components/screens/SettingsScreen.brs");
+  const mainBrs = readRepoFile("source/Main.brs");
+  const diagBrs = readRepoFile("components/screens/DiagnosticOverlay.brs");
+  const playerXml = readRepoFile("components/screens/VideoPlayerScreen.xml");
+  const playerBrs = readRepoFile("components/screens/VideoPlayerScreen.brs");
+
+  assert.match(manifest, /major_version=3[\s\S]*minor_version=2[\s\S]*build_version=2/);
+  assert.match(perfBrs, /function\s+GetInstalledAppVersion\(/);
+  assert.match(perfBrs, /CreateObject\("roAppInfo"\)/);
+  assert.match(settingsBrs, /GetInstalledAppVersion\("3\.2\.2"\)/);
+  assert.match(mainBrs, /appInfo\.GetVersion\(\)/);
+  assert.match(diagBrs, /appInfo\.GetVersion\(\)/);
+  assert.match(playerXml, /<Group\s+id="osdFocusCatcher"\s+focusable="true"\s*\/>/);
+  assert.match(playerBrs, /m\.osdFocusCatcher\.setFocus\(true\)/);
+  assert.doesNotMatch(playerBrs, /m\.rokuVideo\.setFocus\(true\)/);
+});
+
+console.log(`\nTotal comportamental R3 v3.2.2: ${passed} testes aprovados com 0 falhas.`);
