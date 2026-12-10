@@ -619,6 +619,13 @@ sub executeDiskCatalog(url as string, scope as string, reqType as string, catego
             for i = 0 to m.diskCache.Count() - 1
                 entry = m.diskCache[i]
                 if entry.kind = kind and entry.categoryId = category then
+                    entryPolluted = (category <> "all" and (entry.filterIgnored = true or entry.isGlobalDump = true or (SafeToInt(entry.matchCount, 0) = 0 and SafeToInt(entry.mismatchCount, 0) > 0)))
+                    if entryPolluted then
+                        m.diskCache.Delete(i)
+                        DiskDelete(entry)
+                        SearchIndexInvalidateSegment(sidxScopeKey, kind, category, "mem_cache_polluted")
+                        exit for
+                    end if
                     m.diskCache.Delete(i)
                     m.diskCache.Push(entry)
                     if (category = "all" or entry.filterIgnored <> true) and not SearchIndexHasValidSegment(sidxScopeKey, kind, category) then
@@ -640,47 +647,67 @@ sub executeDiskCatalog(url as string, scope as string, reqType as string, catego
             if fs <> invalid and fs.Exists(prefix + "_manifest.json") then
                 cachedManifest = ParseJson(ReadAsciiFile(prefix + "_manifest.json"))
                 if cachedManifest <> invalid and DiskManifestValid(cachedManifest) and cachedManifest.kind = kind and cachedManifest.categoryId = category then
-                    m.diskCache = DiskCachePut(m.diskCache, cachedManifest)
-                    if (category = "all" or cachedManifest.filterIgnored <> true) and not SearchIndexHasValidSegment(sidxScopeKey, kind, category) then
-                        SearchIndexWriteFromNavManifest(sidxScopeKey, kind, category, cachedManifest, secrets)
-                    end if
-                    if category = "all" and not PartitionCacheIsFresh(sidxScopeKey, kind, 21600) then
-                        response.categoryCounts = PartitionWriteFromManifest(sidxScopeKey, kind, cachedManifest)
+                    cachedPolluted = (category <> "all" and (cachedManifest.filterIgnored = true or cachedManifest.isGlobalDump = true or (SafeToInt(cachedManifest.matchCount, 0) = 0 and SafeToInt(cachedManifest.mismatchCount, 0) > 0)))
+                    if cachedPolluted then
+                        DiskDelete(cachedManifest)
+                        SearchIndexInvalidateSegment(sidxScopeKey, kind, category, "disk_manifest_polluted")
                     else
-                        response.categoryCounts = PartitionReadCounts(sidxScopeKey)
+                        m.diskCache = DiskCachePut(m.diskCache, cachedManifest)
+                        if (category = "all" or cachedManifest.filterIgnored <> true) and not SearchIndexHasValidSegment(sidxScopeKey, kind, category) then
+                            SearchIndexWriteFromNavManifest(sidxScopeKey, kind, category, cachedManifest, secrets)
+                        end if
+                        if category = "all" and not PartitionCacheIsFresh(sidxScopeKey, kind, 21600) then
+                            response.categoryCounts = PartitionWriteFromManifest(sidxScopeKey, kind, cachedManifest)
+                        else
+                            response.categoryCounts = PartitionReadCounts(sidxScopeKey)
+                        end if
+                        elapsedDiskHit = clockLookup.TotalMilliseconds()
+                        print "[CATEGORY][CACHE_HIT] kind=" + kind + " category=" + category + " elapsedMs=" + elapsedDiskHit.ToStr() + " source=disk"
+                        print "[JESSFLIX_LOG][CATEGORY_CACHE_HIT] kind=" + kind
+                        CategoryTrace("CATEGORY_RESPONSE_RECEIVED", kind, category, SafeToInt(cachedManifest.totalAvailable, 0), token)
+                        response.isSuccess = true
+                        response.cacheHit = true
+                        response.diskManifest = cachedManifest
+                        response.sidxIndexed = (category = "all" or cachedManifest.filterIgnored <> true)
+                        response.diskCatalogs = m.diskCache
+                        m.top.response = response
+                        return
                     end if
-                    elapsedDiskHit = clockLookup.TotalMilliseconds()
-                    print "[CATEGORY][CACHE_HIT] kind=" + kind + " category=" + category + " elapsedMs=" + elapsedDiskHit.ToStr() + " source=disk"
-                    print "[JESSFLIX_LOG][CATEGORY_CACHE_HIT] kind=" + kind
-                    CategoryTrace("CATEGORY_RESPONSE_RECEIVED", kind, category, SafeToInt(cachedManifest.totalAvailable, 0), token)
-                    response.isSuccess = true
-                    response.cacheHit = true
-                    response.diskManifest = cachedManifest
-                    response.sidxIndexed = (category = "all" or cachedManifest.filterIgnored <> true)
-                    response.diskCatalogs = m.diskCache
-                    m.top.response = response
-                    return
                 end if
             end if
             ' Scenario B: Materialize navigation cache directly from valid SearchIndex segment with 0 HTTP
             if SearchIndexHasValidSegment(sidxScopeKey, kind, category) then
                 materialized = SearchIndexMaterializeNavManifest(sidxScopeKey, kind, category, prefix, m.top.compactPolicy)
                 if materialized <> invalid then
-                    if materialized.filterIgnored <> true and SafeToInt(materialized.totalAvailable, 0) > 0 and SafeToString(materialized.fingerprint, "") <> "" then
-                        for each prevEntry in m.diskCache
-                            if prevEntry.kind = kind and prevEntry.categoryId <> category and prevEntry.categoryId <> "all" then
-                                if SafeToString(prevEntry.fingerprint, "") = materialized.fingerprint and (SafeToInt(materialized.mismatchCount, 0) > 0 or SafeToInt(prevEntry.mismatchCount, 0) > 0) then
-                                    materialized.filterIgnored = true
-                                    materialized.isGlobalDump = true
-                                    materialized.Delete("pageStats")
-                                    materialized.Delete("policyKey")
-                                    materialized.Delete("categoryRanges")
-                                    DiskWrite(prefix + "_manifest.json", FormatJson(materialized))
-                                    exit for
+                    sidxPolluted = false
+                    sidxPolluteReason = ""
+                    if category <> "all" then
+                        if materialized.filterIgnored = true or materialized.isGlobalDump = true then
+                            sidxPolluted = true
+                            sidxPolluteReason = "filter_ignored_or_global_dump"
+                        else if SafeToInt(materialized.matchCount, 0) = 0 and SafeToInt(materialized.mismatchCount, 0) > 0 then
+                            sidxPolluted = true
+                            sidxPolluteReason = "zero_match_with_mismatch"
+                        else if SafeToInt(materialized.totalAvailable, 0) > 0 and SafeToString(materialized.fingerprint, "") <> "" then
+                            for each prevEntry in m.diskCache
+                                if prevEntry.kind = kind and prevEntry.categoryId <> category and prevEntry.categoryId <> "all" then
+                                    if SafeToString(prevEntry.fingerprint, "") = materialized.fingerprint then
+                                        sidxPolluted = true
+                                        sidxPolluteReason = "duplicate_fp_with_" + SafeToString(prevEntry.categoryId, "")
+                                        exit for
+                                    end if
                                 end if
-                            end if
-                        end for
+                            end for
+                        end if
                     end if
+                    if sidxPolluted then
+                        print "[CATEGORY][SIDX_INVALIDATED_FALLTHROUGH] kind=" + kind + " category=" + category + " reason=" + sidxPolluteReason + " fp=" + SafeToString(materialized.fingerprint, "")
+                        DiskDelete(materialized)
+                        SearchIndexInvalidateSegment(sidxScopeKey, kind, category, sidxPolluteReason)
+                        materialized = invalid
+                    end if
+                end if
+                if materialized <> invalid then
                     m.diskCache = DiskCachePut(m.diskCache, materialized)
                     elapsedSidxHit = clockLookup.TotalMilliseconds()
                     sidxRangeKeys = "none"
@@ -746,7 +773,7 @@ sub executeDiskCatalog(url as string, scope as string, reqType as string, catego
                 if manifest.filterIgnored <> true and category <> "all" and SafeToInt(manifest.totalAvailable, 0) > 0 and SafeToString(manifest.fingerprint, "") <> "" then
                     for each prevEntry in m.diskCache
                         if prevEntry.kind = kind and prevEntry.categoryId <> category and prevEntry.categoryId <> "all" then
-                            if SafeToString(prevEntry.fingerprint, "") = manifest.fingerprint and (SafeToInt(manifest.mismatchCount, 0) > 0 or SafeToInt(prevEntry.mismatchCount, 0) > 0) then
+                            if SafeToString(prevEntry.fingerprint, "") = manifest.fingerprint then
                                 print "[JESSFLIX_LOG][CATEGORY_FILTER_IGNORED] proof=duplicate_fingerprint kind=" + kind + " category=" + category + " matched=" + prevEntry.categoryId
                                 manifest.filterIgnored = true
                                 manifest.isGlobalDump = true
@@ -754,6 +781,7 @@ sub executeDiskCatalog(url as string, scope as string, reqType as string, catego
                                 manifest.Delete("policyKey")
                                 manifest.Delete("categoryRanges")
                                 DiskWrite(prefix + "_manifest.json", FormatJson(manifest))
+                                SearchIndexInvalidateSegment(sidxScopeKey, kind, category, "network_duplicate_fp")
                                 exit for
                             end if
                         end if

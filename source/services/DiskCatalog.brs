@@ -667,7 +667,7 @@ function DiskBuildFile(path as string, prefix as string, kind as string, categor
     end if
     if state.mismatch then print "[JESSFLIX_LOG][CATEGORY_FILTER_IGNORED] retained_on_disk_only=true"
     if state.count > 5000 then print "[JESSFLIX_LOG][CATEGORY_RESPONSE_OVERSIZED] compact_disk_fallback=true"
-    manifest = {version: 153, schemaRev: 300, strictCatRev: 321, kind: kind, categoryId: category, prefix: prefix, pages: state.pages, totalAvailable: state.count, serverRawCount: SafeToInt(state.serverRawCount, state.count), processedCount: state.count, discardedInvalid: SafeToInt(state.skippedInvalid, 0), discardedDuplicate: SafeToInt(state.discardedDuplicate, 0), uncategorizedCount: SafeToInt(state.uncategorizedCount, 0), bytes: state.bytes, filterIgnored: (state.mismatch = true), isGlobalDump: (state.isGlobalDump = true), matchCount: SafeToInt(state.matchCount, 0), mismatchCount: SafeToInt(state.mismatchCount, 0), fingerprint: DiskBuildFingerprint(state), residentCount: 0}
+    manifest = {version: 153, schemaRev: 300, strictCatRev: 321, sidxLeakGuardRev: 322, kind: kind, categoryId: category, prefix: prefix, pages: state.pages, totalAvailable: state.count, serverRawCount: SafeToInt(state.serverRawCount, state.count), processedCount: state.count, discardedInvalid: SafeToInt(state.skippedInvalid, 0), discardedDuplicate: SafeToInt(state.discardedDuplicate, 0), uncategorizedCount: SafeToInt(state.uncategorizedCount, 0), bytes: state.bytes, filterIgnored: (state.mismatch = true), isGlobalDump: (state.isGlobalDump = true), matchCount: SafeToInt(state.matchCount, 0), mismatchCount: SafeToInt(state.mismatchCount, 0), fingerprint: DiskBuildFingerprint(state), residentCount: 0}
     if state.policyStats<>invalid then
         if not state.mismatch and (SafeToInt(state.policyStats.total, 0) > 0 or state.count = 0) then
             manifest.pageStats=state.policyStats
@@ -1320,6 +1320,13 @@ function DiskResolvePage(request as object) as object
             if m0.categoryRanges.Count() > 12 then mRangeKeys = mRangeKeys + "(+" + (m0.categoryRanges.Count() - 12).ToStr() + ")"
         end if
     end if
+    if result <> invalid and type(result) = "roAssociativeArray" then
+        result.resolvePath = resolvedPath
+        result.filterIgnored = mFilterIgn
+        result.isGlobalDump = mGlobal
+        result.leakedBlocked = leakedBlocked
+        result.manifestCategoryId = mCat
+    end if
     print "[PAGE_RESOLVE_TRACE] kind=" + SafeToString(request.kind, "") + " category=" + reqCatTrusted + " manifestCat=" + mCat + " totalAvailable=" + mAvail.ToStr() + " match=" + mMatch.ToStr() + " mismatch=" + mMismatch.ToStr() + " filterIgnored=" + mFilterIgn.ToStr() + " isGlobalDump=" + mGlobal.ToStr() + " fp=" + mFp + " rangeKeys=" + mRangeKeys + " path=" + resolvedPath + " items=" + result.items.Count().ToStr() + " total=" + SafeToInt(result.totalCount, 0).ToStr()
     if result.cacheMiss = true then
         CategoryTrace("CACHE_INVALID", request.kind, request.categoryId, -1, request.requestId)
@@ -1467,6 +1474,7 @@ function DiskManifestValid(entry as object) as boolean
     if entry = invalid or type(entry) <> "roAssociativeArray" then return false
     if SafeToInt(entry.schemaRev, 0) < 300 then return false
     if SafeToInt(entry.strictCatRev, 0) < 321 then return false
+    if SafeToInt(entry.sidxLeakGuardRev, 0) < 322 then return false
     if SafeToString(entry.categoryId, "") = "" or SafeToString(entry.prefix, "") = "" then return false
     if entry.pages=0 and entry.totalAvailable>0 then return false
     fs=CreateObject("roFileSystem")
@@ -1702,6 +1710,7 @@ function SearchIndexParseValidMeta(rawText as string, scopeHash as string, kind 
     if type(parsed) <> "roAssociativeArray" then return invalid
     if SafeToInt(parsed.version, 0) <> 1 then return invalid
     if SafeToInt(parsed.schemaRev, 0) < 300 then return invalid
+    if SafeToInt(parsed.sidxLeakGuardRev, 0) < 322 then return invalid
     if SafeToString(parsed.scopeHash, "") <> scopeHash then return invalid
     if SafeToString(parsed.kind, "") <> kind then return invalid
     if type(parsed.segments) <> "roAssociativeArray" then return invalid
@@ -1730,7 +1739,7 @@ function SearchIndexReadMeta(scopeKey as string, kind as string) as object
     return {
         root: SearchIndexPrimaryRoot(),
         scopeHash: scopeHash,
-        meta: {version: 1, schemaRev: 300, scopeHash: scopeHash, kind: kind, updatedAt: 0, segments: freshSegments},
+        meta: {version: 1, schemaRev: 300, sidxLeakGuardRev: 322, scopeHash: scopeHash, kind: kind, updatedAt: 0, segments: freshSegments},
         existed: false
     }
 end function
@@ -2146,6 +2155,58 @@ sub SearchIndexCleanupGenChunks(root as string, scopeHash as string, kind as str
     end for
 end sub
 
+function SearchIndexSegmentIsPolluted(metaCtx as object, seg as object, category as string) as boolean
+    if type(seg) <> "roAssociativeArray" then return true
+    normCat = DiskNormalizeCatId(category, "")
+    if normCat = "" or normCat = "all" then return false
+    if seg.filterIgnored = true or seg.isGlobalDump = true then return true
+    if SafeToInt(seg.matchCount, 0) = 0 and SafeToInt(seg.mismatchCount, 0) > 0 then return true
+    segFp = SafeToString(seg.fingerprint, "")
+    if segFp <> "" and SafeToInt(seg.count, 0) > 0 and metaCtx <> invalid and type(metaCtx.meta) = "roAssociativeArray" and type(metaCtx.meta.segments) = "roAssociativeArray" then
+        for each otherKey in metaCtx.meta.segments
+            otherSeg = metaCtx.meta.segments[otherKey]
+            if type(otherSeg) = "roAssociativeArray" then
+                otherCat = DiskNormalizeCatId(otherSeg.categoryId, "")
+                if otherCat <> "" and otherCat <> "all" and otherCat <> normCat then
+                    if SafeToString(otherSeg.fingerprint, "") = segFp then
+                        return true
+                    end if
+                end if
+            end if
+        end for
+    end if
+    return false
+end function
+
+function SearchIndexInvalidateSegment(scopeKey as string, kind as string, category as string, reason = "polluted" as string) as boolean
+    if SafeToString(scopeKey, "") = "" or SafeToString(category, "") = "" then return false
+    metaCtx = SearchIndexReadMeta(scopeKey, kind)
+    catHash = SearchIndexCatHash(category)
+    removed = false
+    if metaCtx.existed and type(metaCtx.meta.segments) = "roAssociativeArray" then
+        seg = metaCtx.meta.segments[catHash]
+        if type(seg) = "roAssociativeArray" then
+            segRoot = SafeToString(seg.root, metaCtx.root)
+            segGen = SafeToInt(seg.gen, 1)
+            segChunks = SafeToInt(seg.chunks, 0)
+            if segChunks > 0 then SearchIndexCleanupGenChunks(segRoot, metaCtx.scopeHash, kind, SafeToString(seg.catHash, catHash), segGen, segChunks)
+            metaCtx.meta.segments.Delete(catHash)
+            metaCtx.meta.updatedAt = CreateObject("roDateTime").AsSeconds()
+            metaPath = SearchIndexMetaPath(metaCtx.root, metaCtx.scopeHash, kind)
+            SearchIndexAtomicWrite(metaPath, FormatJson(metaCtx.meta), true)
+            removed = true
+        end if
+    end if
+    ' Remove tambem particao da categoria caso tenha sido contaminada por cache sidx anterior
+    if DiskNormalizeCatId(category, "") <> "all" then
+        pPath = PartitionCategoryPath(scopeKey, kind, category)
+        fs = CreateObject("roFileSystem")
+        if fs <> invalid and fs.Exists(pPath) then fs.Delete(pPath)
+    end if
+    print "[SEARCH][SIDX_INVALIDATED] kind=" + kind + " category=" + category + " reason=" + reason + " removed=" + removed.ToStr()
+    return removed
+end function
+
 function SearchIndexCommitSegment(metaCtx as object, state as object, oldSeg as dynamic, abortBeforeMeta = false as boolean) as dynamic
     if state.failed or abortBeforeMeta then
         SearchIndexCleanupGenChunks(state.root, state.scopeHash, state.kind, state.catHash, state.gen, state.chunks)
@@ -2153,17 +2214,34 @@ function SearchIndexCommitSegment(metaCtx as object, state as object, oldSeg as 
     end if
     clockMeta = PerfStart()
     segFingerprint = DiskBuildFingerprint(state)
-    if state.mismatch <> true and SafeToInt(state.count, 0) > 0 and segFingerprint <> "" and type(metaCtx.meta.segments) = "roAssociativeArray" then
+    dupOtherCat = ""
+    if state.categoryId <> "all" and SafeToInt(state.count, 0) > 0 and segFingerprint <> "" and type(metaCtx.meta.segments) = "roAssociativeArray" then
         for each otherKey in metaCtx.meta.segments
             otherSeg = metaCtx.meta.segments[otherKey]
-            if type(otherSeg) = "roAssociativeArray" and SafeToString(otherSeg.categoryId, "") <> state.categoryId then
-                if SafeToString(otherSeg.fingerprint, "") = segFingerprint and (SafeToInt(state.mismatchCount, 0) > 0 or SafeToInt(otherSeg.mismatchCount, 0) > 0) then
+            if type(otherSeg) = "roAssociativeArray" and SafeToString(otherSeg.categoryId, "") <> state.categoryId and SafeToString(otherSeg.categoryId, "") <> "all" then
+                if SafeToString(otherSeg.fingerprint, "") = segFingerprint then
+                    dupOtherCat = SafeToString(otherSeg.categoryId, "")
                     state.mismatch = true
                     state.isGlobalDump = true
                     exit for
                 end if
             end if
         end for
+    end if
+    ' v3.2.2 BUG 1: NUNCA gravar segmento sidx corrompido (filterIgnored/isGlobalDump/fp duplicado/match=0 com mismatch>0) em categoria especifica
+    if state.categoryId <> "all" and (state.mismatch = true or state.isGlobalDump = true or dupOtherCat <> "" or (SafeToInt(state.matchCount, 0) = 0 and SafeToInt(state.mismatchCount, 0) > 0)) then
+        SearchIndexCleanupGenChunks(state.root, state.scopeHash, state.kind, state.catHash, state.gen, state.chunks)
+        if type(oldSeg) = "roAssociativeArray" then
+            oldGen = SafeToInt(oldSeg.gen, 0)
+            oldChunks = SafeToInt(oldSeg.chunks, 0)
+            oldRoot = SafeToString(oldSeg.root, metaCtx.root)
+            if oldGen > 0 and oldChunks > 0 then SearchIndexCleanupGenChunks(oldRoot, state.scopeHash, state.kind, state.catHash, oldGen, oldChunks)
+            metaCtx.meta.segments.Delete(state.catHash)
+            metaPathDrop = SearchIndexMetaPath(metaCtx.root, state.scopeHash, state.kind)
+            SearchIndexAtomicWrite(metaPathDrop, FormatJson(metaCtx.meta), true)
+        end if
+        print "[SEARCH][SIDX_REJECTED] kind=" + state.kind + " category=" + state.categoryId + " match=" + SafeToInt(state.matchCount, 0).ToStr() + " mismatch=" + SafeToInt(state.mismatchCount, 0).ToStr() + " dupCat=" + dupOtherCat + " fp=" + segFingerprint
+        return invalid
     end if
     coveredList = []
     if state.categoryId = "all" and type(state.coveredCats) = "roAssociativeArray" then
@@ -2195,6 +2273,7 @@ function SearchIndexCommitSegment(metaCtx as object, state as object, oldSeg as 
         updatedAt: CreateObject("roDateTime").AsSeconds()
     }
     metaCtx.meta.schemaRev = 300
+    metaCtx.meta.sidxLeakGuardRev = 322
     metaCtx.meta.segments[state.catHash] = segEntry
     metaCtx.meta.updatedAt = segEntry.updatedAt
     metaPath = SearchIndexMetaPath(state.root, state.scopeHash, state.kind)
@@ -2335,6 +2414,11 @@ end function
 function SearchIndexWriteFromNavManifest(scopeKey as string, kind as string, category as string, navManifest as object, secrets = invalid as dynamic) as dynamic
     if type(navManifest) <> "roAssociativeArray" then return invalid
     if not DiskManifestValid(navManifest) then return invalid
+    if DiskNormalizeCatId(category, "") <> "all" then
+        if navManifest.filterIgnored = true or navManifest.isGlobalDump = true or (SafeToInt(navManifest.matchCount, 0) = 0 and SafeToInt(navManifest.mismatchCount, 0) > 0) then
+            return invalid
+        end if
+    end if
     metaCtx = SearchIndexReadMeta(scopeKey, kind)
     catHash = SearchIndexCatHash(category)
     oldSeg = metaCtx.meta.segments[catHash]
@@ -2429,6 +2513,10 @@ function SearchIndexHasValidSegment(scopeKey as string, kind as string, category
     catHash = SearchIndexCatHash(category)
     seg = metaCtx.meta.segments[catHash]
     if type(seg) <> "roAssociativeArray" then return false
+    if SearchIndexSegmentIsPolluted(metaCtx, seg, category) then
+        SearchIndexInvalidateSegment(scopeKey, kind, category, "polluted_segment")
+        return false
+    end if
     return SearchIndexInspectSegment(metaCtx, seg, kind, false, false)
 end function
 
@@ -2438,6 +2526,10 @@ function SearchIndexMaterializeNavManifest(scopeKey as string, kind as string, c
     catHash = SearchIndexCatHash(category)
     seg = metaCtx.meta.segments[catHash]
     if type(seg) <> "roAssociativeArray" then return invalid
+    if SearchIndexSegmentIsPolluted(metaCtx, seg, category) then
+        SearchIndexInvalidateSegment(scopeKey, kind, category, "materialize_polluted")
+        return invalid
+    end if
     navState = DiskParserState(navPrefix, kind, category)
     if seg.filterIgnored = true then
         navState.mismatch = true
@@ -2493,7 +2585,12 @@ function SearchIndexMaterializeNavManifest(scopeKey as string, kind as string, c
         DiskDelete({prefix: navPrefix, pages: navState.pages})
         return invalid
     end if
-    manifest = {version: 153, schemaRev: 300, strictCatRev: 321, kind: kind, categoryId: category, prefix: navPrefix, pages: navState.pages, totalAvailable: navState.count, serverRawCount: SafeToInt(seg.serverRawCount, navState.count), processedCount: navState.count, discardedInvalid: SafeToInt(seg.discardedInvalid, 0), discardedDuplicate: SafeToInt(seg.discardedDuplicate, 0), uncategorizedCount: SafeToInt(navState.uncategorizedCount, 0), bytes: navState.bytes, filterIgnored: (navState.mismatch = true), isGlobalDump: (navState.isGlobalDump = true), matchCount: SafeToInt(navState.matchCount, 0), mismatchCount: SafeToInt(navState.mismatchCount, 0), fingerprint: DiskBuildFingerprint(navState), residentCount: 0}
+    if DiskNormalizeCatId(category, "") <> "all" and (navState.mismatch = true or navState.isGlobalDump = true or (SafeToInt(navState.matchCount, 0) = 0 and SafeToInt(navState.mismatchCount, 0) > 0)) then
+        DiskDelete({prefix: navPrefix, pages: navState.pages})
+        SearchIndexInvalidateSegment(scopeKey, kind, category, "materialize_mismatch")
+        return invalid
+    end if
+    manifest = {version: 153, schemaRev: 300, strictCatRev: 321, sidxLeakGuardRev: 322, kind: kind, categoryId: category, prefix: navPrefix, pages: navState.pages, totalAvailable: navState.count, serverRawCount: SafeToInt(seg.serverRawCount, navState.count), processedCount: navState.count, discardedInvalid: SafeToInt(seg.discardedInvalid, 0), discardedDuplicate: SafeToInt(seg.discardedDuplicate, 0), uncategorizedCount: SafeToInt(navState.uncategorizedCount, 0), bytes: navState.bytes, filterIgnored: (navState.mismatch = true), isGlobalDump: (navState.isGlobalDump = true), matchCount: SafeToInt(navState.matchCount, 0), mismatchCount: SafeToInt(navState.mismatchCount, 0), fingerprint: DiskBuildFingerprint(navState), residentCount: 0}
     if navState.policyStats <> invalid then
         if not navState.mismatch and (SafeToInt(navState.policyStats.total, 0) > 0 or navState.count = 0) then
             manifest.pageStats = navState.policyStats
@@ -2533,7 +2630,10 @@ function SearchIndexWarmInspect(scopeKey as string) as object
             for each catKey in metaCtx.meta.segments
                 seg = metaCtx.meta.segments[catKey]
                 catId = SafeToString(seg.categoryId, "")
-                if catId <> "" and SearchIndexInspectSegment(metaCtx, seg, kind, true, false) then
+                if catId <> "" and SearchIndexSegmentIsPolluted(metaCtx, seg, catId) then
+                    SearchIndexInvalidateSegment(scopeKey, kind, catId, "warm_polluted")
+                    corruptCategories[kind].Push(catId)
+                else if catId <> "" and SearchIndexInspectSegment(metaCtx, seg, kind, true, false) then
                     if catId = "all" then
                         if type(seg.coveredCatIds) = "roArray" then
                             for each covId in seg.coveredCatIds
@@ -3350,7 +3450,7 @@ function PartitionNewEmptyCounts(scopeKey as string) as object
     movMap = CreateObject("roAssociativeArray") : movMap.SetModeCaseSensitive()
     serMap = CreateObject("roAssociativeArray") : serMap.SetModeCaseSensitive()
     return {
-        version: 321,
+        version: 322,
         scopeKey: scopeKey,
         ttlSecs: 21600,
         syncedAt: {live: 0, movies: 0, series: 0},
@@ -3366,7 +3466,7 @@ function PartitionReadCounts(scopeKey as string) as object
         raw = ReadAsciiFile(path)
         if raw <> invalid and Len(raw) > 2 then
             parsed = ParseJson(raw)
-            if type(parsed) = "roAssociativeArray" and SafeToInt(parsed.version, 0) = 321 and type(parsed.counts) = "roAssociativeArray" then
+            if type(parsed) = "roAssociativeArray" and SafeToInt(parsed.version, 0) = 322 and type(parsed.counts) = "roAssociativeArray" then
                 if type(parsed.syncedAt) <> "roAssociativeArray" then parsed.syncedAt = {live: 0, movies: 0, series: 0}
                 for each k in ["live", "movies", "series"]
                     if type(parsed.counts[k]) <> "roAssociativeArray" then
@@ -3706,7 +3806,13 @@ function PartitionReadCategoryPage(scopeKey as string, kind as string, category 
         end if
     end for
     result.residentCount = result.items.Count()
+    result.leakedBlocked = leakedBlocked
     print "[CATEGORY][PARTITION_AUDIT] kind=" + kind + " category=" + reqNormCat + " items=" + result.items.Count().ToStr() + " total=" + result.totalCount.ToStr() + " leakedBlocked=" + leakedBlocked.ToStr()
+    if leakedBlocked > 0 and result.totalCount = 0 then
+        if fs <> invalid and fs.Exists(cPath) then fs.Delete(cPath)
+        print "[CATEGORY][PARTITION_INVALIDATED] kind=" + kind + " category=" + reqNormCat + " reason=all_rows_leaked"
+        return invalid
+    end if
     return result
 end function
 

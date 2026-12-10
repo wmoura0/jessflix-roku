@@ -4307,20 +4307,33 @@ sub onCatalogResponse()
                 m.diskPageStatsCache = nextStats
                 data.Delete("diskPageStats")
             end if
-            if data.items.Count() = 0 and data.cacheMiss <> true and data.isLoading <> true and data.categoryError <> true and m.activeSourceMode = "xtream" and (pageKind = "movies" or pageKind = "series") and pageCategory <> "all" and pageCategory <> "favorites" then
+            isPollutedCategoryPage = (data.filterIgnored = true or data.isGlobalDump = true or SafeToInt(data.leakedBlocked, 0) > 0)
+            if (data.items.Count() = 0 or isPollutedCategoryPage) and data.cacheMiss <> true and data.isLoading <> true and data.categoryError <> true and m.activeSourceMode = "xtream" and (pageKind = "movies" or pageKind = "series") and pageCategory <> "all" and pageCategory <> "favorites" then
                 hasExactNonDump = false
-                if type(m.diskCatalogs) = "roArray" then
+                if not isPollutedCategoryPage and type(m.diskCatalogs) = "roArray" then
                     for each dEntry in m.diskCatalogs
-                        if dEntry.kind = pageKind and NormalizeCategoryId(dEntry.categoryId, "") = NormalizeCategoryId(pageCategory, "") and dEntry.isGlobalDump <> true then
+                        if dEntry.kind = pageKind and NormalizeCategoryId(dEntry.categoryId, "") = NormalizeCategoryId(pageCategory, "") and dEntry.isGlobalDump <> true and dEntry.filterIgnored <> true then
                             hasExactNonDump = true
                         end if
                     end for
                 end if
                 zeroKey = m.scopeKey + ":" + m.navigationEpoch.ToStr() + ":" + pageKind + ":" + pageCategory
-                if not hasExactNonDump and m.zeroItemRecoveryKey <> zeroKey then
+                if (isPollutedCategoryPage or not hasExactNonDump) and m.zeroItemRecoveryKey <> zeroKey then
                     m.zeroItemRecoveryKey = zeroKey
-                    print "[CATEGORY][ZERO_VERIFY_NETWORK] kind=" + pageKind + " category=" + pageCategory
+                    print "[CATEGORY][ZERO_VERIFY_NETWORK] kind=" + pageKind + " category=" + pageCategory + " path=" + SafeToString(data.resolvePath, "query") + " filterIgnored=" + (data.filterIgnored = true).ToStr() + " isGlobalDump=" + (data.isGlobalDump = true).ToStr() + " leakedBlocked=" + SafeToInt(data.leakedBlocked, 0).ToStr()
+                    if isPollutedCategoryPage and type(m.diskCatalogs) = "roArray" then
+                        cleanedCatalogs = []
+                        for each keepEntry in m.diskCatalogs
+                            if keepEntry.kind = pageKind and NormalizeCategoryId(keepEntry.categoryId, "") = NormalizeCategoryId(pageCategory, "") then
+                                ' Remove manifesto contaminado antes de forcar busca de rede
+                            else
+                                cleanedCatalogs.Push(keepEntry)
+                            end if
+                        end for
+                        m.diskCatalogs = cleanedCatalogs
+                    end if
                     if m.diskFailures <> invalid then m.diskFailures.Delete(errorType + ":" + pageCategory)
+                    print "[JESSFLIX_LOG][CATEGORY_NETWORK_REQUIRED] kind=" + pageKind
                     queueXtreamRequest(errorType, pageCategory, 0, true)
                     m.sectionScreen.callFunc("showCategoryLoading")
                     startCategoryLoadWatchdog()
