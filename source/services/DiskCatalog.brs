@@ -3939,6 +3939,9 @@ function PartitionSearchLetterIndex(request as object, normQuery as string, quer
 
     groups = {live: [], movies: [], series: []}
     totals = {live: 0, movies: 0, series: 0}
+    seedRows = {live: [], movies: [], series: []}
+    seedCount = 0
+    seedCapped = false
     seenIds = CreateObject("roAssociativeArray") : seenIds.SetModeCaseSensitive()
     filesRead = 0
 
@@ -3976,10 +3979,11 @@ function PartitionSearchLetterIndex(request as object, normQuery as string, quer
                                                 if filter = "all" and type(request.sourcePages) = "roAssociativeArray" then kPage = SafeToInt(request.sourcePages[kindKey], 0)
                                                 if kPage < 0 then kPage = 0
                                                 kSkip = kPage * pageSize
-                                                if totals[kindKey] >= kSkip and groups[kindKey].Count() < pageSize then
+                                                builtItem = invalid
+                                                if (totals[kindKey] >= kSkip and groups[kindKey].Count() < pageSize) or (filter = "all" and not seedCapped) then
                                                     rYear = ""
                                                     if parts.Count() >= 7 then rYear = parts[6]
-                                                    it = {
+                                                    builtItem = {
                                                         id: rId,
                                                         title: parts[4],
                                                         name: parts[4],
@@ -3989,8 +3993,18 @@ function PartitionSearchLetterIndex(request as object, normQuery as string, quer
                                                         itemType: tTag,
                                                         contentType: tTag
                                                     }
-                                                    if tTag = "series" then it.seriesId = SafeToInt(rId, 0) else it.streamId = SafeToInt(rId, 0)
-                                                    groups[kindKey].Push(it)
+                                                    if tTag = "series" then builtItem.seriesId = SafeToInt(rId, 0) else builtItem.streamId = SafeToInt(rId, 0)
+                                                end if
+                                                if totals[kindKey] >= kSkip and groups[kindKey].Count() < pageSize and builtItem <> invalid then
+                                                    groups[kindKey].Push(builtItem)
+                                                end if
+                                                if filter = "all" and not seedCapped and builtItem <> invalid then
+                                                    if seedCount < 400 then
+                                                        seedRows[kindKey].Push({norm: normName, item: builtItem})
+                                                        seedCount = seedCount + 1
+                                                    else
+                                                        seedCapped = true
+                                                    end if
                                                 end if
                                                 totals[kindKey] = totals[kindKey] + 1
                                             end if
@@ -4059,6 +4073,7 @@ function PartitionSearchLetterIndex(request as object, normQuery as string, quer
         searchProgressText: SafeToString(request.searchProgressText, ""),
         searchFailed: false,
         scanMode: "partition_idx",
+        cacheSeed: {capped: (seedCapped or filter <> "all"), rows: seedRows},
         queryGeneration: SafeToInt(request.queryGeneration, 0)
     }
 end function

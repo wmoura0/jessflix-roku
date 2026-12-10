@@ -4087,8 +4087,11 @@ sub processCatalogQueue()
         operation.localDirect = true
         curLiveRev = SafeToInt(m.liveDataRevision, 0)
         operation.liveRevision = curLiveRev
-        if searchPage and m.catalogTaskLiveRev = curLiveRev and m.liveStreams.Count() > 0 then
-            operation.needLivePoolCheck = true
+        ' v3.2.3 Item 5: elimina double-dispatch por needLivePoolCheck; anexa live apenas quando filtro inclui canais ao vivo
+        operation.needLivePoolCheck = false
+        reqFilterSearch = SafeToString(operation.filterType, "all")
+        if searchPage and (reqFilterSearch = "movie" or reqFilterSearch = "series") then
+            operation.live = []
         else
             operation.live = m.liveStreams
         end if
@@ -4428,6 +4431,7 @@ sub onCatalogResponse()
             isGlobalSearch = (published <> invalid and published.globalSearch = true)
             if not isGlobalSearch and m.diskFailures <> invalid then data.searchFailed = m.diskFailures["vod_streams:all"] = true or m.diskFailures["series_list:all"] = true
             if m.searchScreen.searchRequest <> invalid and operation.clientRequestId = m.searchScreen.searchRequest.requestId then
+                storeSearchMemCache(operation, data)
                 print "[JESSFLIX_LOG][SEARCH_RESULTS_PUBLISHED] count=" + data.items.Count().ToStr()
                 m.searchScreen.searchResponse = data
             else
@@ -4654,6 +4658,180 @@ sub onSectionPageRequest()
     queueCatalogQuery(m.pendingSectionPage)
 end sub
 
+function currentSearchCacheSignature() as string
+    sDone = 0 : mDone = 0
+    if m.searchIndexState <> invalid then
+        if m.searchIndexState.series <> invalid then sDone = m.searchIndexState.series.indexed.Count()
+        if m.searchIndexState.movies <> invalid then mDone = m.searchIndexState.movies.indexed.Count()
+    end if
+    return SafeToString(m.scopeKey, "") + "|r=" + SafeToInt(m.catalogRevision, 0).ToStr() + "|s=" + sDone.ToStr() + "|m=" + mDone.ToStr()
+end function
+
+sub storeSearchMemCache(operation as object, data as object)
+    if operation = invalid or data = invalid then return
+    if type(data.cacheSeed) <> "roAssociativeArray" or data.cacheSeed.capped = true then return
+    normQ = normalizeSchedulerText(SafeToString(operation.query, ""))
+    if normQ = "" then return
+    if type(m.searchMemLru) <> "roArray" then m.searchMemLru = []
+    sig = currentSearchCacheSignature()
+    entry = {
+        normQuery: normQ,
+        sig: sig,
+        rows: data.cacheSeed.rows,
+        allSourcesComplete: (data.allSourcesComplete = true),
+        sourceStates: data.sourceStates,
+        indexPending: SafeToString(data.indexPending, ""),
+        searchProgressText: SafeToString(data.searchProgressText, "")
+    }
+    for i = 0 to m.searchMemLru.Count() - 1
+        if m.searchMemLru[i].normQuery = normQ then
+            m.searchMemLru.Delete(i)
+            exit for
+        end if
+    end for
+    m.searchMemLru.Push(entry)
+    while m.searchMemLru.Count() > 8
+        m.searchMemLru.Shift()
+    end while
+end sub
+
+function tryServeSearchFromMemCache(request as object) as boolean
+    if request = invalid or m.searchScreen = invalid then return false
+    if type(m.searchMemLru) <> "roArray" or m.searchMemLru.Count() = 0 then return false
+    normQ = normalizeSchedulerText(SafeToString(request.query, ""))
+    if normQ = "" then return false
+    sig = currentSearchCacheSignature()
+    matchedEntry = invalid
+    hitType = ""
+    bestPrefixLen = -1
+    for i = m.searchMemLru.Count() - 1 to 0 step -1
+        e = m.searchMemLru[i]
+        if e.sig = sig then
+            if e.normQuery = normQ then
+                matchedEntry = e
+                hitType = "exact"
+                exit for
+            else if Len(normQ) > Len(e.normQuery) and Left(normQ, Len(e.normQuery)) = e.normQuery and Len(e.normQuery) > bestPrefixLen then
+                matchedEntry = e
+                hitType = "prefix_narrow"
+                bestPrefixLen = Len(e.normQuery)
+            end if
+        end if
+    end for
+    if matchedEntry = invalid then return false
+
+    clockMem = PerfStart()
+    filter = SafeToString(request.filterType, "all")
+    reqPage = SafeToInt(request.page, 0)
+    if reqPage < 0 then reqPage = 0
+    pageSize = 6
+    if filter = "all" then pageSize = 4
+    tokens = []
+    for each tk in normQ.Split(" ")
+        if tk.Trim() <> "" then tokens.Push(tk.Trim())
+    end for
+
+    groups = {live: [], movies: [], series: []}
+    totals = {live: 0, movies: 0, series: 0}
+    narrowRows = {live: [], movies: [], series: []}
+    for each k in ["live", "movies", "series"]
+        srcList = matchedEntry.rows[k]
+        if type(srcList) = "roArray" then
+            kPage = reqPage
+            if filter = "all" and type(request.sourcePages) = "roAssociativeArray" then kPage = SafeToInt(request.sourcePages[k], 0)
+            if kPage < 0 then kPage = 0
+            kSkip = kPage * pageSize
+            for each r in srcList
+                okMatch = (hitType = "exact")
+                if not okMatch then
+                    okMatch = true
+                    for each tk in tokens
+                        if Instr(1, r.norm, tk) = 0 then
+                            okMatch = false
+                            exit for
+                        end if
+                    end for
+                end if
+                if okMatch then
+                    narrowRows[k].Push(r)
+                    if totals[k] >= kSkip and groups[k].Count() < pageSize then
+                        groups[k].Push(r.item)
+                    end if
+                    totals[k] = totals[k] + 1
+                end if
+            end for
+        end if
+    end for
+
+    items = []
+    grandTotal = totals.live + totals.movies + totals.series
+    selectedTotal = grandTotal
+    if filter = "live" then
+        items = groups.live : selectedTotal = totals.live
+    else if filter = "movie" then
+        items = groups.movies : selectedTotal = totals.movies
+    else if filter = "series" then
+        items = groups.series : selectedTotal = totals.series
+    else
+        for each k in ["live", "movies", "series"]
+            for each gIt in groups[k]
+                items.Push(gIt)
+            end for
+        end for
+    end if
+
+    respFavs = {}
+    favLookup = {}
+    if type(m.favoritesList) = "roArray" then
+        for each fRef in m.favoritesList
+            favLookup[NormalizeMediaTypeKey(SafeToString(fRef.itemType, "live")) + ":" + SafeToString(fRef.id, "")] = true
+        end for
+    end if
+    for each outIt in items
+        fk = NormalizeMediaTypeKey(SafeToString(outIt.itemType, "live")) + ":" + SafeToString(outIt.id, "")
+        respFavs[fk] = (favLookup[fk] = true)
+    end for
+
+    if hitType = "prefix_narrow" then
+        storeSearchMemCache({query: normQ}, {
+            cacheSeed: {capped: false, rows: narrowRows},
+            allSourcesComplete: matchedEntry.allSourcesComplete,
+            sourceStates: matchedEntry.sourceStates,
+            indexPending: matchedEntry.indexPending,
+            searchProgressText: matchedEntry.searchProgressText
+        })
+    end if
+
+    elapsedMemMs = clockMem.TotalMilliseconds()
+    print "[SEARCH][MEM_CACHE_HIT] type=" + hitType + " qlen=" + Len(normQ).ToStr() + " total=" + grandTotal.ToStr() + " ms=" + elapsedMemMs.ToStr()
+    print "[JESSFLIX_LOG][SEARCH_RESULTS_PUBLISHED] count=" + items.Count().ToStr()
+    m.searchScreen.searchResponse = {
+        items: items,
+        groups: groups,
+        sourceTotals: totals,
+        sourceStates: matchedEntry.sourceStates,
+        sourceResults: {},
+        searchCursors: {},
+        corruptSegments: {movies: [], series: []},
+        liveGroupHints: [],
+        hasContinuation: false,
+        partial: false,
+        allSourcesComplete: matchedEntry.allSourcesComplete,
+        indexPending: matchedEntry.indexPending,
+        totalCount: selectedTotal,
+        grandTotal: grandTotal,
+        page: reqPage,
+        favoriteIds: respFavs,
+        residentCount: items.Count(),
+        pendingNetwork: (matchedEntry.indexPending <> ""),
+        searchProgressText: searchIndexProgressText(filter),
+        searchFailed: false,
+        scanMode: "mem_prefix_cache",
+        queryGeneration: SafeToInt(request.queryGeneration, 0)
+    }
+    return true
+end function
+
 sub onSearchPageRequest()
     if m.activeView <> "search" then return
     request = m.searchScreen.searchRequest
@@ -4665,6 +4843,7 @@ sub onSearchPageRequest()
         m.searchScreen.indexUpdating = false
     end if
     print "[JESSFLIX_LOG][SEARCH_REQUEST] requestId=" + request.requestId.ToStr()
+    if tryServeSearchFromMemCache(request) then return
     queueCatalogQuery({mode: "search", query: request.query, queryGeneration: SafeToInt(request.queryGeneration, 0), filterType: request.filterType, page: request.page, sourcePages: request.sourcePages, clientRequestId: request.requestId})
 end sub
 
