@@ -1537,6 +1537,11 @@ end sub
 sub preemptBackgroundTasksForLive(reason as string)
     if m.activeXtreamOp <> invalid then
         if m.activeXtreamOp.fullCatalogBg = true or m.activeXtreamOp.searchIndex = true or m.activeXtreamOp.homeSeed = true then
+            ' Se a previa ja esta em reproducao (playing), nao interrompe um sync/parse em disco ja em andamento
+            if reason = "open_live_section" and m.videoPlayerScreen <> invalid and m.videoPlayerScreen.previewMode = true then
+                pSt = m.videoPlayerScreen.previewStatus
+                if type(pSt) = "roAssociativeArray" and SafeToString(pSt.state, "") = "playing" then return
+            end if
             m.xtreamTask.cancelRequested = true
             print "[QUEUE_TRACE] stage=preempt_for_live reason=" + reason + " cancelledType=" + SafeToString(m.activeXtreamOp.reqType, "") + " cat=" + SafeToString(m.activeXtreamOp.catId, "")
         end if
@@ -2455,11 +2460,23 @@ end sub
 
 sub processNextXtreamQueueItem()
     if m.isXtreamTaskBusy then return
-    ' Maintenance must never sit in front of an interactive category.
-    if m.activeView<>"home" then
+    ' Maintenance must never sit in front of an interactive category (loga apenas na mudanca de estado para evitar spam).
+    hasDeferredHomeSeed = false
+    if m.activeView <> "home" then
         for each pending in m.xtreamQueue
-            if pending.homeSeed=true then print "[JESSFLIX_LOG][HOME_SEED_DEFERRED_FOR_INTERACTIVE]"
+            if pending.homeSeed = true then
+                hasDeferredHomeSeed = true
+                exit for
+            end if
         end for
+    end if
+    if hasDeferredHomeSeed then
+        if m.homeSeedDeferredLogged <> true then
+            m.homeSeedDeferredLogged = true
+            print "[JESSFLIX_LOG][HOME_SEED_DEFERRED_FOR_INTERACTIVE]"
+        end if
+    else
+        m.homeSeedDeferredLogged = false
     end if
     ' response é publicada antes de executeXtreamRequest retornar. RUN nesse
     ' intervalo seria ignorado pelo Roku. O observer de state retoma após DONE.
@@ -2520,9 +2537,12 @@ sub processNextXtreamQueueItem()
             end if
         end for
     else if selected < 0 and m.activeView <> "home" then
-        for each pendingItem in m.xtreamQueue
-            if pendingItem.homeSeed = true then print "[JESSFLIX_LOG][HOME_SEED_DEFERRED] queue=true"
-        end for
+        if hasDeferredHomeSeed and m.homeSeedQueueDeferredLogged <> true then
+            m.homeSeedQueueDeferredLogged = true
+            print "[JESSFLIX_LOG][HOME_SEED_DEFERRED] queue=true"
+        end if
+    else
+        m.homeSeedQueueDeferredLogged = false
     end if
     ' Priority 2.5: Live TV 'all' logo apos homeSeed (sempre ANTES de fullCatalogBg e SearchIndex)
     if selected < 0 and m.activeView = "home" then
@@ -5364,9 +5384,22 @@ function isSearchIndexerPreempted() as boolean
     if m.catalogBusy = true then return true
     if type(m.catalogQueue) = "roArray" and m.catalogQueue.Count() > 0 then return true
     if type(m.xtreamQueue) = "roArray" then
+        nowChkSecs = CreateObject("roDateTime").AsSeconds()
         for each qItem in m.xtreamQueue
             if qItem.searchIndex <> true then
-                if qItem.homeSeed <> true or m.activeView = "home" then return true
+                if qItem.homeSeed = true then
+                    ' Home seeds adiados fora da Home nunca bloqueiam o scheduler da busca
+                    if m.activeView = "home" then return true
+                else if qItem.fullCatalogBg = true then
+                    ' fullCatalogBg em backoff ou adiado em secao interativa nao bloqueia o scheduler
+                    bgK = "movies"
+                    if qItem.reqType = "series_list" then bgK = "series"
+                    bgNext = 0
+                    if type(m.fullCatalogNextAllowedSecs) = "roAssociativeArray" then bgNext = SafeToInt(m.fullCatalogNextAllowedSecs[bgK], 0)
+                    if nowChkSecs >= bgNext and m.activeView <> "section" and m.pendingSectionPage = invalid then return true
+                else
+                    return true
+                end if
             end if
         end for
     end if
@@ -5409,6 +5442,10 @@ sub scheduleSearchIndexTick()
 end sub
 
 sub onSearchIndexTimerFired()
+    ' Retoma fullCatalogBg cujo backoff ja expirou antes de agendar o proximo passo da busca
+    if type(m.xtreamQueue) = "roArray" and m.xtreamQueue.Count() > 0 and not m.isXtreamTaskBusy then
+        processNextXtreamQueueItem()
+    end if
     ensureSearchIndexes(currentSearchFilterPriority())
 end sub
 
