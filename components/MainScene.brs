@@ -1513,12 +1513,20 @@ sub onSectionItemSelected()
     if item = invalid then return
     if m.activeView <> "section" then return
     if m.currentSectionKey = "live" then
+        m.liveOkClock = PerfStart()
+        print "[LIVE_TRACE] stage=ok_pressed streamId=" + SafeToString(item.id, "") + " title=" + SanitizeCategoryDisplayName(SafeToString(item.title, "Canal"), "Canal")
         existing = m.videoPlayerScreen.playbackRequest
         same = false
         if m.videoPlayerScreen.previewMode and existing <> invalid then same = (SafeToString(existing.id, "") = SafeToString(item.id, ""))
         status = m.videoPlayerScreen.previewStatus
         if status <> invalid then
             if SafeToString(status.id, "") = SafeToString(item.id, "") and (status.state = "error" or status.state = "stopped") then same = false
+        end if
+        if same then
+            expandMs = 0
+            if m.liveOkClock <> invalid then expandMs = m.liveOkClock.TotalMilliseconds()
+            print "[LIVE_TRACE] TIME_TO_FIRST_FRAME_MS=" + expandMs.ToStr() + " streamId=" + SafeToString(item.id, "") + " mode=expand_preview title=" + SanitizeCategoryDisplayName(SafeToString(item.title, "Canal"), "Canal")
+            m.liveOkClock = invalid
         end if
         openMediaItem(item, not same)
     else
@@ -1925,6 +1933,11 @@ sub openMediaItem(rawItem as object, asPreview = false as boolean)
             }
         end if
 
+        okOffsetMs = 0
+        if m.liveOkClock <> invalid then
+            okOffsetMs = m.liveOkClock.TotalMilliseconds()
+            m.liveOkClock = invalid
+        end if
         request = {
             id: SafeToString(item.id, "live_0"),
             title: SafeToString(item.title, "TV ao vivo"),
@@ -1938,6 +1951,7 @@ sub openMediaItem(rawItem as object, asPreview = false as boolean)
             streamFormat: SafeToString(item.streamFormat, "hls"),
             candidates: candidates,
             liveAuthContext: liveAuthCtx,
+            okOffsetMs: okOffsetMs,
             initialPositionSecs: 0,
             isDemo: false
         }

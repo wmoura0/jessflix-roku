@@ -212,6 +212,8 @@ sub onPlaybackRequestChanged()
     m.currentRequest = nextRequest
     m.videoLoadClock = PerfStart()
     m.liveStageClock = PerfStart()
+    m.liveOkOffsetMs = SafeToInt(nextRequest.okOffsetMs, 0)
+    m.firstFrameLogged = false
     if nextRequest.liveAuthContext <> invalid then m.liveAuthContext = nextRequest.liveAuthContext
     req = m.currentRequest
     m.lastSavedPosition = -1
@@ -447,6 +449,12 @@ sub onVideoStateChanged()
             curFmt = ""
             if m.candidateIndex >= 0 and m.candidateIndex < m.candidates.Count() then curFmt = SafeToString(m.candidates[m.candidateIndex].streamFormat, "")
             print "[LIVE_TRACE] stage=" + state + " streamId=" + SafeToString(m.currentRequest.id, "") + " fmt=" + curFmt + " preview=" + m.top.previewMode.ToStr() + " ms=" + liveStageElapsedMs().ToStr()
+            if state = "playing" and m.firstFrameLogged <> true then
+                m.firstFrameLogged = true
+                ttffMs = SafeToInt(m.liveOkOffsetMs, 0) + liveStageElapsedMs()
+                chTitleSafe = SanitizeCategoryDisplayName(SafeToString(m.currentRequest.title, "Canal"), "Canal")
+                print "[LIVE_TRACE] TIME_TO_FIRST_FRAME_MS=" + ttffMs.ToStr() + " streamId=" + SafeToString(m.currentRequest.id, "") + " fmt=" + curFmt + " preview=" + m.top.previewMode.ToStr() + " title=" + chTitleSafe
+            end if
         end if
     end if
     print "[PLAYER][STATE_CHANGE] state=" + state
@@ -1993,6 +2001,8 @@ sub zapToChannel(targetIndex as integer)
     m.failedUrls = {}
     m.videoLoadClock = PerfStart()
     m.liveStageClock = PerfStart()
+    m.liveOkOffsetMs = 0
+    m.firstFrameLogged = false
     m.currentRequest = newCh
     m.osdTitleLabel.text = chName
     if m.previewChannelLabel <> invalid then m.previewChannelLabel.text = chName
