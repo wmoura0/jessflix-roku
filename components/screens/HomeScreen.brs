@@ -226,11 +226,17 @@ sub updateHeaderCounters()
     m.isLoadingCatalog = (info.isLoading = true)
     m.catalogError = SafeToString(info.errorMessage, "")
 
-    liveCount = SafeToInt(info.liveCount, 0)
-    vodCount = SafeToInt(info.vodCount, 0)
-    seriesCount = SafeToInt(info.seriesCount, 0)
+    liveCount = SafeToInt(info.liveCount, -1)
+    vodCount = SafeToInt(info.vodCount, -1)
+    seriesCount = SafeToInt(info.seriesCount, -1)
+    liveStr = "..."
+    if liveCount >= 0 then liveStr = liveCount.ToStr()
+    vodStr = "..."
+    if vodCount >= 0 then vodStr = vodCount.ToStr()
+    seriesStr = "..."
+    if seriesCount >= 0 then seriesStr = seriesCount.ToStr()
     if m.sourceMode = "xtream" then
-        print "[JESSFLIX_LOG][HOME_ACCOUNT_STATE_RECEIVED] loading=" + m.isLoadingCatalog.ToStr() + " live=" + liveCount.ToStr() + " vod=" + vodCount.ToStr() + " series=" + seriesCount.ToStr()
+        print "[JESSFLIX_LOG][HOME_ACCOUNT_STATE_RECEIVED] loading=" + m.isLoadingCatalog.ToStr() + " live=" + liveStr + " vod=" + vodStr + " series=" + seriesStr
     end if
 
     if m.sourceMode = "m3u" then
@@ -242,7 +248,7 @@ sub updateHeaderCounters()
         else if m.catalogError <> "" then
             m.headerBar.syncStatusText = "Erro na lista"
         else
-            m.headerBar.syncStatusText = liveCount.ToStr() + " canais • " + vodCount.ToStr() + " filmes"
+            m.headerBar.syncStatusText = liveStr + " canais • " + vodStr + " filmes"
         end if
     else if m.sourceMode = "xtream" then
         usr = SafeToString(info.username, "Conta Ativa")

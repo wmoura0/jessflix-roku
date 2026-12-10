@@ -268,6 +268,10 @@ sub refreshDiagnosticPanel()
     subLbl = m.top.findNode("settingsSubtitle")
     if subLbl <> invalid then subLbl.text = "Personalize o JessFlix no seu Roku • v" + appVer
     ' v3.2.2 — sempre reflete o manifest real instalado via roAppInfo().GetVersion()
+    vodTxt = "..."
+    if vodCount >= 0 then vodTxt = vodCount.ToStr()
+    seriesTxt = "..."
+    if seriesCount >= 0 then seriesTxt = seriesCount.ToStr()
     lines = [
         "• Aplicativo: JessFlix Roku TV v" + appVer + " (SceneGraph FHD 1920x1080 • Esquema v2)",
         "• Dispositivo Roku: " + modelName + " (Roku OS " + osVer + ")  •  Rede LAN: " + localIp,
@@ -275,7 +279,7 @@ sub refreshDiagnosticPanel()
         "• Endereço Sanitizado: " + srvSanitized,
         "• Lista / Conta: " + usrStr + " (Credenciais protegidas e ocultas)",
         "• Sincronização em Nuvem: " + syncStatusLabel + " • " + lastSyncTxt,
-        "• Catálogo Carregado: " + liveCount.ToStr() + " canais • " + vodCount.ToStr() + " filmes • " + seriesCount.ToStr() + " séries",
+        "• Catálogo Carregado: " + liveCount.ToStr() + " canais • " + vodTxt + " filmes • " + seriesTxt + " séries",
         "• Favoritos Salvos: " + favCount.ToStr() + " item(ns)  •  Continuar Assistindo: " + cwCount.ToStr() + " item(ns)",
         "• Listas M3U Salvas no Aparelho: " + m3uCount.ToStr() + " lista(s)  •  Escopo: " + scope,
         "• Último Status HTTP: " + lastHttp

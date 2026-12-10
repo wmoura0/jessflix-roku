@@ -861,6 +861,35 @@ sub ensureCatalogViews()
     }
 end sub
 
+function resolveFullCatalogCount(kind as string) as integer
+    normKind = kind
+    if normKind = "vod" then normKind = "movies"
+    if type(m.categoryCounts) = "roAssociativeArray" and type(m.categoryCounts[normKind]) = "roAssociativeArray" then
+        allCount = SafeToInt(m.categoryCounts[normKind]["all"], 0)
+        if allCount > 0 then return allCount
+    end if
+    if type(m.diskCatalogs) = "roArray" then
+        for each manifest in m.diskCatalogs
+            if type(manifest) = "roAssociativeArray" and manifest.kind = normKind and SafeToString(manifest.categoryId, "") = "all" then
+                avail = SafeToInt(manifest.totalAvailable, SafeToInt(manifest.count, 0))
+                if avail > 0 then return avail
+            end if
+        end for
+    end if
+    if normKind = "live" then
+        if m.liveStreams.Count() > 0 then return m.liveStreams.Count()
+        if m.catalogViews.counts.live > 0 then return m.catalogViews.counts.live
+    else if normKind = "movies" then
+        if m.vodStreams.Count() > 0 then return m.vodStreams.Count()
+        if m.activeSourceMode <> "xtream" and m.catalogViews.counts.movies > 0 then return m.catalogViews.counts.movies
+    else if normKind = "series" then
+        if m.seriesList.Count() > 0 then return m.seriesList.Count()
+        if m.activeSourceMode <> "xtream" and m.catalogViews.counts.series > 0 then return m.catalogViews.counts.series
+    end if
+    if m.activeSourceMode = "xtream" then return -1
+    return 0
+end function
+
 function buildHomeAccountSnapshot() as object
     displayPlName = m.activeM3uName
     if m.isCatalogLoading and m.activeSourceMode = "none" and m.pendingM3uName <> "" then
@@ -879,9 +908,9 @@ function buildHomeAccountSnapshot() as object
         username: SafeToString(m.currentAccount.username, ""),
         expirationDateFormatted: SafeToString(m.currentAccount.expirationDateFormatted, ""),
         serverUrl: SanitizeUrl(SafeToString(m.currentAccount.serverUrl, "")),
-        liveCount: m.catalogViews.counts.live,
-        vodCount: m.catalogViews.counts.movies,
-        seriesCount: m.catalogViews.counts.series,
+        liveCount: resolveFullCatalogCount("live"),
+        vodCount: resolveFullCatalogCount("movies"),
+        seriesCount: resolveFullCatalogCount("series"),
         favoritesCount: m.favoritesList.Count(),
         scopeKey: m.scopeKey
     }
@@ -3627,9 +3656,9 @@ function buildSettingsStateSnapshot() as object
         favoritesCount: m.favoritesList.Count(),
         historyCount: m.continueWatchingList.Count(),
         m3uCount: m.savedPlaylists.Count(),
-        liveCount: m.liveStreams.Count(),
-        vodCount: m.vodStreams.Count(),
-        seriesCount: m.seriesList.Count(),
+        liveCount: resolveFullCatalogCount("live"),
+        vodCount: resolveFullCatalogCount("movies"),
+        seriesCount: resolveFullCatalogCount("series"),
         deviceModel: SafeToString(m.deviceInfoSummary.modelName, "Roku TV"),
         osVersion: SafeToString(m.deviceInfoSummary.osVersion, "12.0"),
         localIp: SafeToString(m.deviceInfoSummary.localIp, ""),
@@ -5165,7 +5194,16 @@ sub navCheckpoint(stage as string, destination as string)
     counts = m.catalogViews.counts
     print "[JESSFLIX_LOG][" + stage + "] sequence=" + m.navigationEpoch.ToStr() + " from=" + SafeToString(m.navOrigin, m.activeView) + " to=" + destination + " NAV_STACK_DEPTH=" + m.navStack.Count().ToStr() + " bootstrap=" + m.bootstrapState + " isCatalogLoading=" + m.isCatalogLoading.ToStr()
     if stage <> "NAV_BEGIN" and stage <> "NAV_COMPLETE" then return
-    print "[JESSFLIX_LOG][CATALOG_COUNTS] live=" + m.liveStreams.Count().ToStr() + " movie=" + m.vodStreams.Count().ToStr() + " series=" + m.seriesList.Count().ToStr() + " VISIBLE_COUNTS=" + counts.live.ToStr() + "," + counts.movies.ToStr() + "," + counts.series.ToStr()
+    fullLive = resolveFullCatalogCount("live")
+    fullMovies = resolveFullCatalogCount("movies")
+    fullSeries = resolveFullCatalogCount("series")
+    flStr = "..."
+    if fullLive >= 0 then flStr = fullLive.ToStr()
+    fmStr = "..."
+    if fullMovies >= 0 then fmStr = fullMovies.ToStr()
+    fsStr = "..."
+    if fullSeries >= 0 then fsStr = fullSeries.ToStr()
+    print "[JESSFLIX_LOG][CATALOG_COUNTS] live=" + flStr + " movie=" + fmStr + " series=" + fsStr + " VISIBLE_COUNTS=" + counts.live.ToStr() + "," + counts.movies.ToStr() + "," + counts.series.ToStr()
     print "[JESSFLIX_LOG][CONTENT_NODE_COUNTS] videoNodes=1 pageSlots=8 searchSlots=18 (fixed pools; not heap)"
     print "[JESSFLIX_LOG][ACTIVE_TIMERS] owners: global_clock, section_epg_if_live, playback_if_active; commands logged at callback"
     print "[JESSFLIX_LOG][CACHE_COUNTS] catalogRevision=" + m.catalogRevision.ToStr() + " dirty=" + m.catalogDirty.ToStr()

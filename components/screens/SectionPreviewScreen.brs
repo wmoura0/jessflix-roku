@@ -1390,7 +1390,16 @@ sub onPageResponse()
     if m.currentSectionKey = "live" then
         m.itemsHeaderLabel.text = hdrName + "  ·  " + m.totalItems.ToStr() + " canais"
     else
-        m.itemsHeaderLabel.text = hdrName + "  ·  " + m.totalItems.ToStr() + " títulos"
+        dispCount = m.totalItems
+        if SafeToString(m.activeFilterCatObj.id, "") = "all" and type(m.categoryCounts) = "roAssociativeArray" and type(m.categoryCounts[m.currentSectionKey]) = "roAssociativeArray" then
+            allPartCnt = SafeToInt(m.categoryCounts[m.currentSectionKey]["all"], 0)
+            if allPartCnt > dispCount then dispCount = allPartCnt
+        end if
+        if SafeToString(m.activeFilterCatObj.id, "") = "all" and dispCount <= 0 then
+            m.itemsHeaderLabel.text = hdrName + "  ·  ... títulos"
+        else
+            m.itemsHeaderLabel.text = hdrName + "  ·  " + dispCount.ToStr() + " títulos"
+        end if
     end if
     clockNode = PerfStart()
     print "[CATEGORY][NODE_BUILD_BEGIN] kind=" + m.currentSectionKey + " category=" + currentCategory + " count=" + m.filteredItems.Count().ToStr()
