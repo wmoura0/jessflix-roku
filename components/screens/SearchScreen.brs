@@ -230,11 +230,17 @@ sub onIndexUpdatingChanged()
     end if
 end sub
 
+sub onIndexProgressTextChanged()
+    refreshIndexStatusBadge()
+end sub
+
 sub refreshIndexStatusBadge()
     if m.indexStatusLabel = invalid then return
     updating = (m.top.indexUpdating = true)
-    if updating then
-        m.indexStatusLabel.text = "Atualizando catálogo..."
+    progTxt = SafeToString(m.top.indexProgressText, "").Trim()
+    if updating or progTxt <> "" then
+        if progTxt = "" then progTxt = "Indexando catálogo..."
+        m.indexStatusLabel.text = progTxt
         m.indexStatusLabel.visible = true
     else
         m.indexStatusLabel.text = ""

@@ -3,6 +3,7 @@
   <interface>
     <field id="statusMessage" type="string" onChange="onSearchStatusChanged" />
     <field id="indexUpdating" type="boolean" value="false" onChange="onIndexUpdatingChanged" />
+    <field id="indexProgressText" type="string" value="" onChange="onIndexProgressTextChanged" />
     <field id="activeFilterType" type="string" value="all" alwaysNotify="true" />
     <function name="requestSearchPage" />
     <function name="refreshProgressiveQuery" />
@@ -107,8 +108,8 @@
     <FocusableCard translation="[1328,84]" cardWidth="264" cardHeight="54" figmaStyle="pill" titleText="Filmes" id="tabMovies" />
     <FocusableCard translation="[1608,84]" cardWidth="264" cardHeight="54" figmaStyle="pill" titleText="Séries" id="tabSeries" />
 
-    <Label translation="[768,152]" width="740" height="38" text="Digite um título para buscar no catálogo." color="0xF1F5F9FF" font="font:MediumBoldSystemFont" id="resultsStatusLabel" />
-    <Label translation="[1520,152]" width="352" height="38" horizAlign="right" text="" color="0x8B95A5FF" font="font:SmallSystemFont" visible="false" id="indexStatusLabel" />
+    <Label translation="[768,152]" width="556" height="38" text="Digite um título para buscar no catálogo." color="0xF1F5F9FF" font="font:MediumBoldSystemFont" id="resultsStatusLabel" />
+    <Label translation="[1336,152]" width="536" height="38" horizAlign="right" text="" color="0x8B95A5FF" font="font:SmallSystemFont" visible="false" id="indexStatusLabel" />
 
     <!-- Estado vazio elegante com ícone de lupa coral -->
     <Group id="searchEmptyStateGroup" translation="[768,420]" visible="true">

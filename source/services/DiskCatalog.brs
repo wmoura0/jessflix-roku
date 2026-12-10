@@ -2623,6 +2623,35 @@ function SearchIndexWarmInspect(scopeKey as string) as object
     seriesValidCount = 0
     moviesValidCount = 0
 
+    ' v3.2.2 BUG 2: Aproveita imediatamente particoes cat_vod_*.dat / cat_series_*.dat e indice search_*.idx ja salvos em disco (0 HTTP)
+    partCounts = PartitionReadCounts(scopeKey)
+    fsPart = CreateObject("roFileSystem")
+    for each pKind in ["series", "movies"]
+        if PartitionCacheIsFresh(scopeKey, pKind, 21600) then
+            validCategories[pKind]["all"] = true
+            pAllCnt = 0
+            if type(partCounts.counts[pKind]) = "roAssociativeArray" then
+                pAllCnt = SafeToInt(partCounts.counts[pKind]["all"], 0)
+                for each pCid in partCounts.counts[pKind]
+                    if pCid <> "" and pCid <> "all" then validCategories[pKind][pCid] = true
+                end for
+            end if
+            totalRecords = totalRecords + pAllCnt
+            if pKind = "series" then seriesValidCount = seriesValidCount + 1 else moviesValidCount = moviesValidCount + 1
+            print "[SEARCH][WARM_FROM_PARTITION] kind=" + pKind + " mode=fresh_all records=" + pAllCnt.ToStr()
+        else if fsPart <> invalid and type(partCounts.counts[pKind]) = "roAssociativeArray" then
+            rebuiltFromDisk = PartitionBuildSearchIdxFromDiskPartitions(scopeKey, pKind, partCounts)
+            if rebuiltFromDisk > 0 then
+                for each pCid in partCounts.counts[pKind]
+                    if pCid <> "" and pCid <> "all" and fsPart.Exists(PartitionCategoryPath(scopeKey, pKind, pCid)) then
+                        validCategories[pKind][pCid] = true
+                    end if
+                end for
+                print "[SEARCH][WARM_FROM_PARTITION] kind=" + pKind + " mode=partial_dat rebuiltRows=" + rebuiltFromDisk.ToStr()
+            end if
+        end if
+    end for
+
     for each kind in ["series", "movies"]
         metaCtx = SearchIndexReadMeta(scopeKey, kind)
         if metaCtx.existed then
@@ -2671,7 +2700,7 @@ function SearchIndexWarmInspect(scopeKey as string) as object
         storedPosterBytes: storedPosterBytes,
         elapsedMs: elapsedWarmMs,
         root: activeRoot,
-        categoryCounts: PartitionReadCounts(scopeKey)
+        categoryCounts: partCounts
     }
 end function
 
@@ -3631,7 +3660,7 @@ function PartitionWriteFromManifest(scopeKey as string, kind as string, manifest
                         end if
                     end for
 
-                    if isFullAll then
+                    if isFullAll or (manifest.filterIgnored <> true and manifest.isGlobalDump <> true) then
                         normName = SearchNormalizeTitle(rTitle)
                         bKey = PartitionSearchBucketForNorm(normName)
                         idxLine = typeTag + "|" + rId + "|" + rCat + "|" + normName + "|" + rTitle + "|" + rPoster + "|" + rYear
@@ -3728,6 +3757,76 @@ function PartitionWriteLiveStreams(scopeKey as string, liveItems as object) as o
     PartitionWriteCounts(scopeKey, countsMeta)
     print "[PARTITION][SYNC_SAVED] kind=live total=" + liveItems.Count().ToStr() + " buckets=" + freshLive.Count().ToStr()
     return countsMeta
+end function
+
+function PartitionBuildSearchIdxFromDiskPartitions(scopeKey as string, kind as string, countsMeta = invalid as dynamic) as integer
+    if SafeToString(scopeKey, "") = "" then return 0
+    cKind = PartitionCanonicalKind(kind)
+    if countsMeta = invalid then countsMeta = PartitionReadCounts(scopeKey)
+    if type(countsMeta.counts) <> "roAssociativeArray" or type(countsMeta.counts[cKind]) <> "roAssociativeArray" then return 0
+    fs = CreateObject("roFileSystem")
+    if fs = invalid then return 0
+    typeTag = "movie"
+    if cKind = "series" then typeTag = "series"
+    if cKind = "live" then typeTag = "live"
+
+    catMap = countsMeta.counts[cKind]
+    datPaths = []
+    for each cid in catMap
+        if cid <> "" and cid <> "all" then
+            p = PartitionCategoryPath(scopeKey, cKind, cid)
+            if fs.Exists(p) then datPaths.Push(p)
+        end if
+    end for
+    if datPaths.Count() = 0 then return 0
+
+    PartitionRebuildSearchIdxForKind(scopeKey, typeTag)
+    seenIds = CreateObject("roAssociativeArray") : seenIds.SetModeCaseSensitive()
+    searchBuffers = CreateObject("roAssociativeArray") : searchBuffers.SetModeCaseSensitive()
+    searchWritten = CreateObject("roAssociativeArray") : searchWritten.SetModeCaseSensitive()
+    emptyCats = CreateObject("roAssociativeArray")
+    emptyWritten = CreateObject("roAssociativeArray")
+    buffered = 0
+    totalIndexed = 0
+
+    for each dp in datPaths
+        raw = ReadAsciiFile(dp)
+        if raw <> invalid and Len(raw) > 0 then
+            for each ln in raw.Split(Chr(10))
+                if ln <> "" then
+                    parts = ln.Split("|")
+                    if parts.Count() >= 6 then
+                        rId = parts[0]
+                        if rId <> "" and seenIds[rId] <> true then
+                            seenIds[rId] = true
+                            rTitle = parts[1]
+                            rCat = DiskNormalizeCatId(parts[2], "0")
+                            rPoster = parts[3]
+                            rYear = ""
+                            if parts.Count() >= 7 then rYear = parts[6]
+                            normName = SearchNormalizeTitle(rTitle)
+                            bKey = PartitionSearchBucketForNorm(normName)
+                            idxLine = typeTag + "|" + rId + "|" + rCat + "|" + normName + "|" + rTitle + "|" + rPoster + "|" + rYear
+                            if searchBuffers[bKey] = invalid then searchBuffers[bKey] = []
+                            searchBuffers[bKey].Push(idxLine)
+                            buffered = buffered + 1
+                            totalIndexed = totalIndexed + 1
+                            if buffered >= 600 then
+                                PartitionFlushBuffers(scopeKey, cKind, emptyCats, emptyWritten, searchBuffers, searchWritten)
+                                buffered = 0
+                            end if
+                        end if
+                    end if
+                end if
+            end for
+        end if
+        raw = ""
+    end for
+    PartitionFlushBuffers(scopeKey, cKind, emptyCats, emptyWritten, searchBuffers, searchWritten)
+    if totalIndexed > 0 then
+        print "[SEARCH][INDEX_FROM_PARTITIONS] kind=" + cKind + " files=" + datPaths.Count().ToStr() + " rows=" + totalIndexed.ToStr()
+    end if
+    return totalIndexed
 end function
 
 function PartitionReadCategoryPage(scopeKey as string, kind as string, category as string, page as integer, pageSize as integer, adultMap as dynamic, hidden as dynamic, favoriteIds as dynamic) as dynamic

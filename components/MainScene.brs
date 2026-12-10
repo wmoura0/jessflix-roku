@@ -2745,7 +2745,17 @@ sub onXtreamTaskResponse()
     if activeOp.searchIndex = true then
         kind = "movies"
         if resp.requestType = "series_list" then kind = "series"
-        onSearchIndexCategoryFinished(kind, activeOp.catId, resp.isSuccess = true)
+        if type(resp.categoryCounts) = "roAssociativeArray" and type(resp.categoryCounts.counts) = "roAssociativeArray" then
+            m.categoryCounts = resp.categoryCounts.counts
+        end if
+        if activeOp.catId = "all" and resp.isSuccess = true and resp.diskManifest <> invalid then
+            m.diskCatalogs = resp.diskCatalogs
+            markSearchAllIndexed(kind, resp.diskManifest)
+            logSearchIndexProgress()
+            updateSearchIndexUiIndicator()
+        else
+            onSearchIndexCategoryFinished(kind, activeOp.catId, resp.isSuccess = true)
+        end if
         if (activeOp.promotedInteractive = true or resp.promotedInteractive = true) and resp.diskManifest <> invalid then
             if m.diskFailures <> invalid then m.diskFailures.Delete(resp.requestType + ":" + activeOp.catId)
             m.diskCatalogs = resp.diskCatalogs
@@ -5039,8 +5049,9 @@ sub markSearchAllIndexed(kind as string, diskManifest = invalid as dynamic)
     st = m.searchIndexState[kind]
     coveredCount = 0
     remainingQueue = []
+    fullAllCompleted = (diskManifest <> invalid and SafeToString(diskManifest.categoryId, "") = "all" and SafeToInt(diskManifest.totalAvailable, 0) > 0)
     for each cid in st.allIds
-        if st.indexed[cid] = true or diskAllManifestCoversCategory(diskManifest, cid) then
+        if fullAllCompleted or st.indexed[cid] = true or diskAllManifestCoversCategory(diskManifest, cid) then
             st.indexed[cid] = true
             coveredCount = coveredCount + 1
         else
@@ -5050,7 +5061,7 @@ sub markSearchAllIndexed(kind as string, diskManifest = invalid as dynamic)
     st.queue = remainingQueue
     st.inFlight = ""
     st.complete = (st.queue.Count() = 0)
-    print "[SEARCH_TRACE] stage=all_indexed kind=" + kind + " covered=" + coveredCount.ToStr() + "/" + st.allIds.Count().ToStr() + " pending=" + st.queue.Count().ToStr() + " complete=" + st.complete.ToStr()
+    print "[SEARCH_TRACE] stage=all_indexed kind=" + kind + " fullAll=" + fullAllCompleted.ToStr() + " covered=" + coveredCount.ToStr() + "/" + st.allIds.Count().ToStr() + " pending=" + st.queue.Count().ToStr() + " complete=" + st.complete.ToStr()
     updateSearchIndexUiIndicator()
 end sub
 
@@ -5302,7 +5313,10 @@ sub resetSearchIndexerState()
     m.searchIndexScope = ""
     m.lastLiveSearchHints = []
     m.searchSchedulerIdleLogged = false
-    if m.searchScreen <> invalid then m.searchScreen.indexUpdating = false
+    if m.searchScreen <> invalid then
+        m.searchScreen.indexUpdating = false
+        m.searchScreen.indexProgressText = ""
+    end if
 end sub
 
 function normalizeSchedulerText(rawText as string) as string
@@ -5445,8 +5459,8 @@ sub ensureSearchIndexes(filter as string)
             readyLogged: false,
             lastKind: "movies",
             startedClock: schedClock,
-            series: { allIds: seriesAll, names: sNames, queue: [], indexed: sIndexed, retries: sRetries, failedCats: sFailed, inFlight: "", total: seriesAll.Count(), complete: false },
-            movies: { allIds: moviesAll, names: mNames, queue: [], indexed: mIndexed, retries: mRetries, failedCats: mFailed, inFlight: "", total: moviesAll.Count(), complete: false }
+            series: { allIds: seriesAll, names: sNames, queue: [], indexed: sIndexed, retries: sRetries, failedCats: sFailed, inFlight: "", allTried: false, total: seriesAll.Count(), complete: false },
+            movies: { allIds: moviesAll, names: mNames, queue: [], indexed: mIndexed, retries: mRetries, failedCats: mFailed, inFlight: "", allTried: false, total: moviesAll.Count(), complete: false }
         }
         updateSearchIndexUiIndicator()
         queueSearchWarmInspect()
@@ -5549,6 +5563,33 @@ function pickBestPendingCategoryIdx(kind as string, state as object, activeQuery
         if bestIdx >= 0 then return bestIdx
     end if
 
+    ' 3. Popularity & size priority (prioritize releases, popular genres, and larger known categories)
+    bestPopIdx = -1
+    bestPopScore = 0
+    popKeywords = ["lancament", "cinema", "acao", "comedia", "drama", "animac", "netflix", "prime", "disney", "novela", "terror", "aventura", "top"]
+    for i = 0 to qCount - 1
+        candId = state.queue[i]
+        if state.indexed[candId] <> true then
+            cName = SafeToString(state.names[candId], "")
+            popScore = 0
+            if cName <> "" then
+                for each kw in popKeywords
+                    if Instr(1, cName, kw) > 0 then popScore = popScore + 12
+                end for
+            end if
+            if type(m.categoryCounts) = "roAssociativeArray" and type(m.categoryCounts[kind]) = "roAssociativeArray" then
+                cCnt = SafeToInt(m.categoryCounts[kind][candId], 0)
+                if cCnt > 0 then popScore = popScore + 5
+                if cCnt >= 200 then popScore = popScore + 8
+            end if
+            if popScore > bestPopScore then
+                bestPopScore = popScore
+                bestPopIdx = i
+            end if
+        end if
+    end for
+    if bestPopIdx >= 0 then return bestPopIdx
+
     return 0
 end function
 
@@ -5599,6 +5640,20 @@ sub processNextSearchIndexCategory(filter = "all" as string)
 
     for each kind in kinds
         state = m.searchIndexState[kind]
+        reqType = "vod_streams"
+        if kind = "series" then reqType = "series_list"
+        ' v3.2.2 BUG 2: Em vez de 30-56 requests sequenciais, prioriza 1 unica passagem cat=all que particiona cat_*.dat e search_*.idx de uma vez
+        if state.queue.Count() >= 3 and state.allTried <> true and (m.diskFailures = invalid or m.diskFailures[reqType + ":all"] <> true) then
+            state.allTried = true
+            state.inFlight = "all"
+            m.searchIndexState.lastKind = kind
+            print "[SEARCH][BULK_ALL_START] kind=" + kind + " pendingCats=" + state.queue.Count().ToStr()
+            m.enqueueSearchIndex = true
+            queueXtreamRequest(reqType, "all", 0, false)
+            m.enqueueSearchIndex = false
+            updateSearchIndexUiIndicator()
+            return
+        end if
         while state.queue.Count() > 0
             pickIdx = pickBestPendingCategoryIdx(kind, state, activeQueryTokens, genreHints)
             if pickIdx < 0 then exit while
@@ -5609,8 +5664,6 @@ sub processNextSearchIndexCategory(filter = "all" as string)
             else
                 state.inFlight = catId
                 m.searchIndexState.lastKind = kind
-                reqType = "vod_streams"
-                if kind = "series" then reqType = "series_list"
                 m.enqueueSearchIndex = true
                 queueXtreamRequest(reqType, catId, 0, false)
                 m.enqueueSearchIndex = false
@@ -5628,6 +5681,11 @@ sub unshiftSearchCategory(kind as string, catId as string)
     if m.searchIndexState = invalid or m.searchIndexState[kind] = invalid or catId = "" then return
     st = m.searchIndexState[kind]
     if st.inFlight = catId then st.inFlight = ""
+    if catId = "all" then
+        st.allTried = false
+        updateSearchIndexUiIndicator()
+        return
+    end if
     if st.indexed[catId] = true then return
     for each qCat in st.queue
         if qCat = catId then return
@@ -5642,6 +5700,16 @@ sub onSearchIndexCategoryFinished(kind as string, catId as string, succeeded as 
     if m.searchIndexState = invalid or m.searchIndexState[kind] = invalid then return
     st = m.searchIndexState[kind]
     if st.inFlight = catId then st.inFlight = ""
+    if catId = "all" then
+        if succeeded then
+            markSearchAllIndexed(kind, invalid)
+        else
+            print "[SEARCH][BULK_ALL_FALLBACK] kind=" + kind + " pendingCats=" + st.queue.Count().ToStr()
+        end if
+        logSearchIndexProgress()
+        updateSearchIndexUiIndicator()
+        return
+    end if
     if succeeded then
         st.indexed[catId] = true
         st.failedCats.Delete(catId)
@@ -5732,14 +5800,21 @@ sub updateSearchIndexUiIndicator()
     if m.searchScreen = invalid then return
     if m.activeSourceMode <> "xtream" or m.currentAccount.isAuthenticated <> true then
         m.searchScreen.indexUpdating = false
+        m.searchScreen.indexProgressText = ""
         return
     end if
     if m.searchIndexState = invalid then
         m.searchScreen.indexUpdating = true
+        m.searchScreen.indexProgressText = "Carregando índice do disco..."
         return
     end if
     updating = (m.searchIndexState.warmed <> true or m.searchIndexState.series.complete <> true or m.searchIndexState.movies.complete <> true)
     m.searchScreen.indexUpdating = updating
+    if updating then
+        m.searchScreen.indexProgressText = searchIndexProgressText(currentSearchFilterPriority())
+    else
+        m.searchScreen.indexProgressText = ""
+    end if
 end sub
 
 function searchIndexPending(filter as string) as string
@@ -5757,8 +5832,24 @@ function searchIndexPending(filter as string) as string
 end function
 
 function searchIndexProgressText(filter as string) as string
+    if m.searchIndexState = invalid or m.searchIndexState.warmed <> true then return "Carregando índice do disco..."
     if searchIndexPending(filter) = "" then return ""
-    return "Atualizando catálogo..."
+    sDone = m.searchIndexState.series.indexed.Count()
+    sTotal = m.searchIndexState.series.total
+    mDone = m.searchIndexState.movies.indexed.Count()
+    mTotal = m.searchIndexState.movies.total
+    sPending = (not m.searchIndexState.series.complete and sTotal > 0)
+    mPending = (not m.searchIndexState.movies.complete and mTotal > 0)
+    if filter = "movie" or (mPending and not sPending) then
+        if m.searchIndexState.movies.inFlight = "all" then return "Indexando catálogo de filmes (" + mDone.ToStr() + "/" + mTotal.ToStr() + ")..."
+        return "Indexando... " + mDone.ToStr() + "/" + mTotal.ToStr() + " categorias de filmes"
+    else if filter = "series" or (sPending and not mPending) then
+        if m.searchIndexState.series.inFlight = "all" then return "Indexando catálogo de séries (" + sDone.ToStr() + "/" + sTotal.ToStr() + ")..."
+        return "Indexando... " + sDone.ToStr() + "/" + sTotal.ToStr() + " categorias de séries"
+    else if mPending and sPending then
+        return "Indexando... " + mDone.ToStr() + "/" + mTotal.ToStr() + " filmes • " + sDone.ToStr() + "/" + sTotal.ToStr() + " séries"
+    end if
+    return "Indexando catálogo..."
 end function
 
 function searchIndexFailed(filter as string) as boolean
