@@ -572,7 +572,8 @@ function DiskBuildFile(path as string, prefix as string, kind as string, categor
     fileSize = DiskFileSize(path)
     if fileSize <= 0 then return invalid
     usedFastParse = false
-    if fileSize <= 262144 then
+    ' v3.2.3 Item 6d: eleva fast-path C ParseJson de 256KB para 1.5MB (reduz parse de categorias grandes de 12s -> ~300ms mantendo streaming DiskFeed para cat=all)
+    if fileSize <= 1572864 then
         rawJsonText = DiskStripUtf8Bom(ReadAsciiFile(path))
         if rawJsonText <> invalid and Len(rawJsonText) > 0 then
             parsedArr = DiskCoerceJsonCatalogArray(ParseJson(rawJsonText))
@@ -1246,6 +1247,12 @@ function DiskResolvePage(request as object) as object
     if reqCatTrusted <> "all" and reqCatTrusted <> "favorites" and SafeToString(request.scopeKey, "") <> "" then
         result = PartitionReadCategoryPage(SafeToString(request.scopeKey, ""), SafeToString(request.kind, "movies"), reqCatTrusted, SafeToInt(request.page, 0), SafeToInt(request.pageSize, 15), adult, hidden, context.favoriteIds)
         if result <> invalid then resolvedPath = "partition"
+    end if
+    ' v3.2.3 Item 6a: sem particao e sem manifesto (manifestCat=none), devolve cacheMiss/isLoading e NUNCA publica pagina valida count=0
+    if result = invalid and manifests.Count() = 0 then
+        print "[PAGE_RESOLVE_TRACE] kind=" + SafeToString(request.kind, "") + " category=" + reqCatTrusted + " manifestCat=none totalAvailable=0 match=0 mismatch=0 filterIgnored=false isGlobalDump=false fp= rangeKeys=none path=cacheMiss items=0 total=0"
+        CategoryTrace("CACHE_INVALID", request.kind, request.categoryId, -1, request.requestId)
+        return {items: [], totalCount: 0, page: SafeToInt(request.page, 0), favoriteIds: {}, cacheMiss: true, isLoading: true, resolvePath: "cacheMiss"}
     end if
     if result=invalid and context.diskStats=invalid then
         result=DiskRangePage(context,request)

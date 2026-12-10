@@ -765,9 +765,17 @@ sub executeDiskCatalog(url as string, scope as string, reqType as string, catego
             itemCount = 0
             if manifest <> invalid then itemCount = manifest.totalAvailable
             print "[CATEGORY][PARSE_END] kind=" + kind + " category=" + category + " elapsedMs=" + elapsedParse.ToStr() + " count=" + itemCount.ToStr()
-            if manifest <> invalid and m.top.cancelRequested = true then
-                DiskDelete(manifest)
+            if m.top.cancelRequested = true then
+                if manifest <> invalid then DiskDelete(manifest)
                 manifest = invalid
+                print "[CATEGORY][PARSE_CANCELLED] kind=" + kind + " category=" + category + " rawBytes=" + rawJsonBytes.ToStr()
+            else if manifest <> invalid and rawJsonBytes > 16 and SafeToInt(manifest.totalAvailable, 0) = 0 then
+                ' Arquivo nao vazio que resultou em 0 itens por cancelamento/truncamento nao grava manifesto vazio falso
+                if SafeToInt(manifest.serverRawCount, 0) = 0 then
+                    DiskDelete(manifest)
+                    manifest = invalid
+                    print "[CATEGORY][PARSE_ABORTED_EMPTY] kind=" + kind + " category=" + category + " rawBytes=" + rawJsonBytes.ToStr()
+                end if
             end if
             if manifest <> invalid then
                 if manifest.filterIgnored <> true and category <> "all" and SafeToInt(manifest.totalAvailable, 0) > 0 and SafeToString(manifest.fingerprint, "") <> "" then

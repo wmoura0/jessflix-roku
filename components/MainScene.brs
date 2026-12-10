@@ -4316,6 +4316,15 @@ sub onCatalogResponse()
                     return
                 end if
             end if
+            if data.cacheMiss = true and data.isLoading = true and pageCategory <> "all" and pageCategory <> "favorites" and (pageKind = "movies" or pageKind = "series") then
+                ' v3.2.3 Item 6a: manifesto ainda baixando em rede -> manter loading sem mostrar erro nem 0 itens
+                m.sectionScreen.callFunc("showCategoryLoading")
+                startCategoryLoadWatchdog()
+                ensureDiskCategory(pageKind, pageCategory)
+                processNextXtreamQueueItem()
+                processCatalogQueue()
+                return
+            end if
             if data.cacheMiss = true then
                 if m.diskFailures = invalid then m.diskFailures = {}
                 m.diskFailures[errorType + ":" + pageCategory] = true
@@ -5324,6 +5333,16 @@ sub ensureDiskCategory(kind as string, category as string)
             end if
         end if
     end for
+    ' v3.2.3 Item 6c: verifica tambem particao cat_vod_<id>.dat / cat_series_<id>.dat ja persistida antes de ir a rede
+    if normTargetCat <> "all" and type(m.categoryCounts) = "roAssociativeArray" and type(m.categoryCounts[kind]) = "roAssociativeArray" then
+        if SafeToInt(m.categoryCounts[kind][normTargetCat], 0) > 0 then
+            elapsedPartHit = clockCatLookup.TotalMilliseconds()
+            print "[CATEGORY_TRACE] stage=cache_hit source=partition kind=" + kind + " cat=" + normTargetCat + " ms=" + elapsedPartHit.ToStr()
+            print "[CATEGORY][CACHE_HIT] kind=" + kind + " category=" + category + " elapsedMs=" + elapsedPartHit.ToStr() + " source=partition"
+            print "[JESSFLIX_LOG][CATEGORY_CACHE_HIT] kind=" + kind
+            return
+        end if
+    end if
     print "[CATEGORY_TRACE] stage=cache_miss_fetch kind=" + kind + " cat=" + normTargetCat + " diskManifests=" + m.diskCatalogs.Count().ToStr()
     reqType = "vod_streams"
     if kind = "series" then reqType = "series_list"
