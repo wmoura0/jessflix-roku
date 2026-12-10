@@ -54,7 +54,7 @@
     </Rectangle>
 
     <!-- Titulo (ate 2 linhas) + metadado/ano sem sobreposicao abaixo do poster -->
-    <Label id="titleLabel" translation="[4, 370]" width="268" height="68" wrap="true" maxLines="2" ellipsizeOnBoundary="word" vertAlign="top" font="font:SmallBoldSystemFont" color="0xE2E8F0FF" text="" />
+    <Label id="titleLabel" translation="[4, 370]" width="268" height="68" wrap="true" maxLines="2" ellipsizeOnBoundary="true" vertAlign="top" font="font:SmallBoldSystemFont" color="0xE2E8F0FF" text="" />
     <Label id="metaLabel" translation="[4, 438]" width="268" height="24" vertAlign="top" font="font:SmallSystemFont" color="0x8B95A5FF" text="" />
 
     <!-- Anel de foco arredondado sutil 9-patch (#E2E8F0 sem caixa rosa grossa) -->

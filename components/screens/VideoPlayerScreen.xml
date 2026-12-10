@@ -338,7 +338,7 @@
                 font="font:MediumBoldSystemFont"
                 color="0xF7F7FAFF"
                 text="Título do Episódio" />
-            <LayoutGroup id="nextEpisodeButtons" translation="[32, 136]" layoutDirection="horiz" itemSpacing="20">
+            <LayoutGroup id="nextEpisodeButtons" translation="[32, 136]" layoutDirection="horiz" itemSpacings="[20]">
                 <FocusableCard
                     id="btnWatchNow"
                     cardWidth="320"

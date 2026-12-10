@@ -50,10 +50,10 @@
         </Group>
 
         <!-- Título Hero Grande (largura total sem sidebar; fonte adaptativa sem corte) -->
-        <Label id="heroTitleLabel" translation="[64, 172]" width="1020" height="132" wrap="true" maxLines="2" ellipsizeOnBoundary="word" font="font:LargeBoldSystemFont" color="0xFFFFFFFF" text="JESSFLIX" />
+        <Label id="heroTitleLabel" translation="[64, 172]" width="1020" height="132" wrap="true" maxLines="2" ellipsizeOnBoundary="true" font="font:LargeBoldSystemFont" color="0xFFFFFFFF" text="JESSFLIX" />
 
         <!-- Sinopse condensada (2 linhas com reticências e respiro) -->
-        <Label id="heroDescLabel" translation="[64, 314]" width="840" height="66" wrap="true" maxLines="2" ellipsizeOnBoundary="word" font="font:SmallSystemFont" color="0xB6C0D0FF" text="Explore filmes, séries e canais ao vivo no seu dispositivo Roku TV." />
+        <Label id="heroDescLabel" translation="[64, 314]" width="840" height="66" wrap="true" maxLines="2" ellipsizeOnBoundary="true" font="font:SmallSystemFont" color="0xB6C0D0FF" text="Explore filmes, séries e canais ao vivo no seu dispositivo Roku TV." />
 
         <!-- Botões Hero com 9-patch reais + ícones PNG nítidos (sem emojis) -->
         <Group id="heroBtnPlay" translation="[64, 404]">
