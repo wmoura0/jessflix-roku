@@ -31,6 +31,8 @@
         <field id="channelIndex" type="integer" value="0" onChange="onChannelIndexChanged" />
         <field id="zapRequest" type="assocarray" alwaysNotify="true" />
         <field id="previewStatus" type="assocarray" alwaysNotify="true" />
+        <field id="liveFormatMemIn" type="assocarray" onChange="onLiveFormatMemInChanged" />
+        <field id="liveFormatMemOut" type="assocarray" alwaysNotify="true" />
         <field id="playbackRequest" type="assocarray" onChange="onPlaybackRequestChanged" />
         <field id="scopeKey" type="string" value="unconfigured_scope" />
         <field id="progressReport" type="assocarray" alwaysNotify="true" />

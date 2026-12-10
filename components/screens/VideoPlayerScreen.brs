@@ -178,28 +178,15 @@ function liveStageElapsedMs() as integer
     return 0
 end function
 
-function getLiveFormatCachePath(useTmp = false as boolean) as string
-    if useTmp then return "tmp:/jf_live_fmt_v1.json"
-    return "cachefs:/jf_live_fmt_v1.json"
-end function
+sub onLiveFormatMemInChanged()
+    incoming = m.top.liveFormatMemIn
+    if type(incoming) = "roAssociativeArray" then
+        m.liveFormatMem = incoming
+    end if
+end sub
 
 sub ensureLiveFormatMemoryLoaded()
-    if type(m.liveFormatMem) = "roAssociativeArray" then return
-    m.liveFormatMem = {}
-    fs = CreateObject("roFileSystem")
-    if fs = invalid then return
-    for each p in [getLiveFormatCachePath(false), getLiveFormatCachePath(true)]
-        if fs.Exists(p) then
-            raw = ReadAsciiFile(p)
-            if raw <> invalid and Len(raw) > 2 then
-                parsed = ParseJson(raw)
-                if type(parsed) = "roAssociativeArray" then
-                    m.liveFormatMem = parsed
-                    return
-                end if
-            end if
-        end if
-    end for
+    if type(m.liveFormatMem) <> "roAssociativeArray" then m.liveFormatMem = {}
 end sub
 
 function getMemorizedLiveFormat(streamId as string) as string
@@ -243,10 +230,8 @@ sub saveMemorizedLiveFormat(streamId as string, fmt as string)
         end for
         if oldestKey <> "" then m.liveFormatMem.Delete(oldestKey)
     end if
-    payload = FormatJson(m.liveFormatMem)
-    if not WriteAsciiFile(getLiveFormatCachePath(false), payload) then
-        WriteAsciiFile(getLiveFormatCachePath(true), payload)
-    end if
+    ' Delega gravacao em cachefs:/ para StorageTask (100% seguro fora da Render Thread)
+    m.top.liveFormatMemOut = m.liveFormatMem
 end sub
 
 function prioritizeMemorizedLiveCandidates(candidates as object, streamId as string) as object

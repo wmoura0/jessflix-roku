@@ -40,6 +40,7 @@ sub executeStorageOperation()
         blockedCats = LoadBlockedCategories(scopeKey)
         hasPin = HasParentalPin(scopeKey)
         hiddenCats = LoadCategoryVisibility(scopeKey)
+        liveFmtMem = loadLiveFormatMemFromDisk()
 
         hasCreds = (sourceCfg.credentials <> invalid and sourceCfg.credentials.hasCredentials = true)
         print "[BOOT] Registry read finished durationMs=" + bootTimer.TotalMilliseconds().ToStr()
@@ -64,6 +65,7 @@ sub executeStorageOperation()
             blockedCategories: blockedCats,
             hasParentalPin: hasPin,
             cloudSyncState: CloudSyncBuildSafeStatusSummary(LoadCloudSyncConfig(), LoadCloudSyncPendingQueue(scopeKey).Count()),
+            liveFormatMem: liveFmtMem,
             schemaVersion: 2
         }
         print "[BOOT] Bootstrap response published isSuccess=true"
@@ -405,6 +407,19 @@ sub executeStorageOperation()
             blockedCategories: LoadBlockedCategories(scopeKey)
         }
         return
+    else if op = "save_live_format_mem" then
+        savedFmt = false
+        if type(req.liveFormatMem) = "roAssociativeArray" then
+            payload = FormatJson(req.liveFormatMem)
+            savedFmt = WriteAsciiFile("cachefs:/jf_live_fmt_v1.json", payload)
+            if not savedFmt then savedFmt = WriteAsciiFile("tmp:/jf_live_fmt_v1.json", payload)
+        end if
+        m.top.response = {
+            requestToken: SafeToInt(req.requestToken, 0),
+            op: "save_live_format_mem",
+            isSuccess: savedFmt
+        }
+        return
     end if
     m.top.response = {
         requestToken: SafeToInt(req.requestToken, 0),
@@ -413,3 +428,19 @@ sub executeStorageOperation()
         scopeKey: scopeKey
     }
 end sub
+
+function loadLiveFormatMemFromDisk() as object
+    fs = CreateObject("roFileSystem")
+    if fs <> invalid then
+        for each p in ["cachefs:/jf_live_fmt_v1.json", "tmp:/jf_live_fmt_v1.json"]
+            if fs.Exists(p) then
+                raw = ReadAsciiFile(p)
+                if raw <> invalid and Len(raw) > 2 then
+                    parsed = ParseJson(raw)
+                    if type(parsed) = "roAssociativeArray" then return parsed
+                end if
+            end if
+        end for
+    end if
+    return {}
+end function

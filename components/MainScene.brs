@@ -8,7 +8,7 @@
 sub init()
     m.bootTimer = PerfStart()
     print "[BOOT] MainScene initialized"
-    print "[HOME][BOOT_START] Iniciando boot do JessFlix Roku v" + GetInstalledAppVersion("3.2.2")
+    print "[HOME][BOOT_START] Iniciando boot do JessFlix Roku v" + GetInstalledAppVersion("3.2.3")
     m.figmaSidebar=m.top.findNode("globalSidebar")
     m.globalHeader=m.top.findNode("globalHeader")
     m.figmaSidebar.observeField("selectedIndex","onGlobalSidebarSelected")
@@ -221,6 +221,7 @@ sub init()
     m.sectionScreen.observeField("expandPreviewRequest", "onLiveExpandPreviewRequested")
     m.sectionScreen.observeField("previewFocused", "onSectionPreviewFocusChanged")
     m.videoPlayerScreen.observeField("previewStatus", "onLivePreviewStatus")
+    m.videoPlayerScreen.observeField("liveFormatMemOut", "onLiveFormatMemSaved")
     m.sectionScreen.observeField("favoriteAction", "onFavoriteToggled")
     m.sectionScreen.observeField("categorySelected", "onSectionCategorySelected")
     m.sectionScreen.observeField("navigateBack", "onScreenNavigateBack")
@@ -609,6 +610,9 @@ sub onStorageTaskResponse()
     end if
     if op = "toggle_favorite" or op = "save_progress" or op = "delete_progress" or op = "manual_reset_progress" or op = "apply_cloud_sync" then queuePersonalProjection()
     if op = "bootstrap" then
+        if type(res.liveFormatMem) = "roAssociativeArray" and m.videoPlayerScreen <> invalid then
+            m.videoPlayerScreen.liveFormatMemIn = res.liveFormatMem
+        end if
         if m.startupWatchdog <> invalid then m.startupWatchdog.control = "stop"
         if m.xtreamWatchdog <> invalid then m.xtreamWatchdog.control = "stop"
         elapsedBootstrap = -1
@@ -1728,6 +1732,14 @@ end sub
 
 sub onLivePreviewStatus()
     if m.activeView = "section" then m.sectionScreen.previewStatus = m.videoPlayerScreen.previewStatus
+end sub
+
+sub onLiveFormatMemSaved()
+    if m.videoPlayerScreen = invalid then return
+    memData = m.videoPlayerScreen.liveFormatMemOut
+    if type(memData) = "roAssociativeArray" then
+        enqueueStorageOperation({ op: "save_live_format_mem", liveFormatMem: memData })
+    end if
 end sub
 
 sub onSectionPreviewFocusChanged()
