@@ -418,11 +418,11 @@ sub updateHeroDots(totalCount as integer, activeIdx as integer)
                 dot.translation = [curX, 0]
                 if i = activeIdx then
                     dot.width = 28
-                    dot.uri = "pkg:/images/ui/badge_new.9.png"
+                    dot.uri = "pkg:/images/ui/dot_active.png"
                     curX = curX + 36
                 else
                     dot.width = 8
-                    dot.uri = "pkg:/images/ui/pill_glass.9.png"
+                    dot.uri = "pkg:/images/ui/dot_idle.png"
                     curX = curX + 16
                 end if
             end if
@@ -469,9 +469,8 @@ sub populatePosterRail(cards as object, items as object, badgeLabel as string, i
                     end if
                     if durSecs > 0 then card.progressRatio = posSecs / durSecs else card.progressRatio = 0.05
                 else
-                    yrTxt = SafeToString(item.year, SafeToString(item.releaseDate, "")).Trim()
-                    if Len(yrTxt) >= 4 then yrTxt = Left(yrTxt, 4) else yrTxt = ""
-                    card.metaText = yrTxt
+                    ' v3.2.3 Item 9: mantém cards da Home limpos (apenas pôster arredondado + título em até 2 linhas)
+                    card.metaText = ""
                     card.progressRatio = -1.0
                 end if
             else

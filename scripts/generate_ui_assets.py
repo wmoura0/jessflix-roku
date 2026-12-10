@@ -405,6 +405,12 @@ def main() -> None:
     # 3. Real gradients
     save_gradients()
 
+    # 3b. Crisp carousel indicator dots (regular PNGs so 8px height never distorts 9-patch corners)
+    dot_act = render_rounded_rect_rgba(28, 8, 4.0, (255, 255, 255, 245))
+    write_png(OUT_DIR / "dot_active.png", 28, 8, [bytes(r) for r in dot_act])
+    dot_idl = render_rounded_rect_rgba(8, 8, 4.0, (255, 255, 255, 92))
+    write_png(OUT_DIR / "dot_idle.png", 8, 8, [bytes(r) for r in dot_idl])
+
     # 4. Crisp white icons
     save_icons()
 

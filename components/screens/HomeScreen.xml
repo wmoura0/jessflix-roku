@@ -33,59 +33,59 @@
 
     <!-- Viewport com rolagem suave (Hero Banner + Trilhos Horizontais) -->
     <Group id="scrollViewportGroup" translation="[0, 0]">
-      <!-- HERO BANNER FULL-BLEED COM GRADIENTES PNG REAIS -->
+      <!-- HERO BANNER FULL-BLEED COM GRADIENTES PNG SUAVES (SEM EMENDA RIGIDA) -->
       <Group id="heroBannerGroup" translation="[0, 0]" visible="true">
-        <Poster id="heroBackdrop" translation="[540, 0]" width="1380" height="660" loadDisplayMode="scaleToZoom" loadWidth="640" loadHeight="360" />
-        <Rectangle translation="[0, 0]" width="560" height="660" color="0x0E1015FF" />
-        <Poster uri="pkg:/images/ui/grad_hero_left.png" translation="[460, 0]" width="920" height="660" loadDisplayMode="scaleToFill" loadWidth="640" loadHeight="180" />
-        <Poster uri="pkg:/images/ui/grad_hero_bottom.png" translation="[0, 310]" width="1920" height="350" loadDisplayMode="scaleToFill" loadWidth="160" loadHeight="350" />
+        <Poster id="heroBackdrop" translation="[360, 0]" width="1560" height="680" loadDisplayMode="scaleToZoom" loadWidth="640" loadHeight="360" />
+        <Rectangle translation="[0, 0]" width="380" height="680" color="0x0E1015FF" />
+        <Poster uri="pkg:/images/ui/grad_hero_left.png" translation="[280, 0]" width="1120" height="680" loadDisplayMode="scaleToFill" loadWidth="640" loadHeight="180" />
+        <Poster uri="pkg:/images/ui/grad_hero_bottom.png" translation="[0, 280]" width="1920" height="400" loadDisplayMode="scaleToFill" loadWidth="160" loadHeight="350" />
 
-        <!-- Badge compacto 9-patch + Metadados condensados (Tipo · Ano · Nota) -->
-        <Poster id="heroTagBg" uri="pkg:/images/ui/pill_glass.9.png" translation="[64, 122]" width="196" height="34" />
-        <Label id="heroTagLabel" translation="[64, 122]" width="196" height="34" horizAlign="center" vertAlign="center" font="font:SmallBoldSystemFont" color="0xF7F7FAFF" text="DESTAQUE" />
-        <Label id="heroMetaLabel" translation="[276, 122]" width="640" height="34" vertAlign="center" font="font:SmallBoldSystemFont" color="0x9BA3B4FF" text="Catálogo JessFlix" />
-        <Group id="heroRatingGroup" translation="[932, 122]" visible="false">
-          <Poster id="heroRatingStar" uri="pkg:/images/ui/ic_star.png" translation="[0, 6]" width="20" height="20" blendColor="0xE54858FF" loadDisplayMode="scaleToFit" />
-          <Label id="heroRatingLabel" translation="[26, 0]" width="96" height="34" vertAlign="center" font="font:SmallBoldSystemFont" color="0xF1F5F9FF" text="" />
+        <!-- Eyebrow limpo: selo compacto + metadados + nota -->
+        <Poster id="heroTagBg" uri="pkg:/images/ui/pill_glass.9.png" translation="[64, 130]" width="148" height="30" />
+        <Label id="heroTagLabel" translation="[64, 130]" width="148" height="30" horizAlign="center" vertAlign="center" font="font:SmallBoldSystemFont" color="0xF7F7FAFF" text="DESTAQUE" />
+        <Label id="heroMetaLabel" translation="[228, 130]" width="520" height="30" vertAlign="center" font="font:SmallBoldSystemFont" color="0xA8B3C5FF" text="Catálogo JessFlix" />
+        <Group id="heroRatingGroup" translation="[760, 130]" visible="false">
+          <Poster id="heroRatingStar" uri="pkg:/images/ui/ic_star.png" translation="[0, 5]" width="18" height="18" blendColor="0xE54858FF" loadDisplayMode="scaleToFit" />
+          <Label id="heroRatingLabel" translation="[24, 0]" width="84" height="30" vertAlign="center" font="font:SmallBoldSystemFont" color="0xF1F5F9FF" text="" />
         </Group>
 
         <!-- Título Hero Grande (largura total sem sidebar; fonte adaptativa sem corte) -->
-        <Label id="heroTitleLabel" translation="[64, 172]" width="1020" height="132" wrap="true" maxLines="2" ellipsizeOnBoundary="true" font="font:LargeBoldSystemFont" color="0xFFFFFFFF" text="JESSFLIX" />
+        <Label id="heroTitleLabel" translation="[64, 174]" width="1020" height="122" wrap="true" maxLines="2" ellipsizeOnBoundary="true" font="font:LargeBoldSystemFont" color="0xFFFFFFFF" text="JESSFLIX" />
 
-        <!-- Sinopse condensada (2 linhas com reticências e respiro) -->
-        <Label id="heroDescLabel" translation="[64, 314]" width="840" height="66" wrap="true" maxLines="2" ellipsizeOnBoundary="true" font="font:SmallSystemFont" color="0xB6C0D0FF" text="Explore filmes, séries e canais ao vivo no seu dispositivo Roku TV." />
+        <!-- Sinopse limpa (2 linhas com reticências e respiro) -->
+        <Label id="heroDescLabel" translation="[64, 304]" width="780" height="64" wrap="true" maxLines="2" ellipsizeOnBoundary="true" font="font:SmallSystemFont" color="0xC2CBD8FF" text="Explore filmes, séries e canais ao vivo no seu dispositivo Roku TV." />
 
         <!-- Botões Hero com 9-patch reais + ícones PNG nítidos (sem emojis) -->
-        <Group id="heroBtnPlay" translation="[64, 404]">
-          <Poster id="heroBtnPlayBg" uri="pkg:/images/ui/pill_primary.9.png" width="214" height="58" />
-          <Poster id="heroBtnPlayBorder" uri="pkg:/images/ui/pill_focus.9.png" translation="[-4, -4]" width="222" height="66" visible="true" />
-          <Poster uri="pkg:/images/ui/ic_play.png" translation="[34, 17]" width="24" height="24" loadDisplayMode="scaleToFit" />
-          <Label id="heroBtnPlayLbl" translation="[66, 0]" width="130" height="58" horizAlign="left" vertAlign="center" font="font:SmallBoldSystemFont" color="0xFFFFFFFF" text="Assistir" />
+        <Group id="heroBtnPlay" translation="[64, 396]">
+          <Poster id="heroBtnPlayBg" uri="pkg:/images/ui/pill_primary.9.png" width="210" height="56" />
+          <Poster id="heroBtnPlayBorder" uri="pkg:/images/ui/pill_focus.9.png" translation="[-4, -4]" width="218" height="64" visible="true" />
+          <Poster uri="pkg:/images/ui/ic_play.png" translation="[34, 16]" width="24" height="24" loadDisplayMode="scaleToFit" />
+          <Label id="heroBtnPlayLbl" translation="[66, 0]" width="128" height="56" horizAlign="left" vertAlign="center" font="font:SmallBoldSystemFont" color="0xFFFFFFFF" text="Assistir" />
         </Group>
 
-        <Group id="heroBtnFav" translation="[298, 404]">
-          <Poster id="heroBtnFavBg" uri="pkg:/images/ui/pill_glass.9.png" width="224" height="58" />
-          <Poster id="heroBtnFavBorder" uri="pkg:/images/ui/pill_focus.9.png" translation="[-4, -4]" width="232" height="66" visible="false" />
-          <Poster uri="pkg:/images/ui/ic_star.png" translation="[30, 17]" width="24" height="24" loadDisplayMode="scaleToFit" />
-          <Label id="heroBtnFavLbl" translation="[64, 0]" width="144" height="58" horizAlign="left" vertAlign="center" font="font:SmallBoldSystemFont" color="0xF1F5F9FF" text="Favoritar" />
+        <Group id="heroBtnFav" translation="[292, 396]">
+          <Poster id="heroBtnFavBg" uri="pkg:/images/ui/pill_glass.9.png" width="218" height="56" />
+          <Poster id="heroBtnFavBorder" uri="pkg:/images/ui/pill_focus.9.png" translation="[-4, -4]" width="226" height="64" visible="false" />
+          <Poster uri="pkg:/images/ui/ic_star.png" translation="[30, 16]" width="22" height="22" loadDisplayMode="scaleToFit" />
+          <Label id="heroBtnFavLbl" translation="[62, 0]" width="140" height="56" horizAlign="left" vertAlign="center" font="font:SmallBoldSystemFont" color="0xF1F5F9FF" text="Favoritar" />
         </Group>
 
-        <Group id="heroBtnInfo" translation="[542, 404]">
-          <Poster id="heroBtnInfoBg" uri="pkg:/images/ui/circle_glass.9.png" width="58" height="58" />
-          <Poster id="heroBtnInfoBorder" uri="pkg:/images/ui/pill_focus.9.png" translation="[-4, -4]" width="66" height="66" visible="false" />
-          <Poster uri="pkg:/images/ui/ic_info.png" translation="[16, 16]" width="26" height="26" loadDisplayMode="scaleToFit" />
+        <Group id="heroBtnInfo" translation="[528, 396]">
+          <Poster id="heroBtnInfoBg" uri="pkg:/images/ui/circle_glass.9.png" width="56" height="56" />
+          <Poster id="heroBtnInfoBorder" uri="pkg:/images/ui/pill_focus.9.png" translation="[-4, -4]" width="64" height="64" visible="false" />
+          <Poster uri="pkg:/images/ui/ic_info.png" translation="[15, 15]" width="26" height="26" loadDisplayMode="scaleToFit" />
         </Group>
 
-        <!-- Indicadores discretos do Carrossel de Destaques (máximo 6 pontos limpos) -->
-        <Group id="heroDotsGroup" translation="[628, 429]">
-          <Poster id="heroDot0" uri="pkg:/images/ui/badge_new.9.png" translation="[0, 0]" width="26" height="8" />
-          <Poster id="heroDot1" uri="pkg:/images/ui/pill_glass.9.png" translation="[34, 0]" width="8" height="8" />
-          <Poster id="heroDot2" uri="pkg:/images/ui/pill_glass.9.png" translation="[50, 0]" width="8" height="8" />
-          <Poster id="heroDot3" uri="pkg:/images/ui/pill_glass.9.png" translation="[66, 0]" width="8" height="8" />
-          <Poster id="heroDot4" uri="pkg:/images/ui/pill_glass.9.png" translation="[82, 0]" width="8" height="8" />
-          <Poster id="heroDot5" uri="pkg:/images/ui/pill_glass.9.png" translation="[98, 0]" width="8" height="8" />
-          <Poster id="heroDot6" uri="pkg:/images/ui/pill_glass.9.png" translation="[114, 0]" width="8" height="8" visible="false" />
-          <Poster id="heroDot7" uri="pkg:/images/ui/pill_glass.9.png" translation="[130, 0]" width="8" height="8" visible="false" />
+        <!-- Indicadores discretos do Carrossel (PNGs reais 28x8 / 8x8 sem distorção 9-patch) -->
+        <Group id="heroDotsGroup" translation="[614, 420]">
+          <Poster id="heroDot0" uri="pkg:/images/ui/dot_active.png" translation="[0, 0]" width="28" height="8" />
+          <Poster id="heroDot1" uri="pkg:/images/ui/dot_idle.png" translation="[36, 0]" width="8" height="8" />
+          <Poster id="heroDot2" uri="pkg:/images/ui/dot_idle.png" translation="[52, 0]" width="8" height="8" />
+          <Poster id="heroDot3" uri="pkg:/images/ui/dot_idle.png" translation="[68, 0]" width="8" height="8" />
+          <Poster id="heroDot4" uri="pkg:/images/ui/dot_idle.png" translation="[84, 0]" width="8" height="8" />
+          <Poster id="heroDot5" uri="pkg:/images/ui/dot_idle.png" translation="[100, 0]" width="8" height="8" />
+          <Poster id="heroDot6" uri="pkg:/images/ui/dot_idle.png" translation="[116, 0]" width="8" height="8" visible="false" />
+          <Poster id="heroDot7" uri="pkg:/images/ui/dot_idle.png" translation="[132, 0]" width="8" height="8" visible="false" />
         </Group>
       </Group>
 
@@ -210,17 +210,17 @@
       <Group id="topNavBtn5" translation="[1328, 20]">
         <Poster id="topNavBg5" uri="pkg:/images/ui/circle_glass.9.png" width="48" height="48" visible="false" />
         <Poster id="topNavBorder5" uri="pkg:/images/ui/pill_focus.9.png" translation="[-3, -3]" width="54" height="54" visible="false" />
-        <Poster id="topNavIcon5" uri="pkg:/images/ui/ic_search.png" translation="[12, 12]" width="24" height="24" loadDisplayMode="scaleToFit" />
+        <Poster id="topNavIcon5" uri="pkg:/images/ui/ic_search.png" translation="[12, 12]" width="24" height="24" opacity="0.72" loadDisplayMode="scaleToFit" />
       </Group>
       <Group id="topNavBtn6" translation="[1390, 20]">
         <Poster id="topNavBg6" uri="pkg:/images/ui/circle_glass.9.png" width="48" height="48" visible="false" />
         <Poster id="topNavBorder6" uri="pkg:/images/ui/pill_focus.9.png" translation="[-3, -3]" width="54" height="54" visible="false" />
-        <Poster id="topNavIcon6" uri="pkg:/images/ui/ic_star.png" translation="[12, 12]" width="24" height="24" loadDisplayMode="scaleToFit" />
+        <Poster id="topNavIcon6" uri="pkg:/images/ui/ic_star.png" translation="[12, 12]" width="24" height="24" opacity="0.72" loadDisplayMode="scaleToFit" />
       </Group>
       <Group id="topNavBtn7" translation="[1452, 20]">
         <Poster id="topNavBg7" uri="pkg:/images/ui/circle_glass.9.png" width="48" height="48" visible="false" />
         <Poster id="topNavBorder7" uri="pkg:/images/ui/pill_focus.9.png" translation="[-3, -3]" width="54" height="54" visible="false" />
-        <Poster id="topNavIcon7" uri="pkg:/images/ui/ic_settings.png" translation="[12, 12]" width="24" height="24" loadDisplayMode="scaleToFit" />
+        <Poster id="topNavIcon7" uri="pkg:/images/ui/ic_settings.png" translation="[12, 12]" width="24" height="24" opacity="0.72" loadDisplayMode="scaleToFit" />
       </Group>
 
       <!-- Status discreto sem caixa pesada + relógio limpo à direita -->
