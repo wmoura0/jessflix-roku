@@ -4157,10 +4157,23 @@ sub processCatalogQueue()
         end if
     end if
     if operation.priority = invalid then operation.priority = "maintenance"
-    if operation.mode = "build" then operation.homeProjection = m.homeProjectionSnapshot
     if operation.mode = "build" or operation.mode = "personal" then
+        operation.homeProjection = m.homeProjectionSnapshot
         operation.favorites = m.favoritesList
         operation.progress = m.continueWatchingList
+        if operation.mode = "personal" then
+            ' v3.2.3 Item 8: Task RUN cria contexto novo no Roku (m.store=invalid); envia contexto completo para rebuild sem store_invalid
+            operation.live = m.liveStreams
+            operation.liveRevision = SafeToInt(m.liveDataRevision, 0)
+            operation.movies = m.vodStreams
+            operation.series = m.seriesList
+            operation.liveCategories = m.liveCategories
+            operation.vodCategories = m.vodCategories
+            operation.seriesCategories = m.seriesCategories
+            operation.hidden = m.hiddenCategories
+            operation.diskEnabled = m.activeSourceMode = "xtream" and type(m.diskCatalogs) = "roArray"
+            operation.diskCatalogs = m.diskCatalogs
+        end if
     end if
     m.catalogRequestCounter = m.catalogRequestCounter + 1
     operation.requestId = m.catalogRequestCounter

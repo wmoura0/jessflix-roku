@@ -46,6 +46,14 @@ sub executeIndexOperation()
         end if
         m.store = BuildNavigationIndex(request)
         response.summary = NavigationSummary(m.store)
+    else if request.mode = "personal" then
+        ' v3.2.3 Item 8: Task RUN reseta m.store; reconstrói a partir do payload completo em vez de falhar com store_invalid
+        if m.store = invalid or m.store.scopeKey <> request.scopeKey or m.store.revision <> request.revision then
+            m.store = BuildNavigationIndex(request)
+        else
+            RefreshPersonalIndex(m.store, request.favorites, request.progress)
+        end if
+        response.summary = NavigationSummary(m.store)
     else if m.store = invalid then
         response.isSuccess = false
         response.stale = true
@@ -58,9 +66,6 @@ sub executeIndexOperation()
         response.isSuccess = false
         response.stale = true
         response.staleReason = "revision_mismatch"
-    else if request.mode = "personal" then
-        RefreshPersonalIndex(m.store, request.favorites, request.progress)
-        response.summary = NavigationSummary(m.store)
     else if request.mode = "page" then
         CategoryTrace("CATEGORY_PAGE_READ", SafeToString(request.kind, "live"), SafeToString(request.categoryId, "all"), -1, SafeToInt(request.requestId, 0))
         response.page = NavigationPage(m.store, request)

@@ -48,11 +48,13 @@ end sub
 
 ' Scope keys may contain a normalized username. Log only opaque fingerprints.
 sub CatalogStoreStaleTrace(reason as string, request as object, store as dynamic)
-    requestScope = BuildM3uScopeKey("https://scope.invalid/" + SafeToString(request.scopeKey, "missing"))
+    reqHash = BuildM3uScopeKey("https://scope.local/" + SafeToString(request.scopeKey, "missing"))
+    requestScope = "scope_" + Right(reqHash, 8)
     storeScope = "missing"
     storeRevision = -1
     if type(store) = "roAssociativeArray" then
-        storeScope = BuildM3uScopeKey("https://scope.invalid/" + SafeToString(store.scopeKey, "missing"))
+        stHash = BuildM3uScopeKey("https://scope.local/" + SafeToString(store.scopeKey, "missing"))
+        storeScope = "scope_" + Right(stHash, 8)
         storeRevision = SafeToInt(store.revision, -1)
     end if
     kind = "unknown"
