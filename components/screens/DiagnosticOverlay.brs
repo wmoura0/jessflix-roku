@@ -2,6 +2,16 @@
 ' DiagnosticOverlay.brs — Lógica de Exibição e Navegação D-Pad do Diagnóstico
 ' =============================================================================
 sub init()
+    m.lblDiagTitle = m.top.findNode("lblDiagTitle")
+    if m.lblDiagTitle <> invalid then
+        appInfo = CreateObject("roAppInfo")
+        verStr = "3.2.2"
+        if appInfo <> invalid and appInfo.GetVersion() <> invalid and appInfo.GetVersion().Trim() <> "" then
+            vp = appInfo.GetVersion().Trim().Split(".")
+            if vp.Count() >= 3 then verStr = vp[0] + "." + vp[1] + "." + vp[2] else verStr = appInfo.GetVersion().Trim()
+        end if
+        m.lblDiagTitle.text = "JESSFLIX ROKU — PAINEL DE DIAGNÓSTICO v" + verStr
+    end if
     m.lblTimer = m.top.findNode("lblTimer")
     m.lblRegistry = m.top.findNode("lblRegistry")
     m.lblCreds = m.top.findNode("lblCreds")

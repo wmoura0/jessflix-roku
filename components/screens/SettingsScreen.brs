@@ -264,8 +264,12 @@ sub refreshDiagnosticPanel()
         if parts.Count() > 0 then diagExtra = parts.Join(" • ")
     end if
 
+    appVer = GetInstalledAppVersion("3.2.2")
+    subLbl = m.top.findNode("settingsSubtitle")
+    if subLbl <> invalid then subLbl.text = "Personalize o JessFlix no seu Roku • v" + appVer
+    ' v3.2.2 — sempre reflete o manifest real instalado via roAppInfo().GetVersion()
     lines = [
-        "• Aplicativo: JessFlix Roku TV v3.2.1 (SceneGraph FHD 1920x1080 • Esquema v2)",
+        "• Aplicativo: JessFlix Roku TV v" + appVer + " (SceneGraph FHD 1920x1080 • Esquema v2)",
         "• Dispositivo Roku: " + modelName + " (Roku OS " + osVer + ")  •  Rede LAN: " + localIp,
         "• Fonte Ativa: " + sourceLabel,
         "• Endereço Sanitizado: " + srvSanitized,

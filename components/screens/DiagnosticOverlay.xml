@@ -38,12 +38,13 @@
 
             <!-- Cabeçalho do Diagnóstico -->
             <Label
+                id="lblDiagTitle"
                 translation="[60, 35]"
                 width="800"
                 height="45"
                 font="font:LargeBoldSystemFont"
                 color="0xFFFFFFFF"
-                text="JESSFLIX ROKU — PAINEL DE DIAGNÓSTICO v3.0.0" />
+                text="JESSFLIX ROKU — PAINEL DE DIAGNÓSTICO" />
 
             <Label
                 id="lblTimer"

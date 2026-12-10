@@ -177,3 +177,21 @@ sub LogMemorySnapshot(stage as string, extra = "" as string)
     if snap.usedKB >= 0 then usedStr = snap.usedKB.ToStr() + "KB"
     print "[PERF][MEMORY] stage=" + stage + " model=" + snap.model + " level=" + snap.level + " usedPct=" + pctStr + " avail=" + availStr + " used=" + usedStr + extraStr
 end sub
+
+function GetInstalledAppVersion(fallback = "3.2.2" as string) as string
+    appInfo = CreateObject("roAppInfo")
+    if appInfo <> invalid then
+        rawVer = appInfo.GetVersion()
+        if rawVer <> invalid then
+            cleanVer = rawVer.Trim()
+            if cleanVer <> "" and cleanVer <> "0.0.0" and cleanVer <> "0.0" then
+                parts = cleanVer.Split(".")
+                if parts.Count() >= 3 then
+                    return parts[0] + "." + parts[1] + "." + parts[2]
+                end if
+                return cleanVer
+            end if
+        end if
+    end if
+    return fallback
+end function

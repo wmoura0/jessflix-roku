@@ -338,7 +338,13 @@ function cloudSyncHttpRequest(method as string, url as string, bodyText as strin
     transfer.InitClientCertificates()
     transfer.EnableEncodings(true)
     transfer.RetainBodyOnError(true)
-    transfer.AddHeader("User-Agent", "JessFlixRoku/3.2.1")
+    csVer = "3.2.2"
+    csAppInfo = CreateObject("roAppInfo")
+    if csAppInfo <> invalid and csAppInfo.GetVersion() <> invalid and csAppInfo.GetVersion().Trim() <> "" then
+        cvp = csAppInfo.GetVersion().Trim().Split(".")
+        if cvp.Count() >= 3 then csVer = cvp[0] + "." + cvp[1] + "." + cvp[2] else csVer = csAppInfo.GetVersion().Trim()
+    end if
+    transfer.AddHeader("User-Agent", "JessFlixRoku/" + csVer)
     if bearerToken <> "" then transfer.AddHeader("Authorization", "Bearer " + bearerToken)
 
     started = false

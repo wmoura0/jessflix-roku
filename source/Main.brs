@@ -3,7 +3,21 @@
 ' =============================================================================
 sub Main(args as dynamic)
     print "[BOOT] Main started"
-    print "[JESSFLIX_LOG][APP_START] Inicializando aplicativo JessFlix Roku TV v3.2.1..."
+    installedVer = "3.2.2"
+    appInfo = CreateObject("roAppInfo")
+    if appInfo <> invalid then
+        rawManifestVer = appInfo.GetVersion()
+        if rawManifestVer <> invalid and rawManifestVer.Trim() <> "" and rawManifestVer.Trim() <> "0.0.0" then
+            vParts = rawManifestVer.Trim().Split(".")
+            if vParts.Count() >= 3 then
+                installedVer = vParts[0] + "." + vParts[1] + "." + vParts[2]
+            else
+                installedVer = rawManifestVer.Trim()
+            end if
+        end if
+    end if
+    ' v3.2.2 — sincronizado dinamicamente com roAppInfo().GetVersion() do manifest instalado
+    print "[JESSFLIX_LOG][APP_START] Inicializando aplicativo JessFlix Roku TV v" + installedVer + "..."
 
     screen = CreateObject("roSGScreen")
     if screen = invalid then
@@ -18,7 +32,7 @@ sub Main(args as dynamic)
     m.global = screen.getGlobalNode()
     if m.global <> invalid then
         m.global.addFields({
-            appVersion: "3.2.1",
+            appVersion: installedVer,
             themePrimary: "0x3EA6FFFF",
             themeSurface: "0x1E2C42FF",
             themeFocusCyan: "0x00E5FFFF",
