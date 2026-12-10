@@ -264,7 +264,7 @@ sub refreshDiagnosticPanel()
         if parts.Count() > 0 then diagExtra = parts.Join(" • ")
     end if
 
-    appVer = GetInstalledAppVersion("3.2.2")
+    appVer = GetInstalledAppVersion("3.2.3")
     subLbl = m.top.findNode("settingsSubtitle")
     if subLbl <> invalid then subLbl.text = "Personalize o JessFlix no seu Roku • v" + appVer
     ' v3.2.2 — sempre reflete o manifest real instalado via roAppInfo().GetVersion()

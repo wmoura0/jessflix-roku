@@ -5,7 +5,7 @@ sub init()
     m.lblDiagTitle = m.top.findNode("lblDiagTitle")
     if m.lblDiagTitle <> invalid then
         appInfo = CreateObject("roAppInfo")
-        verStr = "3.2.2"
+        verStr = "3.2.3"
         if appInfo <> invalid and appInfo.GetVersion() <> invalid and appInfo.GetVersion().Trim() <> "" then
             vp = appInfo.GetVersion().Trim().Split(".")
             if vp.Count() >= 3 then verStr = vp[0] + "." + vp[1] + "." + vp[2] else verStr = appInfo.GetVersion().Trim()

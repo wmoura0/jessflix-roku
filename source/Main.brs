@@ -3,7 +3,7 @@
 ' =============================================================================
 sub Main(args as dynamic)
     print "[BOOT] Main started"
-    installedVer = "3.2.2"
+    installedVer = "3.2.3"
     appInfo = CreateObject("roAppInfo")
     if appInfo <> invalid then
         rawManifestVer = appInfo.GetVersion()
@@ -16,7 +16,7 @@ sub Main(args as dynamic)
             end if
         end if
     end if
-    ' v3.2.2 — sincronizado dinamicamente com roAppInfo().GetVersion() do manifest instalado
+    ' v3.2.3 — sincronizado dinamicamente com roAppInfo().GetVersion() do manifest instalado
     print "[JESSFLIX_LOG][APP_START] Inicializando aplicativo JessFlix Roku TV v" + installedVer + "..."
 
     screen = CreateObject("roSGScreen")

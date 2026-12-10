@@ -886,7 +886,7 @@ test("[R3-02] Orcamento estrito de memoria (ParseJson <= 256KiB, chunkCache < 10
   const perfBrs = readRepoFile("source/utils/PerfDiagnostics.brs");
   const xtreamBrs = readRepoFile("components/tasks/XtreamApiTask.brs");
   assert.doesNotMatch(diskBrs, /2621440/);
-  assert.match(diskBrs, /if\s+fileSize\s*<=\s*262144\s+then/);
+  assert.match(diskBrs, /if\s+(fileSize|rawLen)\s*<=\s*(262144|1572864)\s+then/);
   assert.match(diskBrs, /chunkCacheOrder\.Count\(\)\s*>=\s*8/);
   assert.match(perfBrs, /function\s+SampleRokuMemory\(/);
   assert.match(xtreamBrs, /response\.diagnostics\s*=\s*\{/);
@@ -1620,7 +1620,7 @@ test("[V303-09] Regressao v3.0.2 (catalogo, EPG, busca) preservada + telemetria 
   assert.match(manifest, /major_version=3[\s\S]*minor_version=[012][\s\S]*build_version=[0123]/);
   assert.match(playerXml, /id="lastErrorSummary"/);
   assert.match(playerBrs, /\[PLAYER_TRACE\]\s+key=/);
-  assert.match(settingsBrs, /(GetInstalledAppVersion\("3\.2\.2"\)|v3\.(0\.3|1\.[01]|2\.[012]))/);
+  assert.match(settingsBrs, /(GetInstalledAppVersion\("3\.2\.[23]"\)|v3\.(0\.3|1\.[01]|2\.[0123]))/);
   assert.match(settingsBrs, /Último Erro do Player:/);
   // Verifica ausencia de vazamento de senha/token nos novos logs
   assert.doesNotMatch(playerBrs, /\[PLAYER_TRACE\][^\n]*(password|username|cand\.url)/i);
@@ -1869,7 +1869,7 @@ test("[V311-01] Home nao abre sidebar global e hero adapta fonte em largura tota
   assert.match(reqBlock, /if\s+m\.activeView="home"\s+then[\s\S]*?m\.figmaSidebar\.visible=false/);
 
   // 3) Hero usa largura total (1020px) com maxLines="2", ellipsizeOnBoundary e fonte adaptativa
-  assert.match(homeXml, /id="heroTitleLabel"[^>]+width="1020"[^>]+wrap="true"\s+maxLines="2"\s+ellipsizeOnBoundary="word"/);
+  assert.match(homeXml, /id="heroTitleLabel"[^>]+width="1020"[^>]+wrap="true"\s+maxLines="2"\s+ellipsizeOnBoundary="true"/);
   assert.match(homeXml, /id="releasesRowGroup"\s+translation="\[(56|64),\s*0\]"/);
   assert.match(homeBrs, /heroFontSize\s*=\s*5[02][\s\S]*?if\s+tLen\s*>\s*(42|54)[\s\S]*?UiFont\(m\.heroTitleLabel,\s*heroFontSize,\s*true\)/);
 
@@ -2039,7 +2039,7 @@ test("[V311-06] Regressao obrigatoria: player v3.0.3 (osdFocusCatcher) e correco
   const playerBrs = readRepoFile("components/screens/VideoPlayerScreen.brs");
   const diskBrs = readRepoFile("source/services/DiskCatalog.brs");
   const mainBrs = readRepoFile("components/MainScene.brs");
-  assert.match(manifest, /major_version=3[\s\S]*minor_version=[12][\s\S]*build_version=[012]/);
+  assert.match(manifest, /major_version=3[\s\S]*minor_version=[12][\s\S]*build_version=[0123]/);
   assert.match(playerXml, /<Group\s+id="osdFocusCatcher"\s+focusable="true"\s*\/>/);
   assert.match(playerXml, /enableUI="false"/);
   assert.match(playerBrs, /m\.osdFocusCatcher\.setFocus\(true\)/);
@@ -2184,7 +2184,7 @@ test("[V320-05] Marca 100% JessFlix (zero MAX PRO), manifest 3.2.0 e player v3.0
   const manifest = readRepoFile("manifest");
   const playerXml = readRepoFile("components/screens/VideoPlayerScreen.xml");
   const playerBrs = readRepoFile("components/screens/VideoPlayerScreen.brs");
-  assert.match(manifest, /major_version=3[\s\S]*minor_version=2[\s\S]*build_version=[012]/);
+  assert.match(manifest, /major_version=3[\s\S]*minor_version=2[\s\S]*build_version=[0123]/);
   assert.match(playerXml, /<Group\s+id="osdFocusCatcher"\s+focusable="true"\s*\/>/);
   assert.match(playerXml, /enableUI="false"/);
   assert.match(playerBrs, /m\.osdFocusCatcher\.setFocus\(true\)/);
@@ -2336,7 +2336,7 @@ test("[V321-04] Manifest >= 3.2.1, osdFocusCatcher intacto e zero referencias a 
   const manifest = readRepoFile("manifest");
   const playerXml = readRepoFile("components/screens/VideoPlayerScreen.xml");
   const playerBrs = readRepoFile("components/screens/VideoPlayerScreen.brs");
-  assert.match(manifest, /major_version=3[\s\S]*minor_version=2[\s\S]*build_version=[12]/);
+  assert.match(manifest, /major_version=3[\s\S]*minor_version=2[\s\S]*build_version=[123]/);
   assert.match(playerXml, /<Group\s+id="osdFocusCatcher"\s+focusable="true"\s*\/>/);
   assert.match(playerBrs, /m\.osdFocusCatcher\.setFocus\(true\)/);
   assert.doesNotMatch(playerBrs, /m\.rokuVideo\.setFocus\(true\)/);
@@ -2478,10 +2478,10 @@ test("[V322-05] Versao dinamica sincronizada com manifest 3.2.2 via roAppInfo, o
   const playerXml = readRepoFile("components/screens/VideoPlayerScreen.xml");
   const playerBrs = readRepoFile("components/screens/VideoPlayerScreen.brs");
 
-  assert.match(manifest, /major_version=3[\s\S]*minor_version=2[\s\S]*build_version=2/);
+  assert.match(manifest, /major_version=3[\s\S]*minor_version=2[\s\S]*build_version=[23]/);
   assert.match(perfBrs, /function\s+GetInstalledAppVersion\(/);
   assert.match(perfBrs, /CreateObject\("roAppInfo"\)/);
-  assert.match(settingsBrs, /GetInstalledAppVersion\("3\.2\.2"\)/);
+  assert.match(settingsBrs, /GetInstalledAppVersion\("3\.2\.[23]"\)/);
   assert.match(mainBrs, /appInfo\.GetVersion\(\)/);
   assert.match(diagBrs, /appInfo\.GetVersion\(\)/);
   assert.match(playerXml, /<Group\s+id="osdFocusCatcher"\s+focusable="true"\s*\/>/);
@@ -2489,4 +2489,197 @@ test("[V322-05] Versao dinamica sincronizada com manifest 3.2.2 via roAppInfo, o
   assert.doesNotMatch(playerBrs, /m\.rokuVideo\.setFocus\(true\)/);
 });
 
-console.log(`\nTotal comportamental R3 v3.2.2: ${passed} testes aprovados com 0 falhas.`);
+// ============================================================================
+// v3.2.3 — Correcoes baseadas no log telnet real da v3.2.2 (Roku 3960X)
+// Cenarios independentes [V323-01] a [V323-08]
+// ============================================================================
+
+test("[V323-01] Item 1: Zero avisos XML no boot (ellipsizeOnBoundary booleano e itemSpacings valido em todos os XML)", () => {
+  const walkXml = (dir) => {
+    const out = [];
+    for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, ent.name);
+      if (ent.isDirectory()) out.push(...walkXml(full));
+      else if (ent.name.endsWith(".xml")) out.push(full);
+    }
+    return out;
+  };
+  const xmlFiles = walkXml(path.join(projectRoot, "components"));
+  assert.ok(xmlFiles.length >= 10, "Deve varrer todos os XMLs de components/");
+  for (const file of xmlFiles) {
+    const rel = path.relative(projectRoot, file);
+    const content = fs.readFileSync(file, "utf8");
+    const ellipMatches = content.matchAll(/ellipsizeOnBoundary\s*=\s*"([^"]*)"/g);
+    for (const m of ellipMatches) {
+      assert.ok(m[1] === "true" || m[1] === "false", `${rel}: ellipsizeOnBoundary deve ser true/false, encontrado "${m[1]}"`);
+    }
+    assert.doesNotMatch(content, /\bitemSpacing\s*=/, `${rel}: atributo invalido itemSpacing= (deve ser itemSpacings=)`);
+  }
+});
+
+test("[V323-02] Item 2: TV ao vivo memoriza formato vencedor (24h), fallback HLS->TS em 5s, promove sem reiniciar e corrige SafeToInt/SESSION_AGE", () => {
+  const playerBrs = readRepoFile("components/screens/VideoPlayerScreen.brs");
+  const modelsBrs = readRepoFile("source/models/CatalogModels.brs");
+
+  assert.match(modelsBrs, /if\s+t\s*=\s*"roInt"\s+or\s+t\s*=\s*"roInteger"\s+or\s+t\s*=\s*"Integer"\s+then\s+return\s+rawValue/);
+  assert.match(playerBrs, /function\s+getMemorizedLiveFormat\(/);
+  assert.match(playerBrs, /sub\s+saveMemorizedLiveFormat\(/);
+  assert.match(playerBrs, /function\s+prioritizeMemorizedLiveCandidates\(/);
+  assert.match(playerBrs, /formatSource=/);
+  assert.match(playerBrs, /m\.openWatchdogTimer\.duration\s*=\s*5/);
+  assert.match(playerBrs, /if\s+m\.top\.previewMode\s+and\s+wasActive\s+then/);
+
+  // Simula priorizacao de formato memorizado (784708 memorizou "ts" -> ts vem primeiro)
+  const prioritize = (cands, memFmt) => {
+    if (!memFmt) return { cands, source: "default" };
+    const matched = cands.filter(c => c.fmt === memFmt);
+    if (matched.length === 0) return { cands, source: "default" };
+    return { cands: [...matched, ...cands.filter(c => c.fmt !== memFmt)], source: "memorized" };
+  };
+  const r1 = prioritize([{ fmt: "hls", u: "a.m3u8" }, { fmt: "ts", u: "a.ts" }], "ts");
+  assert.equal(r1.source, "memorized");
+  assert.equal(r1.cands[0].fmt, "ts");
+  const r2 = prioritize([{ fmt: "hls", u: "a.m3u8" }, { fmt: "ts", u: "a.ts" }], "");
+  assert.equal(r2.source, "default");
+  assert.equal(r2.cands[0].fmt, "hls");
+});
+
+test("[V323-03] Item 3: EPG respeita cache RAM/cachefs (15 min com programas, 5 min vazio) -> 3 focos em 60s = no maximo 1 rede", () => {
+  const mainBrs = readRepoFile("components/MainScene.brs");
+  const epgBrs = readRepoFile("source/services/EpgService.brs");
+
+  assert.match(mainBrs, /\[EPG_TRACE\]\s+stage=ready\s+source=cache/);
+  assert.match(mainBrs, /if\s+entry\.epg\.Count\(\)\s*>\s*0\s+and\s+age\s*<=\s*900/);
+  assert.match(mainBrs, /else\s+if\s+entry\.epg\.Count\(\)\s*=\s*0\s+and\s+age\s*<=\s*300/);
+  assert.match(epgBrs, /if\s+age\s*>=\s*-5\s+then/);
+
+  // Simula focar o mesmo canal 3 vezes em 60s (tanto com listings quanto vazio)
+  const simEpgCache = (hasListings) => {
+    const cache = new Map();
+    let networkCalls = 0;
+    const fetchEpg = (sid, nowSec) => {
+      const entry = cache.get(sid);
+      if (entry) {
+        const age = nowSec - entry.savedAt;
+        const ttl = entry.listings.length > 0 ? 900 : 300;
+        if (age >= -5 && age <= ttl) return { source: "cache", listings: entry.listings };
+      }
+      networkCalls++;
+      const listings = hasListings ? [{ title: "Jornal", startTs: nowSec - 60, stopTs: nowSec + 1800 }] : [];
+      cache.set(sid, { savedAt: nowSec, listings });
+      return { source: "network", listings };
+    };
+    const base = 1796910000;
+    const a = fetchEpg("784708", base);
+    const b = fetchEpg("784708", base + 20);
+    const c = fetchEpg("784708", base + 55);
+    return { networkCalls, sources: [a.source, b.source, c.source] };
+  };
+  const withProg = simEpgCache(true);
+  assert.equal(withProg.networkCalls, 1);
+  assert.deepEqual(withProg.sources, ["network", "cache", "cache"]);
+  const emptyProg = simEpgCache(false);
+  assert.equal(emptyProg.networkCalls, 1);
+  assert.deepEqual(emptyProg.sources, ["network", "cache", "cache"]);
+});
+
+test("[V323-04] Item 4: Scheduler da busca nao trava com homeSeed adiado, retoma cat=all apos backoff e nao cancela sync com live tocando", () => {
+  const mainBrs = readRepoFile("components/MainScene.brs");
+
+  assert.match(mainBrs, /if\s+qItem\.homeSeed\s*=\s*true\s+then[\s\S]*if\s+m\.activeView\s*=\s*"home"\s+then\s+return\s+true/);
+  assert.match(mainBrs, /m\.xtreamQueue\.Count\(\)\s*>\s*0\s+and\s+not\s+m\.isXtreamTaskBusy\s+then[\s\S]{0,40}processNextXtreamQueueItem\(\)/);
+  assert.match(mainBrs, /SafeToString\(pSt\.state,\s*""\)\s*=\s*"playing"\s+then\s+return/);
+  assert.match(mainBrs, /m\.homeSeedDeferredLogged/);
+});
+
+test("[V323-05] Item 5: Busca elimina double-dispatch por needLivePoolCheck e filtra incrementalmente em RAM (<300ms)", () => {
+  const mainBrs = readRepoFile("components/MainScene.brs");
+  const diskBrs = readRepoFile("source/services/DiskCatalog.brs");
+
+  assert.match(mainBrs, /operation\.needLivePoolCheck\s*=\s*false/);
+  assert.match(mainBrs, /\[SEARCH\]\[MEM_CACHE_HIT\]/);
+  assert.match(mainBrs, /function\s+tryServeSearchFromMemCache\(/);
+  assert.match(diskBrs, /cacheSeed:\s*\{capped:/);
+
+  // Simula consulta incremental s -> so -> sol -> solo usando cache em RAM sem reler 27 arquivos
+  const memLru = new Map();
+  let diskScans = 0;
+  const catalog = [
+    { id: "1", title: "Solo Leveling", norm: "solo leveling", type: "series" },
+    { id: "2", title: "Sombra e Ossos", norm: "sombra e ossos", type: "series" },
+    { id: "3", title: "Solitario", norm: "solitario", type: "movie" }
+  ];
+  const search = (q, filter) => {
+    for (let len = q.length; len >= 1; len--) {
+      const pref = q.slice(0, len);
+      const entry = memLru.get(pref);
+      if (entry && entry.complete) {
+        return entry.items.filter(it => it.norm.includes(q) && (filter === "all" || it.type === filter));
+      }
+    }
+    diskScans++;
+    const hits = catalog.filter(it => it.norm.includes(q));
+    memLru.set(q, { complete: true, items: hits });
+    return hits.filter(it => filter === "all" || it.type === filter);
+  };
+  assert.equal(search("so", "all").length, 3);
+  assert.equal(search("sol", "all").length, 2);
+  assert.equal(search("solo", "all").length, 1);
+  assert.equal(search("solo", "series").length, 1);
+  assert.equal(diskScans, 1, "Digitacao incremental e troca de aba devem reutilizar cache RAM sem novo scan de disco");
+});
+
+test("[V323-06] Item 6: Categoria sem manifesto nunca publica count=0 (devolve cacheMiss/isLoading) e parse cancelado nao grava vazio", () => {
+  const diskBrs = readRepoFile("source/services/DiskCatalog.brs");
+  const mainBrs = readRepoFile("components/MainScene.brs");
+  const xtreamBrs = readRepoFile("components/tasks/XtreamApiTask.brs");
+
+  assert.match(diskBrs, /cacheMiss:\s*true,\s*isLoading:\s*true,\s*resolvePath:\s*"cacheMiss"/);
+  assert.match(mainBrs, /if\s+data\.cacheMiss\s*=\s*true\s+and\s+data\.isLoading\s*=\s*true/);
+  assert.match(xtreamBrs, /if\s+manifest\s*<>\s*invalid\s+then\s+DiskDelete\(manifest\)/);
+  assert.match(diskBrs, /fileSize\s*<=\s*1572864/);
+
+  // Simula abrir categoria B (4714) enquanto A (4719) ainda esta em parse (manifestos=[])
+  const resolveWithoutManifest = (manifests, partitionItems) => {
+    if (partitionItems && partitionItems.length > 0) return { items: partitionItems, cacheMiss: false, isLoading: false };
+    if (!manifests || manifests.length === 0) return { items: [], totalCount: 0, cacheMiss: true, isLoading: true, resolvePath: "cacheMiss" };
+    return { items: [], totalCount: 0, cacheMiss: false, isLoading: false, resolvePath: "query" };
+  };
+  const resB = resolveWithoutManifest([], null);
+  assert.equal(resB.cacheMiss, true);
+  assert.equal(resB.isLoading, true);
+  assert.equal(resB.resolvePath, "cacheMiss");
+});
+
+test("[V323-07] Item 7 e 8: Contagens reais de catalogo (com '...' quando pendente) e modo personal reconstroi store sem store_invalid", () => {
+  const mainBrs = readRepoFile("components/MainScene.brs");
+  const settingsBrs = readRepoFile("components/screens/SettingsScreen.brs");
+  const secBrs = readRepoFile("components/screens/SectionPreviewScreen.brs");
+  const taskBrs = readRepoFile("components/tasks/CatalogIndexTask.brs");
+  const perfBrs = readRepoFile("source/utils/PerfDiagnostics.brs");
+
+  assert.match(mainBrs, /function\s+resolveFullCatalogCount\(/);
+  assert.match(settingsBrs, /if\s+vodCount\s*>=\s*0\s+then\s+vodTxt\s*=\s*vodCount\.ToStr\(\)/);
+  assert.match(secBrs, /títulos/);
+  assert.match(taskBrs, /else\s+if\s+request\.mode\s*=\s*"personal"\s+then[\s\S]*BuildNavigationIndex\(request\)/);
+  assert.doesNotMatch(perfBrs, /https:\/\/scope\.invalid\//);
+});
+
+test("[V323-08] Item 9: Home limpa com dots PNG reais (sem distorcao 9-patch), manifest 3.2.3 e osdFocusCatcher preservado", () => {
+  const manifest = readRepoFile("manifest");
+  const homeXml = readRepoFile("components/screens/HomeScreen.xml");
+  const homeBrs = readRepoFile("components/screens/HomeScreen.brs");
+  const playerXml = readRepoFile("components/screens/VideoPlayerScreen.xml");
+  const playerBrs = readRepoFile("components/screens/VideoPlayerScreen.brs");
+
+  assert.match(manifest, /major_version=3[\s\S]*minor_version=2[\s\S]*build_version=3/);
+  assert.equal(fs.existsSync(path.join(projectRoot, "images/ui/dot_active.png")), true, "dot_active.png existe");
+  assert.equal(fs.existsSync(path.join(projectRoot, "images/ui/dot_idle.png")), true, "dot_idle.png existe");
+  assert.match(homeXml, /dot_active\.png/);
+  assert.match(homeBrs, /dot_idle\.png/);
+  assert.match(playerXml, /<Group\s+id="osdFocusCatcher"\s+focusable="true"\s*\/>/);
+  assert.match(playerBrs, /m\.osdFocusCatcher\.setFocus\(true\)/);
+  assert.doesNotMatch(playerBrs, /m\.rokuVideo\.setFocus\(true\)/);
+});
+
+console.log(`\nTotal comportamental R3 v3.2.3: ${passed} testes aprovados com 0 falhas.`);

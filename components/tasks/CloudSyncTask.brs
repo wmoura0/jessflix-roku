@@ -338,7 +338,7 @@ function cloudSyncHttpRequest(method as string, url as string, bodyText as strin
     transfer.InitClientCertificates()
     transfer.EnableEncodings(true)
     transfer.RetainBodyOnError(true)
-    csVer = "3.2.2"
+    csVer = "3.2.3"
     csAppInfo = CreateObject("roAppInfo")
     if csAppInfo <> invalid and csAppInfo.GetVersion() <> invalid and csAppInfo.GetVersion().Trim() <> "" then
         cvp = csAppInfo.GetVersion().Trim().Split(".")
