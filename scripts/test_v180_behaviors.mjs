@@ -1617,10 +1617,10 @@ test("[V303-09] Regressao v3.0.2 (catalogo, EPG, busca) preservada + telemetria 
   const settingsBrs = readRepoFile("components/screens/SettingsScreen.brs");
   const diskBrs = readRepoFile("source/services/DiskCatalog.brs");
   const mainBrs = readRepoFile("components/MainScene.brs");
-  assert.match(manifest, /major_version=3[\s\S]*minor_version=[012][\s\S]*build_version=[0123]/);
+  assert.match(manifest, /major_version=3[\s\S]*minor_version=[012][\s\S]*build_version=[01234]/);
   assert.match(playerXml, /id="lastErrorSummary"/);
   assert.match(playerBrs, /\[PLAYER_TRACE\]\s+key=/);
-  assert.match(settingsBrs, /(GetInstalledAppVersion\("3\.2\.[23]"\)|v3\.(0\.3|1\.[01]|2\.[0123]))/);
+  assert.match(settingsBrs, /(GetInstalledAppVersion\("3\.2\.[234]"\)|v3\.(0\.3|1\.[01]|2\.[01234]))/);
   assert.match(settingsBrs, /Último Erro do Player:/);
   // Verifica ausencia de vazamento de senha/token nos novos logs
   assert.doesNotMatch(playerBrs, /\[PLAYER_TRACE\][^\n]*(password|username|cand\.url)/i);
@@ -2039,7 +2039,7 @@ test("[V311-06] Regressao obrigatoria: player v3.0.3 (osdFocusCatcher) e correco
   const playerBrs = readRepoFile("components/screens/VideoPlayerScreen.brs");
   const diskBrs = readRepoFile("source/services/DiskCatalog.brs");
   const mainBrs = readRepoFile("components/MainScene.brs");
-  assert.match(manifest, /major_version=3[\s\S]*minor_version=[12][\s\S]*build_version=[0123]/);
+  assert.match(manifest, /major_version=3[\s\S]*minor_version=[12][\s\S]*build_version=[01234]/);
   assert.match(playerXml, /<Group\s+id="osdFocusCatcher"\s+focusable="true"\s*\/>/);
   assert.match(playerXml, /enableUI="false"/);
   assert.match(playerBrs, /m\.osdFocusCatcher\.setFocus\(true\)/);
@@ -2184,7 +2184,7 @@ test("[V320-05] Marca 100% JessFlix (zero MAX PRO), manifest 3.2.0 e player v3.0
   const manifest = readRepoFile("manifest");
   const playerXml = readRepoFile("components/screens/VideoPlayerScreen.xml");
   const playerBrs = readRepoFile("components/screens/VideoPlayerScreen.brs");
-  assert.match(manifest, /major_version=3[\s\S]*minor_version=2[\s\S]*build_version=[0123]/);
+  assert.match(manifest, /major_version=3[\s\S]*minor_version=2[\s\S]*build_version=[01234]/);
   assert.match(playerXml, /<Group\s+id="osdFocusCatcher"\s+focusable="true"\s*\/>/);
   assert.match(playerXml, /enableUI="false"/);
   assert.match(playerBrs, /m\.osdFocusCatcher\.setFocus\(true\)/);
@@ -2336,7 +2336,7 @@ test("[V321-04] Manifest >= 3.2.1, osdFocusCatcher intacto e zero referencias a 
   const manifest = readRepoFile("manifest");
   const playerXml = readRepoFile("components/screens/VideoPlayerScreen.xml");
   const playerBrs = readRepoFile("components/screens/VideoPlayerScreen.brs");
-  assert.match(manifest, /major_version=3[\s\S]*minor_version=2[\s\S]*build_version=[123]/);
+  assert.match(manifest, /major_version=3[\s\S]*minor_version=2[\s\S]*build_version=[1234]/);
   assert.match(playerXml, /<Group\s+id="osdFocusCatcher"\s+focusable="true"\s*\/>/);
   assert.match(playerBrs, /m\.osdFocusCatcher\.setFocus\(true\)/);
   assert.doesNotMatch(playerBrs, /m\.rokuVideo\.setFocus\(true\)/);
@@ -2478,10 +2478,10 @@ test("[V322-05] Versao dinamica sincronizada com manifest 3.2.2 via roAppInfo, o
   const playerXml = readRepoFile("components/screens/VideoPlayerScreen.xml");
   const playerBrs = readRepoFile("components/screens/VideoPlayerScreen.brs");
 
-  assert.match(manifest, /major_version=3[\s\S]*minor_version=2[\s\S]*build_version=[23]/);
+  assert.match(manifest, /major_version=3[\s\S]*minor_version=2[\s\S]*build_version=[234]/);
   assert.match(perfBrs, /function\s+GetInstalledAppVersion\(/);
   assert.match(perfBrs, /CreateObject\("roAppInfo"\)/);
-  assert.match(settingsBrs, /GetInstalledAppVersion\("3\.2\.[23]"\)/);
+  assert.match(settingsBrs, /GetInstalledAppVersion\("3\.2\.[234]"\)/);
   assert.match(mainBrs, /appInfo\.GetVersion\(\)/);
   assert.match(diagBrs, /appInfo\.GetVersion\(\)/);
   assert.match(playerXml, /<Group\s+id="osdFocusCatcher"\s+focusable="true"\s*\/>/);
@@ -2672,7 +2672,7 @@ test("[V323-08] Item 9: Home limpa com dots PNG reais (sem distorcao 9-patch), m
   const playerXml = readRepoFile("components/screens/VideoPlayerScreen.xml");
   const playerBrs = readRepoFile("components/screens/VideoPlayerScreen.brs");
 
-  assert.match(manifest, /major_version=3[\s\S]*minor_version=2[\s\S]*build_version=3/);
+  assert.match(manifest, /major_version=3[\s\S]*minor_version=2[\s\S]*build_version=[34]/);
   assert.equal(fs.existsSync(path.join(projectRoot, "images/ui/dot_active.png")), true, "dot_active.png existe");
   assert.equal(fs.existsSync(path.join(projectRoot, "images/ui/dot_idle.png")), true, "dot_idle.png existe");
   assert.match(homeXml, /dot_active\.png/);
@@ -2682,4 +2682,30 @@ test("[V323-08] Item 9: Home limpa com dots PNG reais (sem distorcao 9-patch), m
   assert.doesNotMatch(playerBrs, /m\.rokuVideo\.setFocus\(true\)/);
 });
 
-console.log(`\nTotal comportamental R3 v3.2.3: ${passed} testes aprovados com 0 falhas.`);
+test("[V324-01] Hotfix boot crash: zero builtins inexistentes (Fix/CInt/CLng) e zero sufixo LongInteger (&) em todos os .brs", () => {
+  const walkBrs = (dir) => {
+    const out = [];
+    for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, ent.name);
+      if (ent.isDirectory()) out.push(...walkBrs(full));
+      else if (ent.name.endsWith(".brs")) out.push(full);
+    }
+    return out;
+  };
+  const brsFiles = [
+    ...walkBrs(path.join(projectRoot, "source")),
+    ...walkBrs(path.join(projectRoot, "components"))
+  ];
+  assert.ok(brsFiles.length >= 25, "Deve varrer todos os arquivos .brs");
+  for (const file of brsFiles) {
+    const rel = path.relative(projectRoot, file);
+    const content = fs.readFileSync(file, "utf8");
+    assert.doesNotMatch(content, /\b(Fix|CInt|CLng)\s*\(/i, `${rel}: funcao inexistente em BrightScript Roku (Fix/CInt/CLng)`);
+    assert.doesNotMatch(content, /\b\d+&/, `${rel}: literal com sufixo & (LongInteger) proibido por compatibilidade BrightScript`);
+  }
+  const modelsBrs = readRepoFile("source/models/CatalogModels.brs");
+  assert.match(modelsBrs, /if\s+t\s*=\s*"roInt"\s+or\s+t\s*=\s*"roInteger"\s+or\s+t\s*=\s*"Integer"\s+then\s+return\s+rawValue/);
+  assert.match(modelsBrs, /return\s+Val\(rawValue\.ToStr\(\),\s*10\)/);
+});
+
+console.log(`\nTotal comportamental R3 v3.2.4: ${passed} testes aprovados com 0 falhas.`);
